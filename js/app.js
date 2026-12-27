@@ -556,7 +556,10 @@
           '<input class="input" id="setGemini" type="password" autocomplete="off" spellcheck="false" placeholder="AIza..." value="' + esc(s.geminiKey) + '">' +
           '<small class="hint">오직 <b>쇼핑 캡쳐 분석</b>·<b>영수증 인식</b> 버튼을 직접 눌렀을 때만, 그때 고른 사진 1장에 한해 이 키로 Gemini에 보내요. 가족 사진에는 절대 쓰지 않고, 키는 이 기기에만 저장돼요.</small>' +
           '<button class="btn soft sm" type="button" id="btnAiTest" style="width:100%;margin-top:7px">🔍 Gemini 연결 테스트</button>' +
-          '<div class="note-box" id="aiTestResult" style="margin-top:6px">아직 테스트하지 않았어요 · 누르면 지금 입력된 키로 짧게 연결을 확인해요.</div></div>' +
+          '<div class="note-box" id="aiTestResult" style="margin-top:6px">아직 테스트하지 않았어요 · 누르면 지금 입력된 키로 짧게 연결을 확인하고 쓸 수 있는 모델 목록을 불러와요.</div></div>' +
+        '<div class="field"><span>🤖 Gemini 모델 선택</span>' +
+          '<select class="input" id="aiModelSel"><option value="auto">자동 (권장: flash-lite 우선)</option></select>' +
+          '<small class="hint">🔍 연결 테스트를 누르면 이 키로 <b>generateContent</b> 가 가능한 flash 모델 목록을 실제로 불러와 여기를 채워요. 고른 모델을 먼저 쓰고, 404·503·타임아웃이면 다른 후보로 자동 전환해요.</small></div>' +
         '<div class="field"><span>☁️ 구글 드라이브 Apps Script 주소 (가족 공유)</span>' +
           '<input class="input" id="setUrl" type="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/.../exec" value="' + esc(s.appsUrl) + '"></div>' +
         '<div class="row2">' +
@@ -591,6 +594,32 @@
     });
 
     const $ = (sel) => sh.body.querySelector(sel);
+    // v1.1.3 — 모델 선택 드롭다운: 'auto' 또는 사용자가 고른 모델 ID (ft_gemini_model_choice)
+    function fillModelSelect(models, selected) {
+      const sel = $('#aiModelSel');
+      if (!sel) return;
+      const cur = selected === undefined ? (FT.AI.getModelChoice ? FT.AI.getModelChoice() : '') : String(selected || '');
+      const list = Array.isArray(models) ? models.slice() : [];
+      if (cur && cur !== 'auto' && list.indexOf(cur) < 0) list.unshift(cur);
+      sel.innerHTML = '';
+      const o0 = document.createElement('option');
+      o0.value = 'auto'; o0.textContent = '자동 (권장: flash-lite 우선)';
+      sel.appendChild(o0);
+      list.forEach((id) => {
+        const o = document.createElement('option');
+        o.value = id;
+        const pref = FT.AI.PREFERRED_MODELS && FT.AI.PREFERRED_MODELS.indexOf(id) >= 0;
+        o.textContent = id + (pref ? ' (권장)' : '');
+        sel.appendChild(o);
+      });
+      sel.value = (cur && cur !== 'auto' && list.indexOf(cur) >= 0) ? cur : 'auto';
+    }
+    fillModelSelect(FT.AI.lastModelList ? FT.AI.lastModelList() : [], FT.AI.getModelChoice ? FT.AI.getModelChoice() : '');
+    $('#aiModelSel').addEventListener('change', () => {
+      const v = $('#aiModelSel').value || 'auto';
+      const saved = FT.AI.setModelChoice ? FT.AI.setModelChoice(v) : '';
+      toast(saved ? '모델: ' + saved + ' 우선으로 설정했어요' : '모델: 자동 (flash-lite 우선)으로 설정했어요');
+    });
     function grab() {
       const patch = {
         geminiKey: $('#setGemini').value.trim(),
@@ -608,14 +637,25 @@
       grab();
       const box = $('#aiTestResult');
       box.className = 'note-box'; box.textContent = '🔍 Gemini 연결을 확인하는 중…';
-      try {
-        const r = await FT.AI.ping();
+      const listP = (FT.AI.listModels ? FT.AI.listModels() : Promise.resolve([]))
+        .then((m) => ({ models: m || [] })).catch((e) => ({ err: e }));
+      const pingP = FT.AI.ping().then((r) => ({ ok: true, r })).catch((e) => ({ ok: false, e }));
+      const [listRes, pingRes] = await Promise.all([listP, pingP]);
+      if (listRes.models && listRes.models.length) fillModelSelect(listRes.models, FT.AI.getModelChoice ? FT.AI.getModelChoice() : '');
+      if (pingRes.ok) {
+        const r = pingRes.r;
+        let txt = '✅ 연결됨 · 모델: ' + (r.model || FT.AI.currentModel()) + ' · ' + ((r.ms || 0) / 1000).toFixed(1) + '초';
+        if (r.fellBack && r.choice) txt += ' (' + r.choice + ' 대신 자동 전환)';
+        if (listRes.err) txt += ' · 모델 목록은 불러오지 못했어요';
         box.className = 'note-box ok';
-        box.textContent = '✅ 연결됨 · 모델: ' + (r.model || FT.AI.currentModel()) + ' · ' + ((r.ms || 0) / 1000).toFixed(1) + '초';
-      } catch (e) {
+        box.textContent = txt;
+      } else {
+        const e = pingRes.e;
         const status = (e && e.status !== undefined && e.status !== null) ? e.status : ((e && e.code) || 0);
+        let txt = '❌ 오류 (' + status + ' · ' + ((e && e.message) || '알 수 없는 오류') + ')';
+        if (listRes.models && listRes.models.length) txt += ' · 모델 목록은 불러왔어요';
         box.className = 'note-box err';
-        box.textContent = '❌ 오류 (' + status + ' · ' + ((e && e.message) || '알 수 없는 오류') + ')';
+        box.textContent = txt;
       }
     });
     $('#btnHealth').addEventListener('click', async () => {

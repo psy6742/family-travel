@@ -1,4 +1,4 @@
-/* 우리 가족 여행 기록 — 오프라인에서도 열리는 PWA 서비스 워커 (v1.1.2)
+/* 우리 가족 여행 기록 — 오프라인에서도 열리는 PWA 서비스 워커 (v1.1.3)
    · 글꼴(Gowun Dodum) · 아이콘 · 지도 SVG(대한민국 중심 세계지도 · 시·군·구 우리나라 지도) · 엽서/캡쳐 · 모든 CSS/JS 를 한 번에 캐시한다
    · 페이지는 네트워크 우선(오프라인이면 캐시), 정적 파일은 캐시 우선
    · activate 는 family-travel- 접두사의 옛 캐시만 지운다 (다른 앱 캐시 보호)
@@ -6,8 +6,11 @@
    · v1.1.1: Gemini 고속 비전(gemini-2.5-flash · thinkingBudget:0 · 모델 캐시 · 404 폴백 2개 · 400 호환 재시도 · 35초 타임아웃 · 연결 테스트)
      · 경비·짐·쇼핑 '전체' 고정 칩 + 가운데 가로 스크롤 + 경비 날짜 교차 필터
    · v1.1.2: Gemini 느린 모델(gemini-3.8-flash) 자동 탈출 — 모델당 12초 타임아웃 + gemini-2.5-flash-lite 빠른 폴백
-     · 캐시 키 ft_gemini_model_v2(옛 ft_gemini_model 자동 삭제) · 이미지 1024px/JPEG 0.72 경량화 */
-const CACHE = 'family-travel-v1.1.2';
+     · 캐시 키 ft_gemini_model_v2(옛 ft_gemini_model 자동 삭제) · 이미지 1024px/JPEG 0.72 경량화
+   · v1.1.3: 죽은 2.5 모델 제거 + gemini-flash-lite-latest → gemini-flash-latest 우선
+     · 캐시 키 ft_gemini_model_v3(옛 ft_gemini_model · ft_gemini_model_v2 자동 삭제) · 모델당 18초/총 36초
+     · 설정에 실시간 모델 선택 드롭다운(ft_gemini_model_choice) — 연결 테스트가 v1beta/models 목록을 채운다 */
+const CACHE = 'family-travel-v1.1.3';
 const CORE = [
   './',
   './index.html',

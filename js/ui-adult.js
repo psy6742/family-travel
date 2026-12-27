@@ -1252,9 +1252,9 @@
      · 성공: 원어·우리말·가격·구매처·메모·캡처 썸네일을 미리 채워 확인·수정 후 저장
      · 실패/타임아웃/키 없음: 이유를 배너로 띄우고 캡처는 붙인 채 수동 입력해 저장
      사용자가 고른 이미지 1장만 그 순간에 보낸다 (가족 사진은 절대 거치지 않음) */
-  /* v1.1.2 — 모델당 12초 빠른 폴백: 총 상한(FT.AI.TOTAL_TIMEOUT_MS, ~24초) */
-  function totalTimeoutSec() { return Math.round((Number((FT.AI.TOTAL_TIMEOUT_MS)) || 24000) / 1000); }
-  function perModelTimeoutSec() { return Math.round((Number((FT.AI.PER_MODEL_TIMEOUT_MS)) || 12000) / 1000); }
+  /* v1.1.3 — 모델당 18초·총 36초 상한(FT.AI.TOTAL_TIMEOUT_MS) */
+  function totalTimeoutSec() { return Math.round((Number((FT.AI.TOTAL_TIMEOUT_MS)) || 36000) / 1000); }
+  function perModelTimeoutSec() { return Math.round((Number((FT.AI.PER_MODEL_TIMEOUT_MS)) || 18000) / 1000); }
   function captureErrText(e) {
     const code = e && e.code;
     const status = e && e.status;
@@ -1293,7 +1293,7 @@
       else cause = '오류';
     }
     const sec = elapsedText(Date.now() - started);
-    // v1.1.2 — 성공 전 실패한 모델 이력 (예: 2.5-flash 타임아웃 → 2.5-flash-lite 성공 같은 식의 진단)
+    // v1.1.2 — 성공 전 실패한 모델 이력 (예: flash-lite-latest 503 → flash-latest 성공 같은 식의 진단)
     const fails = (FT.AI.lastFailures && FT.AI.lastFailures()) || [];
     const before = fails.length > 1 ? fails.slice(0, -1) : [];
     const hist = before.length ? ' · 이전 시도: ' + before.map((f) => String(f.model || '').replace(/^gemini-/, '') + ' ' + (f.cause || '')).join(' → ') : '';

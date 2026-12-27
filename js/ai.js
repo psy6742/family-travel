@@ -23,39 +23,70 @@
             · 모델당 12초 타임아웃(PER_MODEL_TIMEOUT_MS) · 한 번 분석 총 ~24초 상한(TOTAL_TIMEOUT_MS)
             · 404 뿐 아니라 타임아웃 · 500/502/503/504 · 빈 결과 · 해석 실패에도 즉시 다음 후보 모델로
             · 타임아웃 난 모델은 캐시에서 즉시 삭제 · 이미지 긴 변 1024px · JPEG 품질 0.72
+   · v1.1.3 — 죽은 2.5 모델 제거 + flash-lite 우선 + 설정에서 모델 선택:
+            · 캐시 키 ft_gemini_model_v3 — 옛 ft_gemini_model · ft_gemini_model_v2 자동 삭제
+            · PREFERRED_MODELS = ['gemini-flash-lite-latest', 'gemini-flash-latest']
+              (404 로 죽은 gemini-2.5-flash · gemini-2.5-flash-lite 는 기본 목록에서 제거)
+            · findFallbackModels(): flash-lite-latest → 살아 있는 다른 flash-lite → flash-latest → 다른 flash
+              (404 · 503 · 타임아웃 · 빈 답 모두 즉시 다음 후보로 · 최대 3후보)
+            · 모델당 18초 타임아웃(PER_MODEL_TIMEOUT_MS) · 한 번 분석 총 36초 상한(TOTAL_TIMEOUT_MS)
+            · ft_gemini_model_choice('auto' 또는 사용자가 고른 모델 ID) — 고른 모델을 최우선 호출,
+              실패 시에만 자동 폴백 · listModels() 로 v1beta/models 의 generateContent 가능한 flash 모델 조회
    ============================================================ */
 (function (FT) {
   'use strict';
 
   const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/';
   const LIST_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&key=';
-  // v1.1.2 — 빠르고 안정적인 2.5 Flash 계열을 먼저: gemini-2.5-flash → gemini-2.5-flash-lite.
-  // 느린 3.x / preview / exp 모델은 후보 목록에서도 뒤로 미루고, 성공해도 캐시에 남기지 않는다.
-  const PRIMARY_MODEL = 'gemini-2.5-flash';
-  const PREFERRED_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
-  const MODEL_CACHE_KEY = 'ft_gemini_model_v2';
-  const LEGACY_MODEL_CACHE_KEY = 'ft_gemini_model';      // v1.1.1 이하 캐시 — 읽지 않고 자동 삭제
+  // v1.1.3 — gemini-flash-lite-latest → gemini-flash-latest 를 최우선으로.
+  // 404 로 죽은 gemini-2.5-flash · gemini-2.5-flash-lite 는 기본 우선 목록에서 제거했다.
+  // preview / exp 모델은 후보 목록에서도 뒤로 미루고, 성공해도 캐시에 남기지 않는다.
+  const PRIMARY_MODEL = 'gemini-flash-lite-latest';
+  const PREFERRED_MODELS = ['gemini-flash-lite-latest', 'gemini-flash-latest'];
+  const MODEL_CACHE_KEY = 'ft_gemini_model_v3';
+  const LEGACY_MODEL_CACHE_KEYS = ['ft_gemini_model', 'ft_gemini_model_v2'];  // v1.1.2 이하 캐시 — 읽지 않고 자동 삭제
+  const LEGACY_MODEL_CACHE_KEY = 'ft_gemini_model';      // 예전 이름 호환
+  const MODEL_CHOICE_KEY = 'ft_gemini_model_choice';     // 'auto' 또는 사용자가 고른 모델 ID
   const MAX_FALLBACK_MODELS = 2;
-  const MAX_MODELS_PER_REQUEST = 1 + MAX_FALLBACK_MODELS; // 첫 모델 + 백업 최대 2개 = 최대 3모델
-  const PER_MODEL_TIMEOUT_MS = 12000;  // 모델당 12초 — 응답이 없으면 즉시 abort 하고 다음 백업 모델로
-  const TOTAL_TIMEOUT_MS = 24000;      // 한 번 분석의 총 상한 (~24초 = 12초 타임아웃 두 번)
+  const MAX_MODELS_PER_REQUEST = 1 + MAX_FALLBACK_MODELS; // 첫 모델 + 백업 최대 2개 = 최대 3후보
+  const PER_MODEL_TIMEOUT_MS = 18000;  // 모델당 18초 — 혼잡할 때도 성공률을 높인다
+  const TOTAL_TIMEOUT_MS = 36000;      // 한 번 분석의 총 상한 (36초 = 18초 타임아웃 두 번)
   const REQUEST_TIMEOUT_MS = PER_MODEL_TIMEOUT_MS; // 예전 이름 호환
   const LIST_TIMEOUT_MS = 10000;       // 모델 목록 조회: 10초
   const IMG_MAX_DIM = 1024;            // 보내는 이미지 긴 변 최대 1024px
   const IMG_QUALITY = 0.72;            // JPEG 품질 0.72 이하
   const KNOWN_CURRENCIES = ['KRW', 'JPY', 'USD', 'EUR', 'CNY', 'TWD', 'THB', 'VND', 'HKD', 'SGD', 'GBP', 'AUD', 'PHP'];
 
-  // 해석된 모델은 localStorage 'ft_gemini_model_v2' 에 캐시한다 (null = 아직 안 읽음)
+  // 해석된 모델은 localStorage 'ft_gemini_model_v3' 에 캐시한다 (null = 아직 안 읽음)
   let resolvedModel = null;
   let lastModel = '';            // 마지막으로 성공한 모델
   let lastAttemptModel = '';     // 마지막으로 시도한 모델 (실패 진단용)
   let lastElapsedMs = 0;
   let lastFailureLog = [];       // 이번 호출에서 실패한 모델 이력 [{model, cause}] (진단 배너용)
+  let lastModelList = [];        // 마지막으로 조회한 선택 가능 모델 ID 목록 (설정 드롭다운용)
 
   function dropLegacyModelCache() {
-    try { window.localStorage.removeItem(LEGACY_MODEL_CACHE_KEY); } catch (e) { /* ignore */ }
+    try {
+      for (let i = 0; i < LEGACY_MODEL_CACHE_KEYS.length; i++) window.localStorage.removeItem(LEGACY_MODEL_CACHE_KEYS[i]);
+    } catch (e) { /* ignore */ }
   }
-  dropLegacyModelCache();        // 옛 캐시(예: gemini-3.8-flash)는 시작하자마자 버린다
+  dropLegacyModelCache();        // 옛 캐시(ft_gemini_model · ft_gemini_model_v2)는 시작하자마자 버린다
+
+  /* 사용자가 설정에서 고른 모델 ('' = 자동, 그 밖에는 모델 ID) */
+  function getModelChoice() {
+    try {
+      const v = String(window.localStorage.getItem(MODEL_CHOICE_KEY) || '').trim();
+      if (!v || v.toLowerCase() === 'auto') return '';
+      return v;
+    } catch (e) { return ''; }
+  }
+  function setModelChoice(id) {
+    const raw = String(id || '').trim();
+    const v = (!raw || raw.toLowerCase() === 'auto') ? '' : raw;
+    try { window.localStorage.setItem(MODEL_CHOICE_KEY, v || 'auto'); } catch (e) { /* ignore */ }
+    clearModelCache();           // 다음 호출은 고른 모델(또는 자동이면 flash-lite-latest)부터
+    return v;
+  }
 
   function readCachedModel() {
     dropLegacyModelCache();
@@ -83,6 +114,8 @@
     if (cur === id) resolvedModel = '';
   }
   function currentModel() {
+    const choice = getModelChoice();
+    if (choice) return choice;
     if (resolvedModel === null) resolvedModel = readCachedModel();
     return resolvedModel || PRIMARY_MODEL;
   }
@@ -153,31 +186,30 @@
     return m ? parseFloat(m[1]) : 0;
   }
 
-  /* 느린 등급: 3.x · preview · exp · alpha · beta — 후보 맨 뒤로, 성공해도 캐시에 남기지 않는다 */
-  function isSlowTierModel(id) {
-    const low = String(id || '').toLowerCase();
-    if (/preview|exp|alpha|beta/.test(low)) return true;
-    return modelVersion(low) >= 3;
+  /* 불안정 등급: preview · exp · alpha · beta — 후보 맨 뒤로, 성공해도 캐시에 남기지 않는다 */
+  function isUnstableModel(id) {
+    return /preview|exp|alpha|beta/i.test(String(id || ''));
   }
-  function shouldCacheModel(id) { return !isSlowTierModel(id); }
+  function shouldCacheModel(id) { return !isUnstableModel(id); }
 
-  /* 후보 정렬 점수 (작을수록 먼저)
-     0: gemini-2.5-flash → gemini-2.5-flash-lite (PREFERRED 순서)
-     1: 안정 2.x flash (최신 버전 먼저, 같은 버전이면 일반 flash → lite)
-     2: 1.x 구형
-     3: 안정 3.x (느림 — 2.x 뒤로)
-     4: preview / exp (맨 뒤) */
+  /* 후보 정렬 점수 (작을수록 먼저) — v1.1.3
+     0: PREFERRED 순서 — gemini-flash-lite-latest → gemini-flash-latest
+     1: 살아 있는 다른 flash-lite (최신 별칭·버전 먼저)
+     2: 다른 flash (최신 별칭·버전 먼저)
+     3: 404 로 종료된 2.5 계열(목록에 남아 있어도 뒤로) · preview / exp / alpha / beta (맨 뒤) */
   function modelScore(id) {
     const low = String(id || '').toLowerCase();
     const v = modelVersion(low);
     const preview = /preview|exp|alpha|beta/.test(low) ? 1 : 0;
+    const retired = /^gemini-2\.5-/.test(low) ? 1 : 0;
     const lite = /lite/.test(low) ? 1 : 0;
+    const latest = /-latest$/.test(low) ? 1 : 0;
     const pref = PREFERRED_MODELS.indexOf(low);
     if (pref >= 0) return [0, pref, 0, 0];
     if (preview) return [4, 0, -v, lite];
-    if (v >= 3) return [3, 0, v, lite];
-    if (v >= 2) return [1, -v, lite, 0];
-    return [2, -v, lite, 0];
+    if (retired) return [3, 0, -v, lite];
+    if (lite) return [1, -latest, -v, 0];
+    return [2, -latest, -v, 0];
   }
   function cmpModelScore(a, b) {
     for (let i = 0; i < a.length; i++) { if (a[i] !== b[i]) return a[i] - b[i]; }
@@ -320,9 +352,55 @@
     }
   }
 
+  /* v1beta/models 목록에서 'generateContent' 가능한 flash(텍스트·비전) 모델만 골라 정렬한다.
+     v1.1.3 — flash-lite-latest → 살아 있는 다른 flash-lite → flash-latest → 다른 flash → preview/exp */
+  function candidateModelsFromList(list) {
+    const cands = (Array.isArray(list) ? list : []).filter((m) => {
+      if (!m || !m.name) return false;
+      if (Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.indexOf('generateContent') < 0) return false;
+      const n = String(m.name).toLowerCase();
+      if (!/flash/.test(n)) return false;
+      if (/embedding|tts|image|audio|live|veo|imagen|learnlm|robotics|computer-use|thinking/.test(n)) return false;
+      return true;
+    }).map((m) => {
+      const id = String(m.name).replace(/^models\//, '');
+      return { id: id, score: modelScore(id) };
+    }).filter((x) => x.id);
+    cands.sort((a, b) => cmpModelScore(a.score, b.score));
+    const seen = {};
+    const out = [];
+    for (let i = 0; i < cands.length; i++) {
+      const id = cands[i].id;
+      if (seen[id]) continue;
+      seen[id] = 1;
+      out.push(id);
+    }
+    return out;
+  }
+
+  /* 설정 → 🔍 연결 테스트에서 드롭다운을 채울 모델 목록을 실제 v1beta/models 에서 조회 */
+  async function listModels(opts) {
+    const o = opts || {};
+    const key = apiKey();
+    if (!key) throw mkErr('먼저 설정(⚙️)에서 Gemini API 키를 넣어 주세요.', 'NO_KEY', 400);
+    const res = await fetchWithTimeout(LIST_ENDPOINT + encodeURIComponent(key), { method: 'GET' },
+      LIST_TIMEOUT_MS, o.signal, () => mkErr('모델 목록을 10초 안에 불러오지 못했어요.', 'LIST_TIMEOUT', 0));
+    if (!res.ok) {
+      let detail = '';
+      try { const d = await res.json(); detail = d && d.error ? d.error.message : ''; } catch (e) { detail = ''; }
+      throw mkErr(friendly(res.status, detail), 'HTTP', res.status, detail);
+    }
+    let data = null;
+    try { data = await res.json(); } catch (e) { data = null; }
+    const list = (data && data.models) || [];
+    const out = candidateModelsFromList(list);
+    lastModelList = out.slice();
+    return out;
+  }
+
   /* ---------------------------------------------------------- 폴백 후보 (최대 2개)
-     v1.1.2 — 2.5 flash / 2.5 flash-lite / 안정 2.x flash 우선 → 1.x → 안정 3.x → preview/exp 순.
-     느린 3.x(preview 포함)·exp 는 목록 끝으로 미룬다. */
+     v1.1.3 — flash-lite-latest → 살아 있는 다른 flash-lite → flash-latest → 다른 flash 순.
+     preview/exp 는 목록 끝으로 미룬다. */
   async function findFallbackModels(key, exclude, opts) {
     const o = opts || {};
     const ex = Array.isArray(exclude) ? exclude : (exclude ? [exclude] : []);
@@ -332,27 +410,9 @@
       if (!res.ok) return [];
       const data = await res.json();
       const list = (data && data.models) || [];
-      const cands = list.filter((m) => {
-        if (!m || !m.name) return false;
-        if (Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.indexOf('generateContent') < 0) return false;
-        const n = String(m.name).toLowerCase();
-        if (!/flash/.test(n)) return false;
-        if (/embedding|tts|image|audio|live|veo|imagen|learnlm|robotics|computer-use|thinking/.test(n)) return false;
-        return true;
-      }).map((m) => {
-        const id = String(m.name).replace(/^models\//, '');
-        return { id: id, score: modelScore(id) };
-      }).filter((x) => x.id && ex.indexOf(x.id) < 0);
-      cands.sort((a, b) => cmpModelScore(a.score, b.score));
-      const seen = {};
-      const out = [];
-      for (let i = 0; i < cands.length; i++) {
-        const id = cands[i].id;
-        if (seen[id]) continue;
-        seen[id] = 1;
-        out.push(id);
-        if (out.length >= MAX_FALLBACK_MODELS) break;
-      }
+      const all = candidateModelsFromList(list);
+      if (all.length) lastModelList = all.slice();
+      const out = all.filter((id) => ex.indexOf(id) < 0).slice(0, MAX_FALLBACK_MODELS);
       return out;
     } catch (e) {
       if (e && e.code === 'CANCELLED') throw e;
@@ -367,12 +427,13 @@
     } catch (e) { /* 콜백 오류가 분석을 막지 않게 */ }
   }
 
-  /* ---------------------------------------------------------- 모델 선택(캐시) + 빠른 폴백 핵심 (v1.1.2)
+  /* ---------------------------------------------------------- 모델 선택(캐시·사용자 선택) + 빠른 폴백 핵심 (v1.1.3)
      req: { schema, json, parse, temperature, maxOutputTokens, message, parseMessage, opts }
-     · 1순위: 캐시된 모델(없으면 gemini-2.5-flash)
-     · 실패(404 · 12초 타임아웃 · 500/502/503/504 · 빈 결과 · 해석 실패)하면 즉시 다음 후보 모델로
-     · 후보 순서: gemini-2.5-flash → gemini-2.5-flash-lite → (models 목록) 안정 2.x → 1.x → 3.x → preview
-     · 한 번 분석에 최대 3모델 · 총 ~24초 상한 (모델당 12초) */
+     · 사용자가 설정에서 고른 모델(ft_gemini_model_choice)이 있으면 그 모델을 최우선으로
+     · 자동이면: 캐시된 모델(없으면 gemini-flash-lite-latest)
+     · 실패(404 · 18초 타임아웃 · 500/502/503/504 · 빈 결과 · 해석 실패)하면 즉시 다음 후보 모델로
+     · 후보 순서: gemini-flash-lite-latest → gemini-flash-latest → (models 목록) 다른 flash-lite → 다른 flash
+     · 한 번 분석에 최대 3후보 · 총 36초 상한 (모델당 18초) */
   async function generate(parts, req) {
     const r = req || {};
     const o = r.opts || {};
@@ -380,21 +441,22 @@
     const key = apiKey();
     if (!key) throw mkErr('먼저 설정(⚙️)에서 Gemini API 키를 넣어 주세요.', 'NO_KEY', 400);
 
+    const choice = getModelChoice();   // '' = 자동, 모델 ID = 사용자가 고른 모델
     const tried = [];
     const failures = [];
     lastFailureLog = [];
     let listCands = null;         // 목록 조회는 필요할 때 한 번만
     let lastErr = null;
     let timedOut = 0;
-    let model = currentModel();
+    let model = choice || currentModel();
 
     async function pickNext() {
-      // 1) 우선 모델 (gemini-2.5-flash → gemini-2.5-flash-lite) — 목록 조회 없이 바로
+      // 1) 우선 모델 (gemini-flash-lite-latest → gemini-flash-latest) — 목록 조회 없이 바로
       for (let i = 0; i < PREFERRED_MODELS.length; i++) {
         const id = PREFERRED_MODELS[i];
         if (tried.indexOf(id) < 0) return id;
       }
-      // 2) 목록에서 안정 2.x → … → 3.x/preview 순 후보
+      // 2) 목록에서 다른 flash-lite → 다른 flash → preview/exp 순 후보
       if (listCands === null) {
         emitProgress(o, started, { phase: 'fallback', message: '다른 빠른 Gemini 모델을 찾는 중…', model: lastAttemptModel });
         const found = await findFallbackModels(key, tried.slice(), o);
@@ -411,7 +473,7 @@
       if (tried.indexOf(model) >= 0) { model = await pickNext(); continue; }
       if (tried.length >= MAX_MODELS_PER_REQUEST) break;
       const remaining = TOTAL_TIMEOUT_MS - (Date.now() - started);
-      if (tried.length > 0 && remaining < 800) break;     // 총 ~24초 예산 소진
+      if (tried.length > 0 && remaining < 800) break;     // 총 36초 예산 소진
       const attemptTimeout = Math.max(1000, Math.min(PER_MODEL_TIMEOUT_MS, remaining));
       const attemptDeadline = Date.now() + attemptTimeout;
       tried.push(model);
@@ -434,8 +496,9 @@
           parsed = extractJson(clean);                    // 해석 실패(PARSE) → 다음 모델
           if (isBlankJson(parsed)) throw mkErr('Gemini가 빈 답을 보냈어요.', 'EMPTY', 200);
         }
-        if (shouldCacheModel(model)) setCachedModel(model);   // 성공 모델 캐시 → 다음 호출부터 왕복 0회
-        else { resolvedModel = ''; writeCachedModel(''); }    // 느린 3.x/preview 는 캐시에 남기지 않음
+        if (choice) { /* 사용자가 고른 모델은 그대로 유지 — 성공한 폴백 모델로 바꾸지 않는다 */ }
+        else if (shouldCacheModel(model)) setCachedModel(model);   // 성공 모델 캐시 → 다음 호출부터 왕복 0회
+        else { resolvedModel = ''; writeCachedModel(''); }          // preview/exp 는 캐시에 남기지 않음
         lastModel = model;
         lastElapsedMs = Date.now() - started;
         emitProgress(o, started, {
@@ -453,10 +516,10 @@
         failures.push({ model: model, cause: cause });
         lastFailureLog = failures.slice();
         if (!isRetryableModelError(e)) throw e;
-        // 실패한 모델은 캐시에서 즉시 삭제 — 다음 번엔 같은 느린 모델을 또 타지 않게
+        // 실패한 모델은 캐시에서 즉시 삭제 — 다음 번엔 같은 모델을 또 타지 않게
         dropCachedModel(model);
         if (e.code === 'TIMEOUT') timedOut++;
-        if (timedOut >= 2) break;                       // 12초 타임아웃 두 번이면 (~24초) 여기서 멈춘다
+        if (timedOut >= 2) break;                       // 18초 타임아웃 두 번이면 (36초) 여기서 멈춘다
         model = await pickNext();
       }
     }
@@ -483,16 +546,17 @@
   }
 
   /* ---------------------------------------------------------- ③ 설정 → 🔍 Gemini 연결 테스트
-     지금 입력된 키로 짧은 텍스트 1회 — 같은 모델 캐시·폴백·thinkingBudget:0 경로를 그대로 쓴다 */
+     지금 입력된 키로 짧은 텍스트 1회 — 같은 모델 캐시·사용자 선택·폴백·thinkingBudget:0 경로를 그대로 쓴다 */
   async function ping(opts) {
     const o = opts || {};
     const started = Date.now();
+    const choice = getModelChoice();
     const res = await generate([{ text: '연결 테스트야. OK 라고만 아주 짧게 답해.' }], {
       schema: null, json: false, parse: false, maxOutputTokens: 24, temperature: 0,
       message: 'Gemini 연결을 확인하는 중…', parseMessage: '연결을 확인했어요!',
       opts: Object.assign({}, o, { startedAt: started })
     });
-    return { ok: true, model: res.model, ms: res.elapsedMs, text: String(res.text || '').trim() };
+    return { ok: true, model: res.model, ms: res.elapsedMs, text: String(res.text || '').trim(), choice: choice, fellBack: !!choice && res.model !== choice };
   }
 
   /* ---------------------------------------------------------- 견고한 JSON 추출
@@ -769,6 +833,10 @@
     extractShopping: extractShopping,
     parseReceipt: parseReceipt,
     ping: ping,
+    listModels: listModels,
+    getModelChoice: getModelChoice,
+    setModelChoice: setModelChoice,
+    lastModelList: function () { return lastModelList.slice(); },
     // 예전 이름 호환
     analyzeShoppingCapture: extractShopping,
     recognizeReceipt: parseReceipt,
@@ -789,6 +857,8 @@
     PREFERRED_MODELS: PREFERRED_MODELS,
     MODEL_CACHE_KEY: MODEL_CACHE_KEY,
     LEGACY_MODEL_CACHE_KEY: LEGACY_MODEL_CACHE_KEY,
+    LEGACY_MODEL_CACHE_KEYS: LEGACY_MODEL_CACHE_KEYS,
+    MODEL_CHOICE_KEY: MODEL_CHOICE_KEY,
     MAX_FALLBACK_MODELS: MAX_FALLBACK_MODELS,
     MAX_MODELS_PER_REQUEST: MAX_MODELS_PER_REQUEST,
     modelScore: modelScore
