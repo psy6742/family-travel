@@ -1,0 +1,18 @@
+{
+  "name": "우리 가족 여행 기록",
+  "short_name": "여행 기록",
+  "description": "날짜별 경로·경비·짐·쇼핑을 가족끼리 쌓는 여행 노트",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F6F8F3",
+  "theme_color": "#6E947A",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,0 +1,738 @@
+/* ============================================================
+   store.js — 우리 가족 여행 기록 데이터 (localStorage)
+   · 실제 기록: localStorage 'ft_v1'
+   · 예시 여행: localStorage 'ft_v1_demo' (실제 기록과 완전히 분리 — 섞이지 않음)
+   · 설정(Gemini 키·Apps Script 주소·가족 코드·모드): localStorage 'ft_settings_v1'
+     → 설정은 내보내기·드라이브 동기화에 절대 싣지 않는다
+   ============================================================ */
+(function (FT) {
+  'use strict';
+
+  const REAL_KEY = 'ft_v1';
+  const DEMO_KEY = 'ft_v1_demo';
+  const SET_KEY = 'ft_settings_v1';
+
+  const CURRENCIES = [
+    { code: 'KRW', sym: '₩', name: '원화' },
+    { code: 'JPY', sym: '¥', name: '엔화' },
+    { code: 'USD', sym: '$', name: '달러' },
+    { code: 'EUR', sym: '€', name: '유로' },
+    { code: 'CNY', sym: '¥', name: '위안' },
+    { code: 'TWD', sym: 'NT$', name: '대만 달러' },
+    { code: 'THB', sym: '฿', name: '바트' },
+    { code: 'VND', sym: '₫', name: '동' },
+    { code: 'HKD', sym: 'HK$', name: '홍콩 달러' },
+    { code: 'SGD', sym: 'S$', name: '싱가포르 달러' },
+    { code: 'GBP', sym: '£', name: '파운드' },
+    { code: 'AUD', sym: 'A$', name: '호주 달러' },
+    { code: 'PHP', sym: '₱', name: '페소' }
+  ];
+  const CUR_MAP = {};
+  CURRENCIES.forEach((c) => { CUR_MAP[c.code] = c; });
+
+  const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+  const pad2 = (n) => String(n).padStart(2, '0');
+
+  /* ---------------------------------------------------------- util */
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function uid(prefix) {
+    return (prefix || 'id') + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  }
+  function curSym(code) { return (CUR_MAP[code] && CUR_MAP[code].sym) || (code ? code + ' ' : ''); }
+  function curName(code) { return (CUR_MAP[code] && CUR_MAP[code].name) || code || ''; }
+  function fmtNum(n) {
+    const v = Number(n) || 0;
+    const neg = v < 0 ? '-' : '';
+    const abs = Math.abs(v);
+    const rounded = Math.round(abs * 100) / 100;
+    const str = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
+    return neg + str.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+  function money(cur, n) { return curSym(cur) + fmtNum(n); }
+
+  function parseIso(s) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ''));
+    if (!m) return null;
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return isNaN(d.getTime()) ? null : d;
+  }
+  function isoAdd(iso, n) {
+    const d = parseIso(iso);
+    if (!d) return iso;
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate());
+  }
+  function daysBetween(a, b) {
+    const da = parseIso(a), db = parseIso(b);
+    if (!da || !db) return 0;
+    return Math.round((db - da) / 86400000);
+  }
+  function genDays(start, end) {
+    if (!parseIso(start) || !parseIso(end)) return [];
+    let s = start, e = end;
+    if (daysBetween(s, e) < 0) { const t = s; s = e; e = t; }
+    const out = [];
+    let cur = s;
+    let guard = 0;
+    while (guard < 90) {
+      out.push(cur);
+      if (cur === e) break;
+      cur = isoAdd(cur, 1);
+      guard++;
+    }
+    return out;
+  }
+  function shortDate(iso) { const d = parseIso(iso); return d ? (d.getUTCMonth() + 1) + '/' + d.getUTCDate() : iso; }
+  function weekdayOf(iso) { const d = parseIso(iso); return d ? WEEK[d.getUTCDay()] : ''; }
+  function dateWithWeek(iso) { return shortDate(iso) + ' (' + weekdayOf(iso) + ')'; }
+  function longDate(iso) { const d = parseIso(iso); return d ? d.getUTCFullYear() + '.' + (d.getUTCMonth() + 1) + '.' + d.getUTCDate() + '(' + WEEK[d.getUTCDay()] + ')' : iso; }
+  function rangeLabel(trip) {
+    const d = parseIso(trip.start);
+    const e = parseIso(trip.end);
+    if (!d || !e) return '';
+    const nights = daysBetween(trip.start, trip.end);
+    const head = d.getUTCFullYear() + '.' + (d.getUTCMonth() + 1) + '.' + d.getUTCDate() + '(' + WEEK[d.getUTCDay()] + ')';
+    const tail = (e.getUTCMonth() + 1) + '.' + e.getUTCDate() + '(' + WEEK[e.getUTCDay()] + ')';
+    if (nights === 0) return head + ' · 당일치기';
+    return head + ' ~ ' + tail + ' · ' + nights + '박 ' + (nights + 1) + '일';
+  }
+  function todayIso() {
+    const now = new Date();
+    return now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate());
+  }
+
+  /* ---------------------------------------------------------- settings */
+  let settingsCache = null;
+  function getSettings() {
+    if (settingsCache) return settingsCache;
+    let o = {};
+    try { o = JSON.parse(localStorage.getItem(SET_KEY) || '{}') || {}; } catch (e) { o = {}; }
+    settingsCache = {
+      geminiKey: String(o.geminiKey || ''),
+      appsUrl: String(o.appsUrl || ''),
+      familyCode: String(o.familyCode || ''),
+      mode: o.mode === 'kid' ? 'kid' : 'adult',
+      deviceId: String(o.deviceId || uid('dev')),
+      lastSyncAt: Number(o.lastSyncAt || 0),
+      lastRev: Number(o.lastRev || 0),
+      syncState: String(o.syncState || '')
+    };
+    if (!o.deviceId) saveSettings();
+    return settingsCache;
+  }
+  function saveSettings() {
+    try { localStorage.setItem(SET_KEY, JSON.stringify(settingsCache)); } catch (e) { /* 저장 못 해도 동작 */ }
+  }
+  function setSettings(patch) {
+    settingsCache = Object.assign(getSettings(), patch || {});
+    saveSettings();
+    return settingsCache;
+  }
+
+  /* ---------------------------------------------------------- state */
+  let real = null;
+  let demo = null;
+  let active = 'real';
+  const listeners = [];
+
+  function blankState() { return { v: 1, trips: [], currentTripId: null, updatedAt: 0 }; }
+
+  function ensureTrip(t) {
+    if (!t || typeof t !== 'object') return t;
+    t.id = t.id || uid('trip');
+    t.title = t.title || '우리 가족 여행';
+    t.kind = t.kind === 'domestic' ? 'domestic' : 'abroad';
+    t.start = t.start || todayIso();
+    t.end = t.end || t.start;
+    t.people = t.people || '';
+    t.days = (Array.isArray(t.days) && t.days.length) ? t.days : genDays(t.start, t.end);
+    if (!t.days.length) t.days = [t.start];
+    t.dayLabels = t.dayLabels || {};
+    t.diaries = t.diaries || {};
+    t.itinerary = Array.isArray(t.itinerary) ? t.itinerary : [];
+    t.itinerary.forEach((it) => {
+      it.id = it.id || uid('it');
+      it.photoIds = Array.isArray(it.photoIds) ? it.photoIds : [];
+      it.time = it.time || '';
+      it.place = it.place || '';
+      it.memo = it.memo || '';
+      it.mapUrl = it.mapUrl || '';
+    });
+    t.photos = t.photos || {};
+    t.expenses = Array.isArray(t.expenses) ? t.expenses : [];
+    t.expenseCats = (Array.isArray(t.expenseCats) && t.expenseCats.length) ? t.expenseCats : ['식비', '교통', '숙소', '입장료'];
+    t.rates = Array.isArray(t.rates) ? t.rates : [];
+    t.packing = Array.isArray(t.packing) ? t.packing : [];
+    t.packingCats = (Array.isArray(t.packingCats) && t.packingCats.length) ? t.packingCats : ['아이 옷', '어른', '세면/약'];
+    t.shopping = Array.isArray(t.shopping) ? t.shopping : [];
+    t.stores = (Array.isArray(t.stores) && t.stores.length) ? t.stores : (t.kind === 'domestic' ? ['편의점', '기념품가게', '마트'] : ['돈키호테', '포켓몬센터', '디즈니스토어']);
+    t.visits = t.visits && typeof t.visits === 'object' ? t.visits : { countries: [], regions: [] };
+    t.visits.countries = Array.isArray(t.visits.countries) ? t.visits.countries : [];
+    t.visits.regions = Array.isArray(t.visits.regions) ? t.visits.regions : [];
+    t.customRegions = Array.isArray(t.customRegions) ? t.customRegions : [];
+    t.createdAt = Number(t.createdAt) || Date.now();
+    t.updatedAt = Number(t.updatedAt) || t.createdAt;
+    return t;
+  }
+  function ensureState(st) {
+    if (!st || typeof st !== 'object') return blankState();
+    st.v = 1;
+    st.trips = Array.isArray(st.trips) ? st.trips.map(ensureTrip) : [];
+    if (!st.trips.some((t) => t.id === st.currentTripId)) st.currentTripId = st.trips.length ? st.trips[st.trips.length - 1].id : null;
+    st.updatedAt = Number(st.updatedAt) || 0;
+    return st;
+  }
+  function loadKey(key) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return null;
+      return ensureState(JSON.parse(raw));
+    } catch (e) { return null; }
+  }
+
+  function init() {
+    real = loadKey(REAL_KEY) || blankState();
+    demo = loadKey(DEMO_KEY);
+    active = 'real';
+    getSettings();
+    return state();
+  }
+  function state() { return active === 'demo' ? (demo || (demo = FT.Demo ? FT.Demo.state() : blankState())) : real; }
+  function isDemo() { return active === 'demo'; }
+  function realState() { return real; }
+  function demoState() { return demo; }
+  function setActive(name) {
+    active = name === 'demo' ? 'demo' : 'real';
+    if (active === 'demo' && !demo) demo = FT.Demo ? FT.Demo.state() : blankState();
+    emit('active');
+  }
+  function clearDemo() {
+    demo = null;
+    try { localStorage.removeItem(DEMO_KEY); } catch (e) { /* ignore */ }
+    if (active === 'demo') active = 'real';
+    emit('active');
+  }
+  function persistActive() {
+    const st = state();
+    st.updatedAt = Date.now();
+    try { localStorage.setItem(active === 'demo' ? DEMO_KEY : REAL_KEY, JSON.stringify(st)); } catch (e) { /* 용량 초과 등 */ }
+    if (active === 'real' && FT.Sync && FT.Sync.schedulePush) FT.Sync.schedulePush();
+  }
+  function save(reason) {
+    persistActive();
+    emit(reason || 'save');
+  }
+  /** 화면을 다시 그리지 않고 저장만 (아이 모드 손글씨 일기처럼 타이핑 중인 칸을 지키기 위해) */
+  function saveQuiet() {
+    persistActive();
+  }
+  function subscribe(fn) { listeners.push(fn); }
+  function emit(reason) { listeners.forEach((fn) => { try { fn(reason); } catch (e) { console.error(e); } }); }
+
+  /* ---------------------------------------------------------- trips */
+  function getTrip(id) { return state().trips.find((t) => t.id === id) || null; }
+  function currentTrip() { const st = state(); return st.trips.find((t) => t.id === st.currentTripId) || null; }
+  function setCurrentTrip(id) { state().currentTripId = id; save('trip'); }
+
+  function defaultCatsFor(kind) {
+    return kind === 'domestic'
+      ? { expenseCats: ['식비', '교통', '숙소', '입장료'], packingCats: ['아이 옷', '어른', '세면/약'], stores: ['편의점', '기념품가게', '마트'] }
+      : { expenseCats: ['식비', '교통', '숙소', '입장료'], packingCats: ['아이 옷', '어른', '세면/약'], stores: ['돈키호테', '포켓몬센터', '디즈니스토어'] };
+  }
+  function createTrip(input) {
+    const kind = input && input.kind === 'domestic' ? 'domestic' : 'abroad';
+    const cats = defaultCatsFor(kind);
+    let start = input.start || todayIso();
+    let end = input.end || start;
+    if (daysBetween(start, end) < 0) { const t = start; start = end; end = t; }
+    const days = genDays(start, end);
+    const t = ensureTrip({
+      id: uid('trip'),
+      title: String((input.title || '').trim() || (kind === 'domestic' ? '국내 가족여행' : '해외 가족여행')),
+      kind: kind, start: start, end: end, people: String(input.people || '').trim(),
+      days: days, dayLabels: {}, diaries: {}, itinerary: [], photos: {},
+      expenses: [], expenseCats: cats.expenseCats.slice(), rates: [],
+      packing: [], packingCats: cats.packingCats.slice(),
+      shopping: [], stores: cats.stores.slice(),
+      visits: { countries: [], regions: [] }, customRegions: [],
+      createdAt: Date.now(), updatedAt: Date.now()
+    });
+    const st = state();
+    st.trips.push(t);
+    st.currentTripId = t.id;
+    save('trip');
+    return t;
+  }
+  function updateTrip(id, patch) {
+    const t = getTrip(id);
+    if (!t) return null;
+    const before = { start: t.start, end: t.end, kind: t.kind };
+    Object.assign(t, patch || {});
+    if (t.kind !== 'domestic') t.kind = 'abroad';
+    if (t.start !== before.start || t.end !== before.end) {
+      if (daysBetween(t.start, t.end) < 0) { const x = t.start; t.start = t.end; t.end = x; }
+      t.days = genDays(t.start, t.end); // 날짜 칩은 여행 기간 그대로 (기간 밖 일정은 남겨 둠)
+    }
+    t.updatedAt = Date.now();
+    save('trip');
+    return t;
+  }
+  function deleteTrip(id) {
+    const st = state();
+    const idx = st.trips.findIndex((t) => t.id === id);
+    if (idx < 0) return null;
+    const [removed] = st.trips.splice(idx, 1);
+    if (st.currentTripId === id) st.currentTripId = st.trips.length ? st.trips[Math.max(0, idx - 1)].id : null;
+    save('trip');
+    return removed;
+  }
+
+  /* ---------------------------------------------------------- itinerary */
+  function sortDay(trip, date) {
+    const mine = [];
+    const byDate = {};
+    trip.itinerary.forEach((it) => {
+      if (it.date === date) mine.push(it); else (byDate[it.date] = byDate[it.date] || []).push(it);
+    });
+    mine.sort((a, b) => {
+      const ta = a.time || '99:99';
+      const tb = b.time || '99:99';
+      if (ta < tb) return -1;
+      if (ta > tb) return 1;
+      return 0;
+    });
+    byDate[date] = mine;
+    const flat = [];
+    Object.keys(byDate).sort().forEach((d) => { byDate[d].forEach((it) => flat.push(it)); });
+    trip.itinerary = flat;
+  }
+  function dayItems(trip, date) {
+    return trip.itinerary.filter((it) => it.date === date);
+  }
+  function addItinerary(trip, rows) {
+    const added = [];
+    rows.forEach((r) => {
+      const it = {
+        id: uid('it'), date: r.date, time: r.time || '', place: String(r.place || '').trim(),
+        memo: String(r.memo || '').trim(), mapUrl: String(r.mapUrl || '').trim(), photoIds: [], repPhotoId: null
+      };
+      if (!it.place) return;
+      trip.itinerary.push(it);
+      added.push(it);
+    });
+    Array.from(new Set(added.map((a) => a.date))).forEach((d) => sortDay(trip, d));
+    if (added.length) { trip.updatedAt = Date.now(); save('itinerary'); }
+    return added;
+  }
+  function updateItineraryItem(trip, itemId, patch) {
+    const it = trip.itinerary.find((x) => x.id === itemId);
+    if (!it) return null;
+    const oldDate = it.date;
+    Object.assign(it, patch || {});
+    if (patch && patch.place != null) it.place = String(patch.place).trim();
+    if (patch && patch.memo != null) it.memo = String(patch.memo).trim();
+    if (patch && !patch.time) it.time = '';
+    if (it.date !== oldDate) { sortDay(trip, oldDate); sortDay(trip, it.date); }
+    else if (patch && patch.time != null) sortDay(trip, it.date);
+    trip.updatedAt = Date.now();
+    save('itinerary');
+    return it;
+  }
+  function deleteItineraryItem(trip, itemId) {
+    const idx = trip.itinerary.findIndex((x) => x.id === itemId);
+    if (idx < 0) return null;
+    const [removed] = trip.itinerary.splice(idx, 1);
+    trip.updatedAt = Date.now();
+    save('itinerary');
+    return removed;
+  }
+  function moveItineraryItem(trip, itemId, dir) {
+    const it = trip.itinerary.find((x) => x.id === itemId);
+    if (!it) return false;
+    const same = dayItems(trip, it.date);
+    const i = same.indexOf(it);
+    const j = i + dir;
+    if (j < 0 || j >= same.length) return false;
+    const a = same[i], b = same[j];
+    const ia = trip.itinerary.indexOf(a), ib = trip.itinerary.indexOf(b);
+    trip.itinerary[ia] = b;
+    trip.itinerary[ib] = a;
+    // 표시 순서를 고정하기 위해 시간도 서로 맞바꿔 정렬이 다시 흐트러지지 않게
+    trip.updatedAt = Date.now();
+    save('itinerary');
+    return true;
+  }
+  function mapLinkFor(it) {
+    if (it && it.mapUrl) return it.mapUrl;
+    return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent((it && it.place) || '');
+  }
+  function mapsSearchLink(q) {
+    return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q || '');
+  }
+  function dayLabel(trip, date) {
+    const lab = (trip.dayLabels && trip.dayLabels[date]) || '';
+    if (lab) return lab;
+    const first = dayItems(trip, date)[0];
+    return first ? first.place : '';
+  }
+  function setDayLabel(trip, date, label) {
+    trip.dayLabels = trip.dayLabels || {};
+    const v = String(label || '').trim();
+    if (v) trip.dayLabels[date] = v; else delete trip.dayLabels[date];
+    trip.updatedAt = Date.now();
+    save('day');
+  }
+
+  /* ---------------------------------------------------------- expenses */
+  function addExpense(trip, e) {
+    const item = {
+      id: uid('ex'), cat: e.cat || trip.expenseCats[0], date: e.date || trip.days[0],
+      name: String(e.name || '').trim() || '경비', amount: Number(e.amount) || 0,
+      cur: e.cur || (trip.kind === 'domestic' ? 'KRW' : 'JPY'), pay: e.pay === 'card' ? 'card' : 'cash',
+      memo: String(e.memo || '').trim()
+    };
+    trip.expenses.push(item);
+    trip.updatedAt = Date.now();
+    save('expense');
+    return item;
+  }
+  function updateExpense(trip, id, patch) {
+    const it = trip.expenses.find((x) => x.id === id);
+    if (!it) return null;
+    Object.assign(it, patch || {});
+    if (patch && patch.amount != null) it.amount = Number(it.amount) || 0;
+    if (patch && patch.name != null) it.name = String(it.name || '').trim() || it.name;
+    trip.updatedAt = Date.now();
+    save('expense');
+    return it;
+  }
+  function deleteExpense(trip, id) {
+    const i = trip.expenses.findIndex((x) => x.id === id);
+    if (i < 0) return;
+    trip.expenses.splice(i, 1);
+    trip.updatedAt = Date.now();
+    save('expense');
+  }
+  function totalsByCur(trip, list) {
+    const map = {};
+    (list || trip.expenses).forEach((e) => {
+      const c = e.cur || (trip.kind === 'domestic' ? 'KRW' : 'JPY');
+      if (!map[c]) map[c] = { cur: c, total: 0, count: 0 };
+      map[c].total += Number(e.amount) || 0;
+      map[c].count += 1;
+    });
+    return Object.values(map).sort((a, b) => {
+      if (a.cur === 'KRW') return -1;
+      if (b.cur === 'KRW') return 1;
+      const ia = CURRENCIES.findIndex((c) => c.code === a.cur);
+      const ib = CURRENCIES.findIndex((c) => c.code === b.cur);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    });
+  }
+  function catTotals(trip, cat) {
+    return totalsByCur(trip, trip.expenses.filter((e) => e.cat === cat));
+  }
+  function totalsText(list, sep) {
+    if (!list || !list.length) return '0';
+    return list.map((t) => money(t.cur, t.total)).join(sep || ' · ');
+  }
+  function addRate(trip, r) {
+    const item = { id: uid('rt'), date: r.date || trip.days[0], label: String(r.label || '').trim() || '환율 메모', text: String(r.text || '').trim(), pay: r.pay === 'card' ? 'card' : 'cash' };
+    trip.rates.push(item);
+    trip.updatedAt = Date.now();
+    save('rate');
+    return item;
+  }
+  function updateRate(trip, id, patch) {
+    const it = trip.rates.find((x) => x.id === id);
+    if (!it) return null;
+    Object.assign(it, patch || {});
+    trip.updatedAt = Date.now();
+    save('rate');
+    return it;
+  }
+  function deleteRate(trip, id) {
+    const i = trip.rates.findIndex((x) => x.id === id);
+    if (i < 0) return;
+    trip.rates.splice(i, 1);
+    trip.updatedAt = Date.now();
+    save('rate');
+  }
+
+  /* ---------------------------------------------------------- categories */
+  function listKeyFor(kind) {
+    if (kind === 'expense') return 'expenseCats';
+    if (kind === 'packing') return 'packingCats';
+    return 'stores';
+  }
+  function addCategory(trip, kind, name) {
+    const key = listKeyFor(kind);
+    const v = String(name || '').trim();
+    if (!v) return false;
+    if (trip[key].includes(v)) return false;
+    trip[key].push(v);
+    trip.updatedAt = Date.now();
+    save('cat');
+    return true;
+  }
+  function renameCategory(trip, kind, oldName, newName) {
+    const key = listKeyFor(kind);
+    const v = String(newName || '').trim();
+    if (!v || oldName === v) return false;
+    const i = trip[key].indexOf(oldName);
+    if (i < 0) return false;
+    if (trip[key].includes(v)) return false;
+    trip[key][i] = v;
+    if (kind === 'expense') trip.expenses.forEach((e) => { if (e.cat === oldName) e.cat = v; });
+    else if (kind === 'packing') trip.packing.forEach((p) => { if (p.cat === oldName) p.cat = v; });
+    else trip.shopping.forEach((s) => { if (s.store === oldName) s.store = v; });
+    trip.updatedAt = Date.now();
+    save('cat');
+    return true;
+  }
+  function deleteCategory(trip, kind, name) {
+    const key = listKeyFor(kind);
+    if (trip[key].length <= 1) return false;
+    const i = trip[key].indexOf(name);
+    if (i < 0) return false;
+    trip[key].splice(i, 1);
+    const fallback = trip[key][0];
+    if (kind === 'expense') trip.expenses.forEach((e) => { if (e.cat === name) e.cat = fallback; });
+    else if (kind === 'packing') trip.packing.forEach((p) => { if (p.cat === name) p.cat = fallback; });
+    else trip.shopping.forEach((s) => { if (s.store === name) s.store = fallback; });
+    trip.updatedAt = Date.now();
+    save('cat');
+    return true;
+  }
+
+  /* ---------------------------------------------------------- packing */
+  function addPacking(trip, p) {
+    const item = { id: uid('pk'), cat: p.cat || trip.packingCats[0], text: String(p.text || '').trim(), note: String(p.note || '').trim(), done: !!p.done };
+    if (!item.text) return null;
+    trip.packing.push(item);
+    trip.updatedAt = Date.now();
+    save('packing');
+    return item;
+  }
+  function updatePacking(trip, id, patch) {
+    const it = trip.packing.find((x) => x.id === id);
+    if (!it) return null;
+    Object.assign(it, patch || {});
+    if (patch && patch.text != null) it.text = String(it.text || '').trim() || it.text;
+    trip.updatedAt = Date.now();
+    save('packing');
+    return it;
+  }
+  function togglePacking(trip, id) {
+    const it = trip.packing.find((x) => x.id === id);
+    if (!it) return;
+    it.done = !it.done;
+    trip.updatedAt = Date.now();
+    save('packing');
+  }
+  function deletePacking(trip, id) {
+    const i = trip.packing.findIndex((x) => x.id === id);
+    if (i < 0) return;
+    trip.packing.splice(i, 1);
+    trip.updatedAt = Date.now();
+    save('packing');
+  }
+  function copyPackingFrom(trip, srcTripId) {
+    const src = state().trips.find((t) => t.id === srcTripId);
+    if (!src || src.id === trip.id) return 0;
+    const existing = new Set(trip.packing.map((p) => p.cat + '|' + p.text));
+    let added = 0;
+    src.packing.forEach((p) => {
+      const k = p.cat + '|' + p.text;
+      if (existing.has(k)) return;
+      existing.add(k);
+      if (!trip.packingCats.includes(p.cat)) trip.packingCats.push(p.cat);
+      trip.packing.push({ id: uid('pk'), cat: p.cat, text: p.text, note: p.note || '', done: false });
+      added++;
+    });
+    trip.updatedAt = Date.now();
+    save('packing');
+    return added;
+  }
+
+  /* ---------------------------------------------------------- shopping */
+  function addShopping(trip, s) {
+    const item = {
+      id: uid('sh'), store: s.store || trip.stores[0],
+      nameOrig: String(s.nameOrig || '').trim(), nameKo: String(s.nameKo || '').trim() || String(s.nameOrig || '').trim(),
+      price: (s.price === '' || s.price == null || isNaN(Number(s.price))) ? null : Number(s.price),
+      cur: s.cur || (trip.kind === 'domestic' ? 'KRW' : 'JPY'),
+      bought: !!s.bought, vote: s.vote || null,
+      captureId: s.captureId || null, captureSrc: s.captureSrc || null,
+      memo: String(s.memo || '').trim()
+    };
+    if (!item.nameKo) return null;
+    trip.shopping.push(item);
+    trip.updatedAt = Date.now();
+    save('shopping');
+    return item;
+  }
+  function updateShopping(trip, id, patch) {
+    const it = trip.shopping.find((x) => x.id === id);
+    if (!it) return null;
+    Object.assign(it, patch || {});
+    if (patch && patch.price !== undefined) it.price = (patch.price === '' || patch.price == null || isNaN(Number(patch.price))) ? null : Number(patch.price);
+    trip.updatedAt = Date.now();
+    save('shopping');
+    return it;
+  }
+  function deleteShopping(trip, id) {
+    const i = trip.shopping.findIndex((x) => x.id === id);
+    if (i < 0) return null;
+    const [removed] = trip.shopping.splice(i, 1);
+    trip.updatedAt = Date.now();
+    save('shopping');
+    return removed;
+  }
+
+  /* ---------------------------------------------------------- photos (meta only) */
+  function addPhotoMeta(trip, itemId, meta) {
+    const it = trip.itinerary.find((x) => x.id === itemId);
+    if (!it) return null;
+    trip.photos[meta.id] = meta;
+    if (!it.photoIds.includes(meta.id)) it.photoIds.push(meta.id);
+    if (!it.repPhotoId) it.repPhotoId = meta.id;
+    trip.updatedAt = Date.now();
+    save('photo');
+    return meta;
+  }
+  function updatePhotoMeta(trip, photoId, patch) {
+    if (!trip.photos[photoId]) return;
+    Object.assign(trip.photos[photoId], patch || {});
+    trip.updatedAt = Date.now();
+    save('photo');
+  }
+  function removePhotoMeta(trip, itemId, photoId) {
+    const it = trip.itinerary.find((x) => x.id === itemId);
+    if (it) {
+      it.photoIds = it.photoIds.filter((p) => p !== photoId);
+      if (it.repPhotoId === photoId) it.repPhotoId = it.photoIds[0] || null;
+    }
+    delete trip.photos[photoId];
+    trip.updatedAt = Date.now();
+    save('photo');
+  }
+
+  /* ---------------------------------------------------------- visits / maps */
+  function geo() { return window.FT_GEO || { countries: [], koreaRegions: [], catalog: [] }; }
+  function countryByCode(code) { return geo().countries.find((c) => c.c === code) || { c: code, n: code, e: code, i2: '', f: '🏳️', lon: 0, lat: 0 }; }
+  function regionById(regionId, trip) {
+    if (!regionId) return null;
+    const k = geo().koreaRegions.find((r) => r.id === regionId);
+    if (k) return { id: k.id, name: k.name, c: k.c || 'KOR', lon: k.lon, lat: k.lat, isKorea: true };
+    const c = geo().catalog.find((r) => r.id === regionId);
+    if (c) return { id: c.id, name: c.name, c: c.c, lon: c.lon, lat: c.lat };
+    const custom = trip && trip.customRegions ? trip.customRegions.find((r) => r.id === regionId) : null;
+    if (custom) return custom;
+    return { id: regionId, name: regionId, c: '', lon: 0, lat: 0 };
+  }
+  function visitedRegions(trip) {
+    if (!trip) return [];
+    return (trip.visits.regions || []).map((id) => regionById(id, trip)).filter(Boolean);
+  }
+  function visitedCountries(trip) {
+    if (!trip) return [];
+    const set = new Set();
+    (trip.visits.regions || []).forEach((id) => { const r = regionById(id, trip); if (r && r.c) set.add(r.c); });
+    (trip.visits.countries || []).forEach((c) => set.add(c));
+    return Array.from(set).map(countryByCode);
+  }
+  function toggleRegion(trip, regionId) {
+    const i = trip.visits.regions.indexOf(regionId);
+    const on = i < 0;
+    if (on) trip.visits.regions.push(regionId); else trip.visits.regions.splice(i, 1);
+    trip.updatedAt = Date.now();
+    save('visits');
+    return on;
+  }
+  function toggleCountry(trip, code) {
+    const i = trip.visits.countries.indexOf(code);
+    const on = i < 0;
+    if (on) trip.visits.countries.push(code); else trip.visits.countries.splice(i, 1);
+    trip.updatedAt = Date.now();
+    save('visits');
+    return on;
+  }
+  function addCustomRegion(trip, c, name, lon, lat) {
+    const clean = String(name || '').trim();
+    if (!clean) return null;
+    const existing = (trip.customRegions || []).find((r) => r.c === c && r.name === clean);
+    if (existing) return existing;
+    const co = countryByCode(c);
+    const reg = { id: 'r:' + c + ':x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), c: c, name: clean, lon: lon != null ? lon : co.lon, lat: lat != null ? lat : co.lat };
+    trip.customRegions = trip.customRegions || [];
+    trip.customRegions.push(reg);
+    return reg;
+  }
+
+  /* ---------------------------------------------------------- export / import */
+  function exportJson() {
+    const st = state();
+    return JSON.stringify({ app: 'family-travel', version: 1, exportedAt: new Date().toISOString(), state: { v: 1, trips: st.trips, currentTripId: st.currentTripId, updatedAt: st.updatedAt } }, null, 1);
+  }
+  function importJson(text) {
+    let obj = null;
+    try { obj = JSON.parse(String(text || '')); } catch (e) { throw new Error('파일을 읽지 못했어요. 이 앱에서 내보낸 JSON·TXT 파일인지 확인해 주세요.'); }
+    const incoming = obj && obj.state ? obj.state : obj;
+    if (!incoming || !Array.isArray(incoming.trips)) throw new Error('여행 기록 파일이 아니에요.');
+    const clean = ensureState(incoming);
+    if (active === 'demo') active = 'real';
+    if (!real) real = blankState();
+    let added = 0, updated = 0;
+    clean.trips.forEach((t) => {
+      const i = real.trips.findIndex((x) => x.id === t.id);
+      if (i < 0) { real.trips.push(t); added++; }
+      else if (Number(t.updatedAt) > Number(real.trips[i].updatedAt)) { real.trips[i] = t; updated++; }
+    });
+    if (!real.trips.some((t) => t.id === real.currentTripId)) real.currentTripId = clean.currentTripId || (real.trips[0] ? real.trips[0].id : null);
+    real.updatedAt = Date.now();
+    try { localStorage.setItem(REAL_KEY, JSON.stringify(real)); } catch (e) { /* ignore */ }
+    if (FT.Sync && FT.Sync.schedulePush) FT.Sync.schedulePush();
+    emit('import');
+    return { added: added, updated: updated, total: clean.trips.length };
+  }
+  function replaceRealFromSync(remoteState) {
+    const clean = ensureState(remoteState);
+    real = clean;
+    try { localStorage.setItem(REAL_KEY, JSON.stringify(real)); } catch (e) { /* ignore */ }
+    emit('sync');
+  }
+
+  FT.Store = {
+    CURRENCIES: CURRENCIES, WEEK: WEEK,
+    esc: esc, uid: uid, curSym: curSym, curName: curName, fmtNum: fmtNum, money: money,
+    parseIso: parseIso, isoAdd: isoAdd, daysBetween: daysBetween, genDays: genDays,
+    shortDate: shortDate, weekdayOf: weekdayOf, dateWithWeek: dateWithWeek, longDate: longDate,
+    rangeLabel: rangeLabel, todayIso: todayIso,
+    init: init, state: state, isDemo: isDemo, realState: realState, demoState: demoState,
+    setActive: setActive, clearDemo: clearDemo, save: save, saveQuiet: saveQuiet, subscribe: subscribe, emit: emit,
+    getSettings: getSettings, setSettings: setSettings,
+    getTrip: getTrip, currentTrip: currentTrip, setCurrentTrip: setCurrentTrip,
+    createTrip: createTrip, updateTrip: updateTrip, deleteTrip: deleteTrip,
+    sortDay: sortDay, dayItems: dayItems, addItinerary: addItinerary, updateItineraryItem: updateItineraryItem,
+    deleteItineraryItem: deleteItineraryItem, moveItineraryItem: moveItineraryItem,
+    mapLinkFor: mapLinkFor, mapsSearchLink: mapsSearchLink,
+    dayLabel: dayLabel, setDayLabel: setDayLabel,
+    addExpense: addExpense, updateExpense: updateExpense, deleteExpense: deleteExpense,
+    totalsByCur: totalsByCur, catTotals: catTotals, totalsText: totalsText,
+    addRate: addRate, updateRate: updateRate, deleteRate: deleteRate,
+    addCategory: addCategory, renameCategory: renameCategory, deleteCategory: deleteCategory,
+    addPacking: addPacking, updatePacking: updatePacking, togglePacking: togglePacking,
+    deletePacking: deletePacking, copyPackingFrom: copyPackingFrom,
+    addShopping: addShopping, updateShopping: updateShopping, deleteShopping: deleteShopping,
+    addPhotoMeta: addPhotoMeta, updatePhotoMeta: updatePhotoMeta, removePhotoMeta: removePhotoMeta,
+    countryByCode: countryByCode, regionById: regionById, visitedRegions: visitedRegions,
+    visitedCountries: visitedCountries, toggleRegion: toggleRegion, toggleCountry: toggleCountry,
+    addCustomRegion: addCustomRegion,
+    exportJson: exportJson, importJson: importJson, replaceRealFromSync: replaceRealFromSync
+  };
+})(window.FT = window.FT || {});

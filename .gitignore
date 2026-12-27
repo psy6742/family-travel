@@ -1,0 +1,5 @@
+tools/_shots/
+tools/smoke.py
+tools/func_test.py
+tools/mock_test.py
+.DS_Store

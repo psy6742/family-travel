@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120" width="320" height="240">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FBE4CF"/><stop offset="1" stop-color="#FFF3E4"/></linearGradient></defs>
+<rect width="160" height="120" fill="url(#bg)"/>
+<g fill="#F6C9AD" opacity=".6"><circle cx="18" cy="20" r="7"/><circle cx="142" cy="18" r="5"/><circle cx="146" cy="86" r="8"/><circle cx="14" cy="72" r="5"/></g>
+<rect x="44" y="24" width="72" height="90" rx="12" fill="#D97757" stroke="#C05D3F"/>
+<rect x="50" y="30" width="60" height="18" rx="6" fill="#FFF3E4" opacity=".9"/>
+<text x="80" y="42.5" text-anchor="middle" font-family="Jua, sans-serif" font-size="10" fill="#C05D3F">가샤폰</text>
+<circle cx="80" cy="64" r="17" fill="#DCE9F0" stroke="#FFF3E4" stroke-width="3"/>
+<g><circle cx="72" cy="60" r="4.4" fill="#F7C548"/><circle cx="88" cy="59" r="4.4" fill="#6A9EC2"/><circle cx="80" cy="70" r="4.4" fill="#F3A9B4"/><circle cx="89" cy="69" r="4" fill="#6E947A"/><circle cx="71" cy="71" r="4" fill="#FFF3E4"/></g>
+<circle cx="80" cy="92" r="8.5" fill="#FFF3E4" stroke="#C05D3F" stroke-width="1.5"/><path d="M80 92 L85 88" stroke="#C05D3F" stroke-width="1.8" stroke-linecap="round"/>
+<rect x="64" y="102" width="32" height="7" rx="3.5" fill="#8C4530"/>
+<g><circle cx="26" cy="108" r="7" fill="#6E947A"/><path d="M20 105 q6 4 12 0" stroke="#FFF3E4" stroke-width="1.4" fill="none"/><circle cx="122" cy="110" r="7" fill="#F7C548"/><path d="M116 107 q6 4 12 0" stroke="#FFF3E4" stroke-width="1.4" fill="none"/><circle cx="138" cy="104" r="5.5" fill="#6A9EC2"/><path d="M133 102 q5 3 10 0" stroke="#FFF3E4" stroke-width="1.2" fill="none"/></g>
+<rect y="114" width="160" height="6" fill="#EAD7BE"/>
+</svg>

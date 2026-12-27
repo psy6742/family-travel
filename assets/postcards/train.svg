@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120" width="320" height="240">
+<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D6E8F2"/><stop offset="1" stop-color="#FBF1E4"/></linearGradient></defs>
+<rect width="160" height="120" fill="url(#sky)"/>
+<circle cx="134" cy="20" r="10" fill="#F5B166"/>
+<g fill="#FFF9F0"><ellipse cx="36" cy="22" rx="18" ry="6"/><ellipse cx="50" cy="19" rx="10" ry="5"/></g>
+<rect y="98" width="160" height="4" fill="#C9B7A4"/>
+<g stroke="#C9B7A4" stroke-width="2"><line x1="14" y1="102" x2="8" y2="112"/><line x1="40" y1="102" x2="34" y2="112"/><line x1="66" y1="102" x2="60" y2="112"/><line x1="92" y1="102" x2="86" y2="112"/><line x1="118" y1="102" x2="112" y2="112"/><line x1="144" y1="102" x2="138" y2="112"/></g>
+<g stroke="#D97757" stroke-width="2" opacity=".55" stroke-linecap="round"><path d="M4 62 h16"/><path d="M0 72 h20"/><path d="M6 82 h12"/></g>
+<path d="M14 48 L116 48 Q136 48 138 68 L138 72 Q138 92 118 92 L14 92 Q8 92 8 86 L8 54 Q8 48 14 48 Z" fill="#FFFDF9" stroke="#DCC6B2" stroke-width="1.2"/>
+<rect x="8" y="76" width="130" height="8" fill="#6A9EC2"/>
+<path d="M6 54 Q8 48 14 48 L30 48 L34 92 L14 92 Q8 92 8 86 Z" fill="#D97757"/>
+<g fill="#BFDDEB"><rect x="40" y="56" width="16" height="13" rx="3"/><rect x="62" y="56" width="16" height="13" rx="3"/><rect x="84" y="56" width="16" height="13" rx="3"/><rect x="106" y="56" width="16" height="13" rx="3"/></g>
+<circle cx="42" cy="94" r="6" fill="#5D616C"/><circle cx="108" cy="94" r="6" fill="#5D616C"/><circle cx="42" cy="94" r="2.4" fill="#E9DCCB"/><circle cx="108" cy="94" r="2.4" fill="#E9DCCB"/>
+<circle cx="126" cy="72" r="5" fill="#FFF3E4"/><circle cx="126" cy="72" r="2" fill="#F5B166"/>
+</svg>
