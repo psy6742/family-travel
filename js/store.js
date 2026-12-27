@@ -203,7 +203,18 @@
       it.memo = it.memo || '';
       it.mapUrl = it.mapUrl || '';
     });
-    t.photos = t.photos || {};
+    // v1.1 — 하루 안의 수동 순서(≡ 드래그)와 숙소 목록
+    t.itineraryOrder = (t.itineraryOrder && typeof t.itineraryOrder === 'object' && !Array.isArray(t.itineraryOrder)) ? t.itineraryOrder : {};
+    t.stays = Array.isArray(t.stays) ? t.stays.filter((s) => s && typeof s === 'object').map((s) => ({
+      id: s.id || uid('stay'),
+      name: String(s.name || '').trim(),
+      address: String(s.address || '').trim(),
+      mapUrl: String(s.mapUrl || '').trim(),
+      startDate: String(s.startDate || t.start || '').slice(0, 10),
+      endDate: String(s.endDate || s.startDate || t.start || '').slice(0, 10),
+      memo: String(s.memo || '').trim()
+    })).filter((s) => s.name) : [];
+    t.photos = t.photos || {}; 
     t.expenses = Array.isArray(t.expenses) ? t.expenses : [];
     t.expenseCats = (Array.isArray(t.expenseCats) && t.expenseCats.length) ? t.expenseCats : ['식비', '교통', '숙소', '입장료'];
     t.rates = Array.isArray(t.rates) ? t.rates : [];
@@ -350,9 +361,23 @@
     const flat = [];
     Object.keys(byDate).sort().forEach((d) => { byDate[d].forEach((it) => flat.push(it)); });
     trip.itinerary = flat;
+    // v1.1 — 시간순으로 정리한 결과를 이 날의 순서로 기억해 둔다
+    trip.itineraryOrder = (trip.itineraryOrder && typeof trip.itineraryOrder === 'object') ? trip.itineraryOrder : {};
+    trip.itineraryOrder[date] = mine.map((it) => it.id);
   }
   function dayItems(trip, date) {
-    return trip.itinerary.filter((it) => it.date === date);
+    const mine = trip.itinerary.filter((it) => it.date === date);
+    const ord = trip.itineraryOrder && trip.itineraryOrder[date];
+    if (Array.isArray(ord) && ord.length) {
+      const rank = {};
+      ord.forEach((id, i) => { rank[id] = i; });
+      mine.sort((a, b) => {
+        const ra = rank[a.id] !== undefined ? rank[a.id] : 99999;
+        const rb = rank[b.id] !== undefined ? rank[b.id] : 99999;
+        return ra - rb;
+      });
+    }
+    return mine;
   }
   function addItinerary(trip, rows) {
     const added = [];
@@ -373,12 +398,16 @@
     const it = trip.itinerary.find((x) => x.id === itemId);
     if (!it) return null;
     const oldDate = it.date;
+    const oldTime = it.time;
     Object.assign(it, patch || {});
     if (patch && patch.place != null) it.place = String(patch.place).trim();
     if (patch && patch.memo != null) it.memo = String(patch.memo).trim();
-    if (patch && !patch.time) it.time = '';
+    // v1.1 통합 — patch 에 time 키가 아예 없으면(예: 대표 사진 변경 { repPhotoId } 같은 부분 패치) 기존 시간을 그대로 둔다.
+    // 시간을 빈 값으로 넘긴 경우('time' in patch && !patch.time)에만 시간을 지운다.
+    if (patch && ('time' in patch) && !patch.time) it.time = '';
     if (it.date !== oldDate) { sortDay(trip, oldDate); sortDay(trip, it.date); }
-    else if (patch && patch.time != null) sortDay(trip, it.date);
+    // v1.1 — 메모·장소만 고쳤을 때는 시간 재정렬을 하지 않아 ≡ 로 바꾼 순서를 지킨다 (시간이 바뀐 경우에만 시간순)
+    else if (patch && patch.time != null && it.time !== oldTime) sortDay(trip, it.date);
     trip.updatedAt = Date.now();
     save('itinerary');
     return it;
@@ -387,9 +416,30 @@
     const idx = trip.itinerary.findIndex((x) => x.id === itemId);
     if (idx < 0) return null;
     const [removed] = trip.itinerary.splice(idx, 1);
+    if (trip.itineraryOrder) {
+      Object.keys(trip.itineraryOrder).forEach((d) => {
+        if (Array.isArray(trip.itineraryOrder[d])) trip.itineraryOrder[d] = trip.itineraryOrder[d].filter((id) => id !== itemId);
+      });
+    }
     trip.updatedAt = Date.now();
     save('itinerary');
     return removed;
+  }
+  /** v1.1 — ≡ 드래그로 바꾼 하루 일정 순서를 그대로 저장 */
+  function reorderItinerary(trip, date, ids) {
+    const same = dayItems(trip, date);
+    if (!Array.isArray(ids) || ids.length !== same.length || !same.length) return false;
+    const byId = {};
+    same.forEach((it) => { byId[it.id] = it; });
+    if (!ids.every((id) => byId[id]) || new Set(ids).size !== ids.length) return false;
+    const slots = [];
+    trip.itinerary.forEach((it, i) => { if (it.date === date) slots.push(i); });
+    ids.forEach((id, k) => { trip.itinerary[slots[k]] = byId[id]; });
+    trip.itineraryOrder = (trip.itineraryOrder && typeof trip.itineraryOrder === 'object') ? trip.itineraryOrder : {};
+    trip.itineraryOrder[date] = ids.slice();
+    trip.updatedAt = Date.now();
+    save('itinerary');
+    return true;
   }
   function moveItineraryItem(trip, itemId, dir) {
     const it = trip.itinerary.find((x) => x.id === itemId);
@@ -397,15 +447,102 @@
     const same = dayItems(trip, it.date);
     const i = same.indexOf(it);
     const j = i + dir;
-    if (j < 0 || j >= same.length) return false;
-    const a = same[i], b = same[j];
-    const ia = trip.itinerary.indexOf(a), ib = trip.itinerary.indexOf(b);
-    trip.itinerary[ia] = b;
-    trip.itinerary[ib] = a;
-    // 표시 순서를 고정하기 위해 시간도 서로 맞바꿔 정렬이 다시 흐트러지지 않게
+    if (i < 0 || j < 0 || j >= same.length) return false;
+    const ids = same.map((x) => x.id);
+    const t0 = ids[i]; ids[i] = ids[j]; ids[j] = t0;
+    return reorderItinerary(trip, it.date, ids);
+  }
+  /** v1.1 — 하루 일정 목록 + 하루 테마 이름(dayLabels)을 다른 날과 통째로 맞바꾸기 (사진은 일정에 붙어 따라감) */
+  function swapDays(trip, dateA, dateB) {
+    if (!dateA || !dateB || dateA === dateB) return false;
+    trip.itinerary.forEach((it) => {
+      if (it.date === dateA) it.date = dateB;
+      else if (it.date === dateB) it.date = dateA;
+    });
+    trip.dayLabels = trip.dayLabels || {};
+    const la = trip.dayLabels[dateA];
+    const lb = trip.dayLabels[dateB];
+    if (lb) trip.dayLabels[dateA] = lb; else delete trip.dayLabels[dateA];
+    if (la) trip.dayLabels[dateB] = la; else delete trip.dayLabels[dateB];
+    trip.itineraryOrder = (trip.itineraryOrder && typeof trip.itineraryOrder === 'object') ? trip.itineraryOrder : {};
+    const oa = trip.itineraryOrder[dateA];
+    const ob = trip.itineraryOrder[dateB];
+    if (ob) trip.itineraryOrder[dateA] = ob.slice(); else delete trip.itineraryOrder[dateA];
+    if (oa) trip.itineraryOrder[dateB] = oa.slice(); else delete trip.itineraryOrder[dateB];
     trip.updatedAt = Date.now();
     save('itinerary');
     return true;
+  }
+
+  /* ---------------------------------------------------------- 숙소 (v1.1)
+     trip.stays = [{ id, name, address, mapUrl, startDate, endDate, memo }]
+     startDate(체크인) ~ endDate(체크아웃) 사이의 날짜는 그 숙소에서 자는 날.
+     같은 날에 체크아웃과 체크인이 겹치면 그날 새로 체크인하는 숙소를 보여 준다. */
+  function staysOnDate(trip, date) {
+    const list = ((trip && trip.stays) || []).filter((s) => s && s.startDate && s.endDate && s.startDate <= date && date <= s.endDate);
+    list.sort((a, b) => {
+      const ca = a.startDate === date ? 0 : 1;
+      const cb = b.startDate === date ? 0 : 1;
+      if (ca !== cb) return ca - cb;
+      if (a.startDate !== b.startDate) return a.startDate < b.startDate ? 1 : -1;
+      return 0;
+    });
+    return list;
+  }
+  function stayForDate(trip, date) {
+    const list = staysOnDate(trip, date);
+    return list.length ? list[0] : null;
+  }
+  function stayMapLink(stay) {
+    if (stay && stay.mapUrl) return stay.mapUrl;
+    return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([stay && stay.name, stay && stay.address].filter(Boolean).join(' ') || '');
+  }
+  function stayPeriodLabel(stay) {
+    if (!stay) return '';
+    const a = shortDate(stay.startDate), b = shortDate(stay.endDate);
+    const nights = Math.max(0, daysBetween(stay.startDate, stay.endDate));
+    return (a === b ? a + ' · 당일' : a + '~' + b + ' · ' + nights + '박');
+  }
+  function addStay(trip, s) {
+    const name = String((s && s.name) || '').trim();
+    if (!name) return null;
+    let startDate = String((s && s.startDate) || (trip.days && trip.days[0]) || trip.start || '').slice(0, 10);
+    let endDate = String((s && s.endDate) || startDate).slice(0, 10);
+    if (parseIso(startDate) && parseIso(endDate) && daysBetween(startDate, endDate) < 0) { const x = startDate; startDate = endDate; endDate = x; }
+    const item = {
+      id: uid('stay'), name: name,
+      address: String((s && s.address) || '').trim(),
+      mapUrl: String((s && s.mapUrl) || '').trim(),
+      startDate: startDate, endDate: endDate,
+      memo: String((s && s.memo) || '').trim()
+    };
+    trip.stays = Array.isArray(trip.stays) ? trip.stays : [];
+    trip.stays.push(item);
+    trip.updatedAt = Date.now();
+    save('stay');
+    return item;
+  }
+  function updateStay(trip, id, patch) {
+    const it = (trip.stays || []).find((x) => x.id === id);
+    if (!it) return null;
+    Object.assign(it, patch || {});
+    ['name', 'address', 'mapUrl', 'memo'].forEach((k) => { if (patch && patch[k] != null) it[k] = String(patch[k]).trim(); });
+    if (patch && (patch.startDate || patch.endDate)) {
+      it.startDate = String(it.startDate || '').slice(0, 10);
+      it.endDate = String(it.endDate || it.startDate || '').slice(0, 10);
+      if (parseIso(it.startDate) && parseIso(it.endDate) && daysBetween(it.startDate, it.endDate) < 0) { const x = it.startDate; it.startDate = it.endDate; it.endDate = x; }
+    }
+    trip.updatedAt = Date.now();
+    save('stay');
+    return it;
+  }
+  function deleteStay(trip, id) {
+    const i = (trip.stays || []).findIndex((x) => x.id === id);
+    if (i < 0) return null;
+    const [removed] = trip.stays.splice(i, 1);
+    trip.updatedAt = Date.now();
+    save('stay');
+    return removed;
   }
   function mapLinkFor(it) {
     if (it && it.mapUrl) return it.mapUrl;
@@ -536,6 +673,41 @@
     save('cat');
     return true;
   }
+  /** v1.1 — ≡ 드래그로 바꾼 분류·구매처 탭 순서를 그대로 저장 */
+  function reorderCategories(trip, kind, names) {
+    const key = listKeyFor(kind);
+    const cur = trip[key];
+    if (!Array.isArray(cur) || !Array.isArray(names) || names.length !== cur.length) return false;
+    const set = {};
+    cur.forEach((n) => { set[n] = 1; });
+    const seen = {};
+    for (const n of names) {
+      if (!set[n] || seen[n]) return false;
+      seen[n] = 1;
+    }
+    trip[key] = names.slice();
+    trip.updatedAt = Date.now();
+    save('cat');
+    return true;
+  }
+  /** v1.1 — 정렬된 화면에서 끌어 바꾼 id 순서를 배열의 같은 자리들에 다시 채워 넣는다 (짐·쇼핑 공용) */
+  function reorderByGroup(trip, arrKey, ids, reason) {
+    const arr = trip[arrKey];
+    if (!Array.isArray(arr) || !Array.isArray(ids) || !ids.length) return false;
+    const idSet = {};
+    ids.forEach((id) => { idSet[id] = 1; });
+    const picked = arr.filter((x) => idSet[x.id]);
+    if (picked.length !== ids.length || new Set(ids).size !== ids.length) return false;
+    const map = {};
+    picked.forEach((x) => { map[x.id] = x; });
+    let k = 0;
+    for (let i = 0; i < arr.length; i++) {
+      if (idSet[arr[i].id]) arr[i] = map[ids[k++]];
+    }
+    trip.updatedAt = Date.now();
+    save(reason || arrKey);
+    return true;
+  }
   function deleteCategory(trip, kind, name) {
     const key = listKeyFor(kind);
     if (trip[key].length <= 1) return false;
@@ -605,7 +777,8 @@
   function addShopping(trip, s) {
     const item = {
       id: uid('sh'), store: s.store || trip.stores[0],
-      nameOrig: String(s.nameOrig || '').trim(), nameKo: String(s.nameKo || '').trim() || String(s.nameOrig || '').trim(),
+      nameOrig: String(s.nameOrig || s.nameLocal || '').trim(), nameLocal: String(s.nameLocal || s.nameOrig || '').trim(),
+      nameKo: String(s.nameKo || '').trim() || String(s.nameOrig || s.nameLocal || '').trim(),
       price: (s.price === '' || s.price == null || isNaN(Number(s.price))) ? null : Number(s.price),
       cur: s.cur || (trip.kind === 'domestic' ? 'KRW' : 'JPY'),
       bought: !!s.bought, vote: s.vote || null,
@@ -763,12 +936,15 @@
     createTrip: createTrip, updateTrip: updateTrip, deleteTrip: deleteTrip,
     sortDay: sortDay, dayItems: dayItems, addItinerary: addItinerary, updateItineraryItem: updateItineraryItem,
     deleteItineraryItem: deleteItineraryItem, moveItineraryItem: moveItineraryItem,
+    reorderItinerary: reorderItinerary, swapDays: swapDays,
+    staysOnDate: staysOnDate, stayForDate: stayForDate, stayMapLink: stayMapLink, stayPeriodLabel: stayPeriodLabel,
+    addStay: addStay, updateStay: updateStay, deleteStay: deleteStay,
     mapLinkFor: mapLinkFor, mapsSearchLink: mapsSearchLink,
     dayLabel: dayLabel, setDayLabel: setDayLabel,
     addExpense: addExpense, updateExpense: updateExpense, deleteExpense: deleteExpense,
     totalsByCur: totalsByCur, catTotals: catTotals, totalsText: totalsText,
     addRate: addRate, updateRate: updateRate, deleteRate: deleteRate,
-    addCategory: addCategory, renameCategory: renameCategory, deleteCategory: deleteCategory,
+    addCategory: addCategory, renameCategory: renameCategory, deleteCategory: deleteCategory, reorderCategories: reorderCategories, reorderByGroup: reorderByGroup,
     addPacking: addPacking, updatePacking: updatePacking, togglePacking: togglePacking,
     deletePacking: deletePacking, copyPackingFrom: copyPackingFrom,
     addShopping: addShopping, updateShopping: updateShopping, deleteShopping: deleteShopping,

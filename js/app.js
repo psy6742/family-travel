@@ -186,7 +186,7 @@
       (demo ? demoBannerHTML() : '') +
       (trip ? tripBarHTML(trip) : '') +
       (trip ? '<nav class="tabs" aria-label="여행 기록 탭">' +
-        tabBtn('route', '🗺️', '경로') + tabBtn('expense', '💰', '경비') + tabBtn('packing', '🎒', '짐') + tabBtn('shopping', '🛍️', '쇼핑') +
+        tabBtn('route', '🗺️', '일정') + tabBtn('expense', '💰', '경비') + tabBtn('packing', '🎒', '짐') + tabBtn('shopping', '🛍️', '쇼핑') +
         '</nav>' : '') +
       '<main class="view" id="view">' + (trip ? renderAdultTab(trip) : welcomeHTML()) + '</main>';
   }
@@ -215,7 +215,7 @@
       '<h1>우리 가족 여행 기록</h1>' +
       '<p class="lead">어른은 폰에서, 아이는 패드에서<br>우리 가족의 여행을 차곡차곡 쌓아요</p>' +
       '<div class="w-feats">' +
-        '<div class="w-feat"><div class="wi">🗺️</div><b>날짜별 경로</b><span>일정 · 구글맵 · 가족 사진<br>한 번에 붙여 넣기</span></div>' +
+        '<div class="w-feat"><div class="wi">🗺️</div><b>날짜별 일정</b><span>일정 · 구글맵 · 가족 사진<br>한 번에 붙여 넣기</span></div>' +
         '<div class="w-feat"><div class="wi">💰</div><b>경비</b><span>분류별 내역 · 통화별 합계<br>환율 메모 · 영수증 인식</span></div>' +
         '<div class="w-feat"><div class="wi">🎒</div><b>짐목록</b><span>체크리스트 · 이전 여행<br>짐 목록 불러오기</span></div>' +
         '<div class="w-feat"><div class="wi">🛍️</div><b>쇼핑리스트</b><span>구매처별 · 캡쳐 보관<br>좋아요/싫어요</span></div>' +
@@ -287,12 +287,11 @@
     S.init();
     // 지도 SVG 미리 받아 두기
     try {
-      const [w, l, k] = await Promise.all([
+      const [w, k] = await Promise.all([
         fetch('assets/geo/world-shapes.svg').then((r) => r.text()),
-        fetch('assets/geo/lens-shapes.svg').then((r) => r.text()),
         fetch('assets/geo/korea-shapes.svg').then((r) => r.text())
       ]);
-      FT.Kid.svgs = { world: w, lens: l, korea: k };
+      FT.Kid.svgs = { world: w, lens: '', korea: k };
     } catch (e) {
       FT.Kid.svgs = { world: '', lens: '', korea: '' };
       console.error(e);

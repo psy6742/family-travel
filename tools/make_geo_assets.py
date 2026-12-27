@@ -1,18 +1,21 @@
 # -*- coding: utf-8 -*-
-"""우리 가족 여행 기록 — 인터랙티브 지도 SVG + js/geo-data.js 생성
+"""우리 가족 여행 기록 v1.1 — 대한민국 중심 세계지도 · 시·군·구 행정구역 우리나라 지도 SVG + js/geo-data.js
 
-입력(기존 시안 작업 자산):
-  /workspace/_work/family-travel/assets/world.geojson              (Natural Earth 110m 국가)
-  /workspace/_work/family-travel/assets/world50.geojson            (Natural Earth 50m — 동아시아 확대경)
-  /workspace/_work/family-travel/assets/skorea_provinces_geo_simple.json (시·도 17개)
+입력(오픈 데이터, /workspace/_work/family-travel/assets 에 받아 둔 파일):
+  world.geojson                              Natural Earth 110m 국가 (나라 이름·중심 좌표 메타데이터)
+  world50.geojson                            Natural Earth 50m 국가 (확대해도 선명한 세계지도 실루엣)
+  skorea_municipalities_topo_simple.json     southkorea/southkorea-maps kostat 2013 시·군·구 251개 (TopoJSON, 경계 공유)
+    출처: https://github.com/southkorea/southkorea-maps (통계청 2013 행정구역 경계, simplified)
 
 출력:
-  assets/geo/world-shapes.svg   — 국가별 <path data-c="ISO3">, 색은 CSS 클래스(.vis-country 등)로
-  assets/geo/lens-shapes.svg    — 동아시아 확대경(원형 clip), 국가별 data-c
-  assets/geo/korea-shapes.svg   — 북한 배경 + 시·도별 <path data-r="코드">
-  js/geo-data.js                — 나라·지역 카탈로그, 좌표(세계/확대경/우리나라), 투영 상수
+  assets/geo/world-shapes.svg   — 대한민국(동경 127.5°) 중심 세계지도. 국가별 <path data-c="ISO3">
+                                  (동경 127.5° 반대편 -52.5° 자오선에서 갈라지는 폴리곤은 정확히 잘라 ±180° 경계로 닫음)
+  assets/geo/korea-shapes.svg   — 북한 배경 + 시·도 17개 <path data-r="코드"> + 시·군·구 251개 경계선 <path class="kmuni">
+                                  (시·도 경계는 시·군·구 TopoJSON의 공유 호(arc)에서 직접 합성 → 경계가 어긋나지 않음)
+  js/geo-data.js                — 나라·지역 카탈로그, 투영 상수, 시·도 좌표
 """
 import json, math, os, re
+from collections import defaultdict
 
 SRC = "/workspace/_work/family-travel/assets"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -21,7 +24,7 @@ os.makedirs(OUT, exist_ok=True)
 
 world = json.load(open(os.path.join(SRC, "world.geojson"), encoding="utf-8"))
 world50 = json.load(open(os.path.join(SRC, "world50.geojson"), encoding="utf-8"))
-korea = json.load(open(os.path.join(SRC, "skorea_provinces_geo_simple.json"), encoding="utf-8"))
+muni_topo = json.load(open(os.path.join(SRC, "skorea_municipalities_topo_simple.json"), encoding="utf-8"))
 
 NAME_OVERRIDE = {
     "TWN": "대만", "CHN": "중국", "PRK": "북한", "USA": "미국",
@@ -42,29 +45,121 @@ def rings_of(geom):
             yield ring
 
 
-# ---------------------------------------------------------------- projections
+# ---------------------------------------------------------------- RDP simplify
+def _dist_seg(p, a, b):
+    ax, ay = a; bx, by = b; px, py = p
+    dx, dy = bx - ax, by - ay
+    if dx == 0 and dy == 0:
+        return math.hypot(px - ax, py - ay)
+    t = ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)
+    t = max(0.0, min(1.0, t))
+    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+
+
+def rdp(pts, tol):
+    if len(pts) <= 2:
+        return pts[:]
+    keep = [False] * len(pts)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(pts) - 1)]
+    while stack:
+        i, j = stack.pop()
+        if j <= i + 1:
+            continue
+        dmax, idx = 0.0, -1
+        for k in range(i + 1, j):
+            d = _dist_seg(pts[k], pts[i], pts[j])
+            if d > dmax:
+                dmax, idx = d, k
+        if dmax > tol and idx > 0:
+            keep[idx] = True
+            stack.append((i, idx))
+            stack.append((idx, j))
+    return [p for p, k in zip(pts, keep) if k]
+
+
+def dedupe(pts, eps=1e-9):
+    out = []
+    for p in pts:
+        if not out or abs(p[0] - out[-1][0]) > eps or abs(p[1] - out[-1][1]) > eps:
+            out.append(p)
+    return out
+
+
+def ring_to_path(ring_xy, min_pts=3):
+    ring_xy = dedupe(ring_xy, 0.05)
+    if len(ring_xy) < min_pts:
+        return ""
+    if ring_xy[0] != ring_xy[-1]:
+        ring_xy = ring_xy + [ring_xy[0]]
+    return "M" + " ".join(("%.1f" % x).rstrip("0").rstrip(".") + "," + ("%.1f" % y).rstrip("0").rstrip(".") for x, y in ring_xy) + "Z"
+
+
+# ================================================================ WORLD (대한민국 중심)
 WB_W, WB_H = 1000.0, 1000.0 * 142.0 / 360.0  # 394.44
 WORLD_LAT_TOP, WORLD_LAT_BOT = 84.0, -58.0
+WORLD_CENTER_LON = 127.5  # 대한민국(한반도 남부)이 가로 정중앙. 태평양이 오른쪽에 넓게 펼쳐진다.
+
+WORLD_TOL = 0.32  # 1000폭 기준 단순화 허용 오차(px). 50m 원본에서 확대(최대 6배)해도 충분히 매끄럽게.
 
 
-def world_project(lon, lat):
-    x = (lon + 180.0) / 360.0 * WB_W
+def wrap_lon(lon):
+    """경도를 [CENTER-180, CENTER+180) → [-180, 180) 로 회전"""
+    v = ((lon - WORLD_CENTER_LON + 180.0) % 360.0) - 180.0
+    return v
+
+
+def split_ring_at_cut(ring):
+    """회전한 경도([-180,180))에서 ±180 경계를 가로지르는 링을 정확히 잘라 여러 조각으로.
+    각 조각은 경계(−180 또는 +180) 위의 점에서 시작/끝나며 Z로 닫으면 경계를 따라 곧게 닫힌다."""
+    pts = [(wrap_lon(lon), lat) for lon, lat in ring]
+    if len(pts) < 3:
+        return []
+    # 닫힌 링이면 마지막 점 제거 후 순환 처리
+    if abs(pts[0][0] - pts[-1][0]) < 1e-9 and abs(pts[0][1] - pts[-1][1]) < 1e-9:
+        pts = pts[:-1]
+    if len(pts) < 3:
+        return []
+    pieces = []
+    cur = [pts[0]]
+    n = len(pts)
+    for i in range(n):
+        a = pts[i]
+        b = pts[(i + 1) % n]
+        diff = b[0] - a[0]
+        if abs(diff) <= 180.0:
+            cur.append(b)
+            continue
+        # 경계를 가로지름: b를 a 쪽으로 ±360 감아서 교점 계산
+        if diff < -180.0:  # a(+쪽) → b(-쪽): 오른쪽 경계 +180
+            b_adj = b[0] + 360.0
+            t = (180.0 - a[0]) / (b_adj - a[0])
+            latI = a[1] + t * (b[1] - a[1])
+            cur.append((180.0, latI))
+            pieces.append(cur)
+            cur = [(-180.0, latI), b]
+        else:  # a(-쪽) → b(+쪽): 왼쪽 경계 -180
+            b_adj = b[0] - 360.0
+            t = (-180.0 - a[0]) / (b_adj - a[0])
+            latI = a[1] + t * (b[1] - a[1])
+            cur.append((-180.0, latI))
+            pieces.append(cur)
+            cur = [(180.0, latI), b]
+    if len(cur) >= 3:
+        pieces.append(cur)
+    out = []
+    for pc in pieces:
+        pc = dedupe(pc, 1e-7)
+        if len(pc) >= 3:
+            out.append(pc)
+    return out
+
+
+def world_project(lon_w, lat):
+    x = (lon_w + 180.0) / 360.0 * WB_W
     latc = max(WORLD_LAT_BOT, min(WORLD_LAT_TOP, lat))
     y = (WORLD_LAT_TOP - latc) / (WORLD_LAT_TOP - WORLD_LAT_BOT) * WB_H
     return x, y
-
-
-def ring_to_path(ring, proj, min_step=0.0):
-    pts = []
-    last = None
-    for lon, lat in ring:
-        p = proj(lon, lat)
-        if last is None or abs(p[0] - last[0]) + abs(p[1] - last[1]) >= min_step:
-            pts.append((round(p[0], 1), round(p[1], 1)))
-            last = p
-    if not pts:
-        return ""
-    return "M" + " ".join(f"{x},{y}" for x, y in pts) + "Z"
 
 
 def country_code(p):
@@ -89,7 +184,6 @@ def flag_of(i2):
     return chr(0x1F1E6 + ord(i2[0]) - 65) + chr(0x1F1E6 + ord(i2[1]) - 65)
 
 
-# ---------------------------------------------------------------- world svg
 world_paths = []   # (code, d)
 countries = {}
 for f in world["features"]:
@@ -100,15 +194,6 @@ for f in world["features"]:
     code = country_code(p)
     if not code:
         continue
-    ds = []
-    for ring in rings_of(f["geometry"]):
-        if max(lat for _, lat in ring) < WORLD_LAT_BOT:
-            continue
-        d = ring_to_path(ring, world_project)
-        if d:
-            ds.append(d)
-    if ds:
-        world_paths.append((code, " ".join(ds)))
     ko = NAME_OVERRIDE.get(code) or p.get("NAME_KO") or p.get("NAME") or admin
     lon = p.get("LABEL_X", 0.0)
     lat = p.get("LABEL_Y", 0.0)
@@ -129,71 +214,159 @@ EXTRA_COUNTRIES = [
 for c, i2, ko, en, lon, lat in EXTRA_COUNTRIES:
     countries[c] = {"c": c, "i2": i2, "n": ko, "e": en, "lon": lon, "lat": lat}
 
-svg = [
-    f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WB_W:.0f} {WB_H:.1f}" width="{WB_W:.0f}" height="{WB_H:.1f}" class="world-svg" role="img" aria-label="세계 지도">',
-    f'<rect width="{WB_W:.0f}" height="{WB_H:.1f}" class="ocean"/>',
-]
-for code, d in world_paths:
-    svg.append(f'<path data-c="{code}" d="{d}"/>')
-svg.append("</svg>")
-open(os.path.join(OUT, "world-shapes.svg"), "w", encoding="utf-8").write("\n".join(svg))
-
-# ---------------------------------------------------------------- lens svg
-LENS = 200.0
-lon0, lon1 = 119.5, 148.5
-lat0, lat1 = 29.0, 48.0
-cosm = math.cos(math.radians(38.5))
-span_x = (lon1 - lon0) * cosm
-span_y = lat1 - lat0
-scale = min(LENS / span_x, LENS / span_y)
-off_x = (LENS - span_x * scale) / 2
-off_y = (LENS - span_y * scale) / 2
-
-
-def proj_lens(lon, lat):
-    x = off_x + (lon - lon0) * cosm * scale
-    y = off_y + (lat1 - lat) * scale
-    return x, y
-
-
-lens_paths = []
+# --- geometries from 50m
+tears = 0
+segs_max_dx = 0.0
 for f in world50["features"]:
     p = f["properties"]
     if p.get("ADMIN") == "Antarctica":
         continue
-    ring_lons, ring_lats = [], []
-    for ring in rings_of(f["geometry"]):
-        ring_lons.extend(q[0] for q in ring)
-        ring_lats.extend(q[1] for q in ring)
-    if not ring_lons:
-        continue
-    if max(ring_lons) < lon0 - 3 or min(ring_lons) > lon1 + 3 or max(ring_lats) < lat0 - 3 or min(ring_lats) > lat1 + 3:
-        continue
     code = country_code(p)
-    ds = [ring_to_path(r, proj_lens) for r in rings_of(f["geometry"])]
-    ds = [d for d in ds if d]
+    if not code:
+        continue
+    ds = []
+    for ring in rings_of(f["geometry"]):
+        if max(lat for _, lat in ring) < WORLD_LAT_BOT:
+            continue
+        for piece in split_ring_at_cut(ring):
+            xy = [world_project(lo, la) for lo, la in piece]
+            # 조각 첫·끝점이 경계(±180)면 정확히 x=0/1000 유지
+            simp = rdp(xy, WORLD_TOL)
+            d = ring_to_path(simp)
+            if d:
+                ds.append(d)
+                for a, b in zip(simp, simp[1:]):
+                    segs_max_dx = max(segs_max_dx, abs(b[0] - a[0]))
+                    if abs(b[0] - a[0]) > 600:
+                        tears += 1
     if ds:
-        lens_paths.append((code, " ".join(ds)))
+        world_paths.append((code, " ".join(ds)))
 
 svg = [
-    f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {LENS:.0f} {LENS:.0f}" width="{LENS:.0f}" height="{LENS:.0f}" class="lens-svg" role="img" aria-label="동아시아 확대">',
-    '<defs><clipPath id="lensClip"><circle cx="100" cy="100" r="100"/></clipPath></defs>',
-    f'<rect width="{LENS:.0f}" height="{LENS:.0f}" class="ocean"/>',
-    '<g clip-path="url(#lensClip)">',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %.0f %.2f" width="%.0f" height="%.2f" class="world-svg" role="img" aria-label="대한민국 중심 세계 지도" preserveAspectRatio="xMidYMid meet" data-center-lon="%.1f">' % (WB_W, WB_H, WB_W, WB_H, WORLD_CENTER_LON),
+    '<rect width="%.0f" height="%.2f" class="ocean"/>' % (WB_W, WB_H),
 ]
-for code, d in lens_paths:
-    svg.append(f'<path data-c="{code}" d="{d}"/>')
-svg.append("</g></svg>")
-open(os.path.join(OUT, "lens-shapes.svg"), "w", encoding="utf-8").write("\n".join(svg))
+for code, d in world_paths:
+    svg.append('<path data-c="%s" d="%s"/>' % (code, d))
+svg.append("</svg>")
+open(os.path.join(OUT, "world-shapes.svg"), "w", encoding="utf-8").write("\n".join(svg))
 
-# ---------------------------------------------------------------- korea svg
-K_W, K_H = 520.0, 616.0
-klon0, klon1 = 125.05, 130.95
-klat0, klat1 = 33.10, 38.72
-kcos = math.cos(math.radians(36.0))
+# v1.1: 동아시아 확대경(lens-shapes.svg) 제거 — 더 이상 만들지 않는다
+
+# ================================================================ KOREA (시·도 + 시·군·구 경계)
+def decode_topo(t):
+    sx, sy = t["transform"]["scale"]; tx, ty = t["transform"]["translate"]
+    arcs = []
+    for arc in t["arcs"]:
+        x = y = 0; pts = []
+        for dx, dy in arc:
+            x += dx; y += dy
+            pts.append((x * sx + tx, y * sy + ty))
+        arcs.append(pts)
+    return arcs
+
+
+arcs = decode_topo(muni_topo)
+geoms = list(muni_topo["objects"].values())[0]["geometries"]
+assert len(geoms) == 251, len(geoms)
+
+
+def geom_rings(geom):
+    """TopoJSON geometry → GeoJSON-style polygon list [[ring arcIdx...], ...]"""
+    if geom["type"] == "Polygon":
+        return [geom["arcs"]]
+    if geom["type"] == "MultiPolygon":
+        return geom["arcs"]
+    return []
+
+
+def ring_coords(arc_idx_list):
+    pts = []
+    for i in arc_idx_list:
+        a = arcs[i] if i >= 0 else arcs[~i][::-1]
+        if pts:
+            pts.extend(a[1:])
+        else:
+            pts.extend(a)
+    return pts
+
+
+# arc usage by province → 시·도 경계 호 = 한 시·도 안에서 두 시·군·구가 공유하지 않는 호
+use_count = defaultdict(int)
+arc_provs = defaultdict(set)
+muni_polys = []  # (code, name, prov, polygons: [[ring coords], ...])
+for g in geoms:
+    code = g["properties"]["code"]; prov = code[:2]
+    polys = []
+    for poly in geom_rings(g):
+        rings = []
+        for r in poly:
+            rings.append(ring_coords(r))
+            for i in r:
+                ai = i if i >= 0 else ~i
+                use_count[ai] += 1
+                arc_provs[ai].add(prov)
+        polys.append(rings)
+    muni_polys.append((code, g["properties"]["name"], prov, polys))
+boundary_arcs = {ai for ai in use_count if use_count[ai] == 1 or len(arc_provs[ai]) > 1}
+
+
+def pkey(p):
+    return (round(p[0], 7), round(p[1], 7))
+
+
+# 시·도별 경계 호를 이어 닫힌 링으로 합성
+prov_segs = defaultdict(list)  # prov → list of (startkey, endkey, ai, rev)
+for g in geoms:
+    prov = g["properties"]["code"][:2]
+    for poly in geom_rings(g):
+        for r in poly:
+            for i in r:
+                ai = i if i >= 0 else ~i
+                if ai in boundary_arcs:
+                    rev = i < 0
+                    a = arcs[ai]
+                    s, e = (a[-1], a[0]) if rev else (a[0], a[-1])
+                    prov_segs[prov].append((pkey(s), pkey(e), ai, rev))
+
+prov_rings = {}  # prov → list of rings (coords)
+for prov, segs in prov_segs.items():
+    by_start = defaultdict(list)
+    for idx, (s, e, ai, rev) in enumerate(segs):
+        by_start[s].append(idx)
+    used = [False] * len(segs)
+    rings = []
+    for i in range(len(segs)):
+        if used[i]:
+            continue
+        chain = []
+        cur = i
+        start_key = segs[i][0]
+        while True:
+            used[cur] = True
+            chain.append((segs[cur][2], segs[cur][3]))
+            end_key = segs[cur][1]
+            if end_key == start_key:
+                break
+            nxt = [j for j in by_start.get(end_key, []) if not used[j]]
+            if not nxt:
+                break
+            cur = nxt[0]
+        pts = ring_coords([(ai if not rev else ~ai) for ai, rev in chain])
+        if len(pts) >= 3:
+            rings.append(pts)
+    prov_rings[prov] = rings
+
+# --- projection for Korea
+K_W, K_H = 760.0, 824.0
+K_PAD = 22.0
+all_pts = [q for _, _, _, polys in muni_polys for poly in polys for ring in poly for q in ring]
+klon0 = min(q[0] for q in all_pts); klon1 = max(q[0] for q in all_pts)
+klat0 = min(q[1] for q in all_pts); klat1 = max(q[1] for q in all_pts)
+kcos = math.cos(math.radians(36.3))
 k_span_x = (klon1 - klon0) * kcos
 k_span_y = klat1 - klat0
-kscale = min((K_W - 36) / k_span_x, (K_H - 36) / k_span_y)
+kscale = min((K_W - 2 * K_PAD) / k_span_x, (K_H - 2 * K_PAD) / k_span_y)
 koff_x = (K_W - k_span_x * kscale) / 2
 koff_y = (K_H - k_span_y * kscale) / 2
 
@@ -202,17 +375,30 @@ def proj_k(lon, lat):
     return (koff_x + (lon - klon0) * kcos * kscale, koff_y + (klat1 - lat) * kscale)
 
 
+# 북한 배경 (world50)
 nk = [f for f in world50["features"] if f["properties"].get("ADMIN") == "North Korea"][0]
-nk_ds = [ring_to_path(r, proj_k) for r in rings_of(nk["geometry"])]
-nk_ds = [d for d in nk_ds if d]
+nk_ds = []
+for ring in rings_of(nk["geometry"]):
+    xy = [proj_k(lo, la) for lo, la in ring]
+    d = ring_to_path(rdp(xy, 0.2))
+    if d:
+        nk_ds.append(d)
 
 KOREA_SHORT = {
     "11": "서울", "21": "부산", "22": "대구", "23": "인천", "24": "광주", "25": "대전",
     "26": "울산", "29": "세종", "31": "경기", "32": "강원", "33": "충북", "34": "충남",
     "35": "전북", "36": "전남", "37": "경북", "38": "경남", "39": "제주",
 }
+KOREA_FULL = {
+    "11": "서울특별시", "21": "부산광역시", "22": "대구광역시", "23": "인천광역시",
+    "24": "광주광역시", "25": "대전광역시", "26": "울산광역시", "29": "세종특별자치시",
+    "31": "경기도", "32": "강원특별자치도", "33": "충청북도", "34": "충청남도",
+    "35": "전북특별자치도", "36": "전라남도", "37": "경상북도", "38": "경상남도",
+    "39": "제주특별자치도",
+}
+KOREA_METRO = {"11", "21", "22", "23", "24", "25", "26", "29"}
 KOREA_CENTER = {
-    # 시·도별 대표 좌표(핀·라벨 위치)
+    # 시·도 대표 좌표(도청·시청 부근, 핀·라벨 기준점)
     "11": (126.9780, 37.5665), "21": (129.0756, 35.1796), "22": (128.6014, 35.8714),
     "23": (126.7052, 37.4563), "24": (126.8526, 35.1595), "25": (127.3845, 36.3504),
     "26": (129.3114, 35.5384), "29": (127.2890, 36.4800), "31": (127.52, 37.10),
@@ -220,30 +406,51 @@ KOREA_CENTER = {
     "35": (127.05, 35.72), "36": (126.62, 34.86), "37": (128.55, 36.55),
     "38": (128.02, 35.22), "39": (126.5312, 33.4996),
 }
-svg = [
-    f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {K_W:.0f} {K_H:.0f}" width="{K_W:.0f}" height="{K_H:.0f}" class="korea-svg" role="img" aria-label="우리나라 지도">',
-    '<defs><clipPath id="kClip"><rect x="0" y="0" width="520" height="616"/></clipPath></defs>',
+
+ksvg = [
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %.0f %.0f" width="%.0f" height="%.0f" class="korea-svg" role="img" aria-label="대한민국 시·도 · 시·군·구 행정구역 지도" preserveAspectRatio="xMidYMid meet">' % (K_W, K_H, K_W, K_H),
+    '<defs><clipPath id="kClip"><rect x="0" y="0" width="%.0f" height="%.0f"/></clipPath></defs>' % (K_W, K_H),
     '<g clip-path="url(#kClip)">',
-    f'<path class="nk" d="{" ".join(nk_ds)}"/>',
+    '<path class="nk" d="%s"/>' % " ".join(nk_ds),
 ]
+
 korea_regions = []
-for f in korea["features"]:
-    code = f["properties"]["code"]
-    full = f["properties"]["name"]
-    ds = [ring_to_path(r, proj_k) for r in rings_of(f["geometry"])]
-    ds = [d for d in ds if d]
-    svg.append(f'<path data-r="{code}" d="{" ".join(ds)}"/>')
+# 시·도(클릭해서 '다녀온 곳' 표시) — 시·군·구 경계에서 합성한 링들
+for code in sorted(prov_rings.keys(), key=lambda c: int(c)):
+    rings = prov_rings[code]
+    ds = []
+    for ring in rings:
+        xy = [proj_k(lo, la) for lo, la in ring]
+        d = ring_to_path(rdp(xy, 0.16))
+        if d:
+            ds.append(d)
+    ksvg.append('<path class="kprov" data-r="%s" d="%s"><title>%s</title></path>' % (code, " ".join(ds), KOREA_FULL.get(code, KOREA_SHORT.get(code, code))))
     lon, lat = KOREA_CENTER[code]
     korea_regions.append({
         "id": "kr:" + code, "code": code, "c": "KOR",
-        "name": KOREA_SHORT.get(code, full), "full": full,
+        "name": KOREA_SHORT.get(code, code), "full": KOREA_FULL.get(code, code),
+        "metro": code in KOREA_METRO,
         "lon": lon, "lat": lat,
     })
-svg.append("</g></svg>")
-open(os.path.join(OUT, "korea-shapes.svg"), "w", encoding="utf-8").write("\n".join(svg))
 
+# 시·군·구 경계선 (통계청 2013, 251개) — 포인터 이벤트 없음, 시·도 색칠 위에 얹는 실선
+km = ['<g class="kmuni-g">']
+for code, name, prov, polys in muni_polys:
+    ds = []
+    for rings in polys:
+        for ring in rings:
+            xy = [proj_k(lo, la) for lo, la in ring]
+            d = ring_to_path(rdp(xy, 0.12))
+            if d:
+                ds.append(d)
+    if ds:
+        km.append('<path class="kmuni" data-m="%s" data-n="%s" d="%s"/>' % (code, name, " ".join(ds)))
+km.append("</g>")
+ksvg.extend(km)
+ksvg.append("</g></svg>")
+open(os.path.join(OUT, "korea-shapes.svg"), "w", encoding="utf-8").write("\n".join(ksvg))
 
-# ---------------------------------------------------------------- region catalog
+# ================================================================ region catalog (v1.0 그대로)
 CATALOG_RAW = [
     # (ISO3, 지역 이름, lon, lat)
     ("JPN", "도쿄", 139.6917, 35.6895), ("JPN", "오사카", 135.5023, 34.6937), ("JPN", "교토", 135.7681, 35.0116),
@@ -266,7 +473,7 @@ CATALOG_RAW = [
     ("IDN", "발리", 115.1889, -8.4095), ("IDN", "자카르타", 106.8456, -6.2088),
     ("GUM", "괌", 144.7937, 13.4443), ("MNP", "사이판", 145.7322, 15.1851),
     ("USA", "뉴욕", -74.0060, 40.7128), ("USA", "로스앤젤레스", -118.2437, 34.0522), ("USA", "호놀룰루", -157.8583, 21.3069),
-    ("USA", "샌프란시스코", -122.4194, 37.7749), ("USA", "라스베이거스", -115.1398, 36.1699), ("USA", "시카고", -87.6298, 41.8781),
+    ("USA", "샌프란시스코", -122.4194, 37.7749), ("USA", "라스베거스", -115.1398, 36.1699), ("USA", "시카고", -87.6298, 41.8781),
     ("USA", "시애틀", -122.3321, 47.6062), ("USA", "워싱턴 D.C.", -77.0369, 38.9072), ("USA", "올랜도", -81.3792, 28.5383),
     ("USA", "보스턴", -71.0589, 42.3601), ("USA", "샌디에이고", -117.1611, 32.7157),
     ("CAN", "밴쿠버", -123.1207, 49.2827), ("CAN", "토론토", -79.3832, 43.6532),
@@ -309,7 +516,7 @@ SLUG = {
     "싱가포르": "singapore", "쿠알라룸푸르": "kualalumpur", "코타키나발루": "kotakinabalu",
     "발리": "bali", "자카르타": "jakarta", "괌": "guam", "사이판": "saipan",
     "뉴욕": "newyork", "로스앤젤레스": "losangeles", "호놀룰루": "honolulu",
-    "샌프란시스코": "sanfrancisco", "라스베이거스": "lasvegas", "시카고": "chicago",
+    "샌프란시스코": "sanfrancisco", "라스베거스": "lasvegas", "시카고": "chicago",
     "시애틀": "seattle", "워싱턴 D.C.": "washingtondc", "올랜도": "orlando", "보스턴": "boston",
     "샌디에이고": "sandiego", "밴쿠버": "vancouver", "토론토": "toronto", "칸쿤": "cancun",
     "런던": "london", "에든버러": "edinburgh", "파리": "paris", "니스": "nice", "리옹": "lyon",
@@ -331,7 +538,7 @@ for code, name, lon, lat in CATALOG_RAW:
         print("WARN missing country", code, name)
     slug = SLUG.get(name) or re.sub(r"[^a-z0-9]+", "", name.lower()) or str(len(catalog))
     catalog.append({
-        "id": f"r:{code}:{slug}", "c": code, "name": name,
+        "id": "r:%s:%s" % (code, slug), "c": code, "name": name,
         "lon": lon, "lat": lat,
     })
 
@@ -340,21 +547,26 @@ for c in countries_list:
     c["f"] = flag_of(c["i2"])
 
 geo = {
-    "world": {"w": WB_W, "h": round(WB_H, 2), "latTop": WORLD_LAT_TOP, "latBot": WORLD_LAT_BOT},
-    "lens": {"size": LENS, "lon0": lon0, "lon1": lon1, "lat0": lat0, "lat1": lat1,
-             "cosm": round(cosm, 6), "scale": round(scale, 6), "offX": round(off_x, 4), "offY": round(off_y, 4)},
-    "korea": {"w": K_W, "h": K_H, "lon0": klon0, "lon1": klon1, "lat0": klat0, "lat1": klat1,
+    "world": {"w": WB_W, "h": round(WB_H, 2), "latTop": WORLD_LAT_TOP, "latBot": WORLD_LAT_BOT, "centerLon": WORLD_CENTER_LON},
+    "korea": {"w": K_W, "h": K_H, "lon0": round(klon0, 5), "lon1": round(klon1, 5), "lat0": round(klat0, 5), "lat1": round(klat1, 5),
               "cosm": round(kcos, 6), "scale": round(kscale, 6), "offX": round(koff_x, 4), "offY": round(koff_y, 4)},
     "countries": countries_list,
     "koreaRegions": sorted(korea_regions, key=lambda x: int(x["code"])),
     "catalog": catalog,
+    "sources": {
+        "world": "Natural Earth 1:50m Admin 0 Countries (public domain) — 동경 127.5° 중심 재투영",
+        "korea": "southkorea/southkorea-maps kostat 2013 시·군·구 251개 경계 (통계청, simplified) — 시·도 경계는 시·군·구 경계에서 합성",
+    },
 }
 
 js = "/* 우리 가족 여행 기록 — 지도 데이터 (tools/make_geo_assets.py 로 생성) */\n"
 js += "window.FT_GEO = " + json.dumps(geo, ensure_ascii=False, separators=(",", ":")) + ";\n"
 open(os.path.join(ROOT, "js", "geo-data.js"), "w", encoding="utf-8").write(js)
 
-for f in ("world-shapes.svg", "lens-shapes.svg", "korea-shapes.svg"):
+for f in ("world-shapes.svg", "korea-shapes.svg"):
     print(f, os.path.getsize(os.path.join(OUT, f)))
 print("geo-data.js", os.path.getsize(os.path.join(ROOT, "js", "geo-data.js")))
-print("countries", len(countries_list), "korea", len(korea_regions), "catalog", len(catalog))
+print("countries", len(countries_list), "korea", len(korea_regions), "muni", len(muni_polys), "catalog", len(catalog))
+print("world paths", len(world_paths), "max seg dx %.1f" % segs_max_dx, "tears", tears)
+print("korea bbox", round(klon0, 3), round(klon1, 3), round(klat0, 3), round(klat1, 3))
+print("province codes", sorted(prov_rings.keys(), key=lambda c: int(c)), "rings", {k: len(v) for k, v in sorted(prov_rings.items())})

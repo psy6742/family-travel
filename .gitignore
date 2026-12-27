@@ -3,3 +3,7 @@ tools/smoke.py
 tools/func_test.py
 tools/mock_test.py
 .DS_Store
+
+# 임시 검증 스크립트 (커밋 제외)
+tools/verify_v102.py
+tools/live_verify.py

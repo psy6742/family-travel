@@ -1,10 +1,11 @@
-/* 우리 가족 여행 기록 — 오프라인에서도 열리는 PWA 서비스 워커 (v1.0.2)
-   · 글꼴(Gowun Dodum) · 아이콘 · 지도 SVG · 엽서/캡쳐 · 모든 CSS/JS 를 한 번에 캐시한다
+/* 우리 가족 여행 기록 — 오프라인에서도 열리는 PWA 서비스 워커 (v1.1.0)
+   · 글꼴(Gowun Dodum) · 아이콘 · 지도 SVG(대한민국 중심 세계지도 · 시·군·구 우리나라 지도) · 엽서/캡쳐 · 모든 CSS/JS 를 한 번에 캐시한다
    · 페이지는 네트워크 우선(오프라인이면 캐시), 정적 파일은 캐시 우선
    · activate 는 family-travel- 접두사의 옛 캐시만 지운다 (다른 앱 캐시 보호)
    · 앱 밖(드라이브·Gemini)으로 가는 요청은 건드리지 않는다 (오프라인 동기화는 sync.js 에서 건너뜀)
-   · v1.0.2: Gemini 3.8 + 404 폴백 · 경비 여행 전/후 · 시간 자동 콜론 · 사진 0장 카드 정리 */
-const CACHE = 'family-travel-v1.0.2';
+   · v1.1.0: 어른 모드 일정 탭 이름·숙소 바·4모달 분할 버튼·≡ 드래그·⇄ 맞바꾸기·쇼핑 캡처 AI 20초 타임아웃/404 폴백
+     · 아이 모드 1장씩 스와이프 일정·오늘의 생각 고정·여행 목록·대한민국 중심 세계지도·시·군·구 251개 지도 */
+const CACHE = 'family-travel-v1.1.0';
 const CORE = [
   './',
   './index.html',
@@ -25,7 +26,6 @@ const CORE = [
   './icons/apple-touch-icon.png',
   './assets/fonts/GowunDodum-Regular.ttf',
   './assets/geo/world-shapes.svg',
-  './assets/geo/lens-shapes.svg',
   './assets/geo/korea-shapes.svg',
   './assets/postcards/aquarium.svg',
   './assets/postcards/castle.svg',

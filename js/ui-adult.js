@@ -1,5 +1,7 @@
 /* ============================================================
-   ui-adult.js — 어른 모드 4탭(경로 · 경비 · 짐 · 쇼핑) + 사진 모달
+   ui-adult.js — 어른 모드 4탭(일정 · 경비 · 짐 · 쇼핑) + 사진 모달
+   v1.1 — 쇼핑 캡처 AI 흐름(분석 중 → 상품 추가 자동 프리필) · 숙소 바 ·
+          계속 추가/추가하고 닫기 · ≡ 드래그 순서 변경 · 하루 맞바꾸기
    ============================================================ */
 (function (FT) {
   'use strict';
@@ -69,7 +71,7 @@
     return ['🍙', '🚃', '🏨', '🎟️'][i % 4];
   }
 
-  /* ========================================================== ① 경로 */
+  /* ========================================================== ① 일정 */
   function itemCard(t, it) {
     const photos = (it.photoIds || []).map((id) => t.photos[id]).filter(Boolean);
     const thumbs = photos.slice(0, 3).map((p) => {
@@ -90,14 +92,40 @@
           '<span class="ph-count">사진 ' + photos.length + '장</span>' +
         '</div>'
       : '';
+    // v1.1 — ≡ 핸들을 끌어 이 날 일정 순서를 바꾼다
+    const handle = '<span class="drag-handle" data-act="drag-handle" data-drag="items" data-id="' + it.id + '" role="button" aria-label="드래그해서 순서 바꾸기" title="드래그해서 순서 바꾸기">≡</span>';
     return '<article class="icard" data-act="edit-item" data-id="' + it.id + '">' +
-      '<div class="icard-top">' + time +
+      '<div class="icard-top">' + handle + time +
         '<div class="icard-ttl"><h3>' + esc(it.place) + '</h3>' + (it.memo ? '<p class="icard-sub">' + esc(it.memo) + '</p>' : '') + '</div>' +
         camBtn +
         '<a class="mapbtn" href="' + esc(link) + '" target="_blank" rel="noopener">📍 구글맵</a>' +
       '</div>' +
       photoRow +
       '</article>';
+  }
+
+  /* v1.1 — 날짜 줄 바로 아래 얇은 🏨 숙소 바 */
+  function stayBarHTML(t, day, stay) {
+    if (!stay) {
+      return '<button class="stay-bar empty" type="button" data-act="add-stay" data-date="' + day + '">' +
+        '<span class="sb-ico">🏨</span><span class="sb-name">오늘 숙소 등록하기</span></button>';
+    }
+    const link = S.stayMapLink(stay);
+    const period = S.stayPeriodLabel(stay);
+    let flag = '';
+    if (stay.startDate !== stay.endDate) {
+      if (stay.startDate === day) flag = ' · 체크인';
+      else if (stay.endDate === day) flag = ' · 체크아웃';
+    }
+    return '<div class="stay-bar has" data-stay="' + esc(stay.id) + '">' +
+      '<a class="stay-link" href="' + esc(link) + '" target="_blank" rel="noopener" aria-label="' + esc(stay.name + ' 구글맵 열기') + '">' +
+        '<span class="sb-ico">🏨</span>' +
+        '<span class="sb-name">' + esc(stay.name) + '</span>' +
+        '<span class="sb-period">' + esc(period + flag) + '</span>' +
+      '</a>' +
+      '<a class="stay-pin" href="' + esc(link) + '" target="_blank" rel="noopener" aria-label="구글맵에서 숙소 위치 보기">📍</a>' +
+      '<button class="stay-edit" type="button" data-act="edit-stay" data-id="' + esc(stay.id) + '" data-date="' + day + '" aria-label="숙소 관리">✎</button>' +
+      '</div>';
   }
 
   function tabRoute(t) {
@@ -107,8 +135,10 @@
     const chips = t.days.map((d) => '<button class="dchip' + (d === day ? ' on' : '') + '" type="button" data-act="pick-day" data-date="' + d + '"><b>' + S.shortDate(d) + '</b><span>' + S.weekdayOf(d) + '</span></button>').join('');
     const label = (t.dayLabels && t.dayLabels[day]) || '';
     const head = '<div class="day-head"><h2>' + S.dateWithWeek(day) +
-      ' <button class="day-tag' + (label ? '' : ' empty') + '" type="button" data-act="edit-day-label">' + esc(label || '＋ 이름 붙이기') + '</button></h2>' +
-      '<span class="day-sum">일정 ' + items.length + '곳</span></div>';
+      ' <button class="day-tag' + (label ? '' : ' empty') + '" type="button" data-act="edit-day-label" aria-label="이 날의 이름 정하기">' + esc(label || '＋ 이름 붙이기') + '</button></h2>' +
+      '<div class="day-tools"><span class="day-sum">일정 ' + items.length + '곳</span>' +
+      '<button class="day-swap" type="button" data-act="swap-day" aria-label="다른 날과 맞바꾸기" title="하루 일정 통째로 맞바꾸기">⇄</button></div></div>';
+    const stayBar = stayBarHTML(t, day, S.stayForDate(t, day));
     const cards = items.length
       ? '<section class="icards" aria-label="' + esc(S.dateWithWeek(day)) + ' 일정">' + items.map((it) => itemCard(t, it)).join('') + '</section>'
       : '<div class="empty-day"><div class="ed-ico">🗺️</div><b>이 날 일정이 아직 없어요</b><span>위의 ＋ 일정 추가로 하나씩 넣거나,<br>붙여 넣기로 한 번에 넣어 보세요.</span></div>';
@@ -116,7 +146,7 @@
       '<button class="qbtn main" type="button" data-act="add-item">＋ 일정 추가</button>' +
       '<button class="qbtn alt" type="button" data-act="paste-schedule">붙여 넣기</button>' +
       '</div>';
-    return '<div class="' + cls + '" role="tablist" aria-label="날짜">' + chips + '</div>' + quick + head + cards;
+    return '<div class="' + cls + '" role="tablist" aria-label="날짜">' + chips + '</div>' + quick + head + stayBar + cards;
   }
 
   /* ========================================================== ② 경비 */
@@ -167,7 +197,8 @@
     const pct = mine.length ? Math.round(done / mine.length * 100) : 0;
     const sorted = mine.slice().sort((a, b) => (b.done ? 1 : 0) - (a.done ? 1 : 0));
     const rows = sorted.map((p) =>
-      '<li class="prow' + (p.done ? ' done' : '') + '">' +
+      '<li class="prow' + (p.done ? ' done' : '') + '" data-id="' + p.id + '">' +
+        '<span class="drag-handle" data-act="drag-handle" data-drag="packing" data-id="' + p.id + '" role="button" aria-label="드래그해서 순서 바꾸기" title="드래그해서 순서 바꾸기">≡</span>' +
         '<button class="chk" type="button" data-act="toggle-pack" data-id="' + p.id + '" aria-label="' + (p.done ? '체크 풀기' : '챙김 체크') + '">✓</button>' +
         '<button class="ptxt" type="button" data-act="edit-pack" data-id="' + p.id + '">' + esc(p.text) + '</button>' +
         (p.note ? '<span class="pnote">' + esc(p.note) + '</span>' : '') +
@@ -197,8 +228,9 @@
     const cards = mine.map((s) => {
       const src = capSrc(s);
       const hasCap = !!src;
-      return '<article class="pcard">' +
+      return '<article class="pcard" data-id="' + s.id + '">' +
         '<div class="pmain">' +
+          '<span class="drag-handle" data-act="drag-handle" data-drag="shopping" data-id="' + s.id + '" role="button" aria-label="드래그해서 순서 바꾸기" title="드래그해서 순서 바꾸기">≡</span>' +
           '<div class="shot-frame">' +
             '<button class="shot" type="button" data-act="' + (hasCap ? 'view-capture" data-id="' + s.id : 'edit-shop" data-id="' + s.id) + '" aria-label="캡쳐 보기">' +
               (hasCap ? '<img src="' + esc(src) + '" alt="보관한 캡쳐">' : '<span class="noimg">🛍️</span>') +
@@ -407,7 +439,7 @@
   }
   FT.PhotoModal = { open: openPhotoModal, close: closePhotoModal, isOpen: function () { return !!pm; } };
 
-  /* ========================================================== 동작들: 경로 */
+  /* ========================================================== 동작들: 일정 */
   Object.assign(A, {
     'pick-day': function (el) {
       ui().day = el.getAttribute('data-date');
@@ -434,7 +466,12 @@
     'open-photo': function (el) {
       openPhotoModal({ trip: trip(), itemId: el.getAttribute('data-item'), photoId: el.getAttribute('data-photo') });
     },
-    'paste-schedule': function () { openPasteSheet(); }
+    'paste-schedule': function () { openPasteSheet(); },
+    // v1.1 — 숙소 바 · 하루 맞바꾸기 · ≡ 드래그 핸들(클릭은 아무것도 안 함)
+    'add-stay': function (el) { openStayForm(null, el.getAttribute('data-date') || ui().day); },
+    'edit-stay': function (el) { openStayForm(el.getAttribute('data-id'), el.getAttribute('data-date') || ui().day); },
+    'swap-day': function () { openSwapSheet(); },
+    'drag-handle': function () { /* 드래그는 pointer 이벤트로 처리 */ }
   });
 
   /* ------------------------------------------------ 일정 추가/수정 */
@@ -455,13 +492,16 @@
         '<label class="field"><span>짧은 메모 (선택)</span><input class="input" id="itMemo" maxlength="80" placeholder="예: 제2터미널 · 스카이라이너" value="' + esc(base.memo || '') + '"></label>' +
         '<label class="field"><span>구글맵 링크 (선택)</span><input class="input" id="itMap" inputmode="url" placeholder="비워 두면 장소 이름으로 자동 검색해요" value="' + esc(base.mapUrl || '') + '"></label>' +
         (editing ? '<div class="btn-row" style="margin-top:8px">' +
-          '<button class="btn ghost sm" type="button" id="itUp">↑ 위로</button>' +
-          '<button class="btn ghost sm" type="button" id="itDown">↓ 아래로</button>' +
           '<button class="btn danger sm" type="button" id="itDel">삭제</button></div>' : '') +
-        '<div class="sheet-foot">' +
-          '<button class="btn primary" type="button" id="itSave">' + (editing ? '저장' : '이 일정 추가') + '</button>' +
-          '<button class="btn ghost" type="button" id="itCancel">취소</button>' +
-        '</div>'
+        (editing
+          ? '<div class="sheet-foot">' +
+              '<button class="btn primary" type="button" id="itSave">저장</button>' +
+              '<button class="btn ghost" type="button" id="itCancel">취소</button>' +
+            '</div>'
+          : '<div class="sheet-foot split" id="itFoot">' +
+              '<button class="btn soft" type="button" id="itSaveMore">계속 추가</button>' +
+              '<button class="btn primary" type="button" id="itSave">추가하고 닫기</button>' +
+            '</div>')
     });
     const $ = (s) => sh.body.querySelector(s);
     const fmtTimeInput = () => {
@@ -472,8 +512,7 @@
     };
     $('#itTime').addEventListener('blur', fmtTimeInput);
     $('#itTime').addEventListener('change', fmtTimeInput);
-    $('#itCancel').addEventListener('click', () => sh.close());
-    $('#itSave').addEventListener('click', () => {
+    function saveItem(closeAfter) {
       const place = $('#itPlace').value.trim();
       if (!place) { FT.UI.toast('장소 이름은 꼭 넣어 주세요'); return; }
       const rawTime = $('#itTime').value.trim();
@@ -484,18 +523,28 @@
         memo: $('#itMemo').value.trim(), mapUrl: $('#itMap').value.trim()
       };
       if (editing) {
+        ui().day = data.date;
         S.updateItineraryItem(t, it.id, data);
-        ui().day = data.date;
-      } else {
-        S.addItinerary(t, [data]);
-        ui().day = data.date;
+        sh.close();
+        FT.UI.toast('일정을 고쳤어요');
+        return;
       }
-      sh.close();
-      FT.UI.toast(editing ? '일정을 고쳤어요' : '일정을 추가했어요');
-    });
+      ui().day = data.date;
+      S.addItinerary(t, [data]);
+      if (closeAfter) {
+        sh.close();
+        FT.UI.toast('일정을 추가했어요');
+      } else {
+        // 계속 추가 — 날짜는 유지하고 입력 칸만 비워 바로 다음 일정을 적을 수 있게
+        $('#itPlace').value = ''; $('#itTime').value = ''; $('#itMemo').value = ''; $('#itMap').value = '';
+        FT.UI.toast('추가했어요!');
+        try { $('#itPlace').focus(); } catch (e) { /* ignore */ }
+      }
+    }
+    $('#itSave').addEventListener('click', () => saveItem(true));
+    if (!editing) $('#itSaveMore').addEventListener('click', () => saveItem(false));
     if (editing) {
-      $('#itUp').addEventListener('click', () => { if (S.moveItineraryItem(t, it.id, -1)) { sh.close(); ui().day = it.date; FT.UI.toast('순서를 올렸어요'); } else FT.UI.toast('이미 맨 위예요'); });
-      $('#itDown').addEventListener('click', () => { if (S.moveItineraryItem(t, it.id, 1)) { sh.close(); ui().day = it.date; FT.UI.toast('순서를 내렸어요'); } else FT.UI.toast('이미 맨 아래예요'); });
+      $('#itCancel').addEventListener('click', () => sh.close());
       $('#itDel').addEventListener('click', async () => {
         const ok = await FT.UI.confirm({ title: '일정을 지울까요?', message: '「' + it.place + '」 일정을 지워요. 사진 썸네일도 함께 지워져요.', okLabel: '지우기', danger: true });
         if (!ok) return;
@@ -620,6 +669,108 @@
     });
   }
 
+  /* ------------------------------------------------ 숙소 관리 (v1.1) */
+  function openStayForm(stayId, day) {
+    const t = trip();
+    const s0 = stayId ? (t.stays || []).find((x) => x.id === stayId) : null;
+    const editing = !!s0;
+    const firstDay = t.days[0] || t.start;
+    const lastDay = t.days[t.days.length - 1] || t.end || t.start;
+    const base = s0 || { name: '', address: '', mapUrl: '', startDate: day || firstDay, endDate: lastDay, memo: '' };
+    if (!t.days.includes(base.startDate)) base.startDate = firstDay;
+    if (!t.days.includes(base.endDate)) base.endDate = lastDay;
+    if (S.daysBetween(base.startDate, base.endDate) < 0) base.endDate = base.startDate;
+    const all = (t.stays || []);
+    const stayList = all.length
+      ? '<div class="stay-list"><span class="stay-list-t">🏨 여행 숙소 ' + all.length + '곳</span>' +
+          all.map((x) => '<button class="stay-chip' + (s0 && x.id === s0.id ? ' on' : '') + '" type="button" data-stay-pick="' + esc(x.id) + '"><b>' + esc(x.name) + '</b><small>' + esc(S.stayPeriodLabel(x)) + '</small></button>').join('') +
+          (editing ? '<button class="stay-chip add" type="button" data-stay-new="1">＋ 새 숙소</button>' : '') +
+        '</div>'
+      : '';
+    const sh = FT.UI.openSheet({
+      kicker: editing ? '✎ 숙소 관리' : '🏨 숙소 등록',
+      title: editing ? '숙소 고치기' : '오늘 숙소 등록하기',
+      body: '' +
+        stayList +
+        '<label class="field"><span>숙소 이름 (필수)</span><input class="input" id="stName" maxlength="40" placeholder="예: 미나토구 카이간 숙소" value="' + esc(base.name) + '"></label>' +
+        '<label class="field"><span>위치 · 주소 (선택)</span><input class="input" id="stAddr" maxlength="80" placeholder="예: 도쿄도 미나토구 카이간 3-3-18" value="' + esc(base.address) + '"></label>' +
+        '<div class="row2">' +
+          '<label class="field"><span>체크인 날짜</span><select class="input" id="stStart">' + dateOptions(t, base.startDate) + '</select></label>' +
+          '<label class="field"><span>체크아웃 날짜</span><select class="input" id="stEnd">' + dateOptions(t, base.endDate) + '</select></label>' +
+        '</div>' +
+        '<button class="btn dash sm" type="button" id="stAllDays" style="margin-top:8px">🗓 여행 기간 전체 한 번에 적용 (' + S.shortDate(firstDay) + '~' + S.shortDate(lastDay) + ')</button>' +
+        '<label class="field"><span>구글맵 링크 (선택)</span><input class="input" id="stMap" inputmode="url" placeholder="비워 두면 숙소 이름·주소로 구글맵 검색" value="' + esc(base.mapUrl) + '"></label>' +
+        '<label class="field"><span>메모 (선택)</span><input class="input" id="stMemo" maxlength="80" placeholder="예: 7박 · 조식 포함 · 체크인 15시" value="' + esc(base.memo) + '"></label>' +
+        (editing ? '<button class="btn danger sm" type="button" id="stDel" style="margin-top:9px">이 숙소 지우기</button>' : '') +
+        '<div class="sheet-foot">' +
+          '<button class="btn primary" type="button" id="stSave">' + (editing ? '저장' : '이 숙소 등록') + '</button>' +
+          '<button class="btn ghost" type="button" id="stCancel">취소</button>' +
+        '</div>' +
+        '<p class="m-foot">숙소 바의 이름·📍 를 누르면 구글맵으로 열려요 · 기간 중 숙소가 바뀌면 각각 등록하세요</p>'
+    });
+    const $ = (q) => sh.body.querySelector(q);
+    $('#stAllDays').addEventListener('click', () => {
+      $('#stStart').value = firstDay;
+      $('#stEnd').value = lastDay;
+      FT.UI.toast('여행 기간 전체로 날짜를 맞췄어요');
+    });
+    $('#stCancel').addEventListener('click', () => sh.close());
+    sh.body.addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-stay-pick]');
+      if (chip) { const id = chip.getAttribute('data-stay-pick'); sh.close(); openStayForm(id, day); return; }
+      if (e.target.closest('[data-stay-new]')) { sh.close(); openStayForm(null, day); }
+    });
+    $('#stSave').addEventListener('click', () => {
+      const name = $('#stName').value.trim();
+      if (!name) { FT.UI.toast('숙소 이름을 넣어 주세요'); return; }
+      let startDate = $('#stStart').value, endDate = $('#stEnd').value;
+      if (S.daysBetween(startDate, endDate) < 0) { const x = startDate; startDate = endDate; endDate = x; }
+      const data = { name: name, address: $('#stAddr').value.trim(), mapUrl: $('#stMap').value.trim(), startDate: startDate, endDate: endDate, memo: $('#stMemo').value.trim() };
+      if (editing) { S.updateStay(t, s0.id, data); sh.close(); FT.UI.toast('숙소 정보를 고쳤어요'); }
+      else { S.addStay(t, data); sh.close(); FT.UI.toast('숙소를 등록했어요'); }
+    });
+    if (editing) {
+      $('#stDel').addEventListener('click', async () => {
+        const ok = await FT.UI.confirm({ title: '이 숙소를 지울까요?', message: '「' + s0.name + '」 (' + S.stayPeriodLabel(s0) + ')', okLabel: '지우기', danger: true });
+        if (!ok) return;
+        S.deleteStay(t, s0.id); sh.close(); FT.UI.toast('숙소를 지웠어요');
+      });
+    }
+  }
+
+  /* ------------------------------------------------ 하루 일정 통째로 다른 날과 맞바꾸기 (v1.1) */
+  function openSwapSheet() {
+    const t = trip();
+    const cur = ui().day;
+    const curItems = S.dayItems(t, cur).length;
+    const curLab = (t.dayLabels && t.dayLabels[cur]) || '';
+    const rows = t.days.filter((d) => d !== cur).map((d) => {
+      const n = S.dayItems(t, d).length;
+      const lab = (t.dayLabels && t.dayLabels[d]) || '';
+      return '<button class="swap-row" type="button" data-swap="' + d + '">' +
+        '<b>' + S.dateWithWeek(d) + '</b>' +
+        (lab ? '<span class="swap-lab">' + esc(lab) + '</span>' : '<span class="swap-lab none">이름 없음</span>') +
+        '<small>일정 ' + n + '곳</small><em>⇄</em></button>';
+    }).join('');
+    const sh = FT.UI.openSheet({
+      kicker: '⇄ 하루 통째로 맞바꾸기',
+      title: S.dateWithWeek(cur) + ' 일정을 어느 날과 바꿀까요?',
+      body: '' +
+        '<div class="note-box">' + S.dateWithWeek(cur) + ' <b>' + esc(curLab || '이름 없음') + ' · 일정 ' + curItems + '곳</b> 과 고른 날의 <b>세부 일정 목록 + 하루 이름(테마)</b> 이 한 번에 서로 바뀌어요. 사진도 일정을 따라 함께 옮겨져요.</div>' +
+        '<div class="swap-list">' + rows + '</div>' +
+        '<div class="sheet-foot"><button class="btn ghost" type="button" id="swapCancel">취소</button></div>'
+    });
+    sh.body.querySelector('#swapCancel').addEventListener('click', () => sh.close());
+    sh.body.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-swap]');
+      if (!b) return;
+      const other = b.getAttribute('data-swap');
+      const ok = S.swapDays(t, cur, other);
+      sh.close();
+      FT.UI.toast(ok ? S.dateWithWeek(cur) + ' ↔ ' + S.dateWithWeek(other) + ' 일정을 맞바꿨어요' : '맞바꾸지 못했어요');
+    });
+  }
+
   /* ========================================================== 동작들: 경비 */
   Object.assign(A, {
     'pick-expcat': function (el) { ui().expCat = el.getAttribute('data-cat'); FT.App.render(); },
@@ -694,10 +845,15 @@
         '<label class="field"><span>짧은 메모 (선택)</span><input class="input" id="exMemo" maxlength="40" placeholder="예: 마이하마" value="' + esc(base.memo) + '"></label>' +
         (abroad ? '<label class="field"><span>환율 메모 (선택)</span><input class="input" id="exRate" maxlength="30" placeholder="' + esc(rateMemoPlaceholder(base.cur)) + '" value="' + esc(base.rateMemo || '') + '"><small class="hint">직접 적는 메모예요 · 수수료 때문에 자동으로 환산하지 않아요</small></label>' : '') +
         (editing ? '<button class="btn danger sm" type="button" id="exDel" style="margin-top:9px">이 경비 지우기</button>' : '') +
-        '<div class="sheet-foot">' +
-          '<button class="btn primary" type="button" id="exSave">' + (editing ? '저장' : '이 경비 추가') + '</button>' +
-          '<button class="btn ghost" type="button" id="exCancel">취소</button>' +
-        '</div>'
+        (editing
+          ? '<div class="sheet-foot">' +
+              '<button class="btn primary" type="button" id="exSave">저장</button>' +
+              '<button class="btn ghost" type="button" id="exCancel">취소</button>' +
+            '</div>'
+          : '<div class="sheet-foot split" id="exFoot">' +
+              '<button class="btn soft" type="button" id="exSaveMore">계속 추가</button>' +
+              '<button class="btn primary" type="button" id="exSave">추가하고 닫기</button>' +
+            '</div>')
     });
     const $ = (s) => sh.body.querySelector(s);
     let pay = base.pay === 'card' ? 'card' : 'cash';
@@ -706,8 +862,7 @@
       pay = b.getAttribute('data-v');
       sh.body.querySelectorAll('#exPay button').forEach((x) => x.classList.toggle('on', x === b));
     });
-    $('#exCancel').addEventListener('click', () => sh.close());
-    $('#exSave').addEventListener('click', () => {
+    function saveExpense(closeAfter) {
       const name = $('#exName').value.trim();
       const amtRaw = $('#exAmount').value.replace(/[,\s₩¥$€₫]/g, '');
       const amount = Number(amtRaw);
@@ -715,13 +870,29 @@
       if (amtRaw === '' || isNaN(amount) || amount < 0) { FT.UI.toast('금액을 숫자로 넣어 주세요'); return; }
       const data = { name: name, amount: amount, cur: $('#exCur').value, pay: pay, cat: $('#exCat').value, date: $('#exDate').value, memo: $('#exMemo').value.trim() };
       if (abroad && $('#exRate')) data.rateMemo = $('#exRate').value.trim();
-      if (editing) S.updateExpense(t, ex.id, data);
-      else S.addExpense(t, data);
       ui().expCat = data.cat; ui().lastCur = data.cur; ui().lastCat = data.cat;
-      sh.close();
-      FT.UI.toast(editing ? '경비를 고쳤어요' : '경비를 추가했어요');
-    });
+      if (editing) {
+        S.updateExpense(t, ex.id, data);
+        sh.close();
+        FT.UI.toast('경비를 고쳤어요');
+        return;
+      }
+      S.addExpense(t, data);
+      if (closeAfter) {
+        sh.close();
+        FT.UI.toast('경비를 추가했어요');
+      } else {
+        // 계속 추가 — 분류·통화·날짜·현금/카드는 그대로 두고 이름·금액·메모만 비운다
+        $('#exName').value = ''; $('#exAmount').value = ''; $('#exMemo').value = '';
+        if ($('#exRate')) $('#exRate').value = '';
+        FT.UI.toast('추가했어요!');
+        try { $('#exName').focus(); } catch (e) { /* ignore */ }
+      }
+    }
+    $('#exSave').addEventListener('click', () => saveExpense(true));
+    if (!editing) $('#exSaveMore').addEventListener('click', () => saveExpense(false));
     if (editing) {
+      $('#exCancel').addEventListener('click', () => sh.close());
       $('#exDel').addEventListener('click', async () => {
         const ok = await FT.UI.confirm({ title: '경비를 지울까요?', message: '「' + ex.name + '」 ' + S.money(ex.cur, ex.amount), okLabel: '지우기', danger: true });
         if (!ok) return;
@@ -731,30 +902,38 @@
   }
 
   /* ------------------------------------------------ 분류/구매처 편집 */
+  let catCtx = null;
   function openCatManager(kind) {
     const t = trip();
     const key = kind === 'expense' ? 'expenseCats' : kind === 'packing' ? 'packingCats' : 'stores';
     const title = kind === 'expense' ? '경비 분류 편집' : kind === 'packing' ? '짐 분류 편집' : '구매처 편집';
     const kicker = kind === 'expense' ? '💰 경비 분류' : kind === 'packing' ? '🎒 짐 분류' : '🛍️ 구매처';
-    let editingName = null;
-    const sh = FT.UI.openSheet({ kicker: kicker, title: title, body: '<div id="catMgr"></div>' });
+    const ctx = { t: t, kind: kind, key: key, editingName: null, draw: null, sheet: null };
+    catCtx = ctx;
+    const sh = FT.UI.openSheet({ kicker: kicker, title: title, body: '<div id="catMgr"></div>', onClose: () => { if (catCtx === ctx) catCtx = null; } });
+    ctx.sheet = sh;
+    const editingName = () => ctx.editingName;
+    const setEditing = (v) => { ctx.editingName = v; };
 
     function draw() {
       const list = t[key];
       const rows = list.map((name, i) =>
-        '<div class="cat-row" data-i="' + i + '">' +
-          (editingName === name
+        '<div class="cat-row' + (editingName() === name ? ' editing' : '') + '" data-i="' + i + '" data-name="' + esc(name) + '">' +
+          '<span class="drag-handle" data-drag="cats" data-name="' + esc(name) + '" role="button" aria-label="드래그해서 순서 바꾸기" title="드래그해서 순서 바꾸기">≡</span>' +
+          (editingName() === name
             ? '<input type="text" maxlength="16" value="' + esc(name) + '" aria-label="이름 고치기">' +
               '<button type="button" data-c="ok">확인</button><button type="button" data-c="cancel">취소</button>'
-            : '<span class="cat-name">' + esc(name) + '</span><button type="button" data-c="ren">✎ 이름 고치기</button><button type="button" data-c="del">🗑</button>') +
+            : '<span class="cat-name">' + esc(name) + '</span><button type="button" data-c="ren">✎ 이름 고치기</button><button type="button" data-c="del" aria-label="지우기">🗑</button>') +
         '</div>').join('');
       sh.body.querySelector('#catMgr').innerHTML =
+        '<p class="cat-hint">≡ 를 꾹 누르고 위아래로 끌면 순서를 바꿔요</p>' +
         '<div class="cat-list">' + rows + '</div>' +
         '<div class="field" style="margin-top:10px"><span>새 ' + (kind === 'store' ? '구매처' : '분류') + ' 추가</span>' +
-          '<div style="display:flex;gap:6px"><input class="input" id="catNew" maxlength="16" placeholder="예: ' + (kind === 'expense' ? '간식 · 기념품' : kind === 'packing' ? '전자기기 · 상비약' : '스타벅스 · 편의점') + '" style="flex:1"><button class="btn soft sm" type="button" id="catAdd" style="width:70px;flex:none">추가</button></div></div>' +
+          '<div class="cat-add-row"><input class="input" id="catNew" maxlength="16" placeholder="예: ' + (kind === 'expense' ? '간식 · 기념품' : kind === 'packing' ? '전자기기 · 상비약' : '스타벅스 · 편의점') + '"><button class="btn soft sm" type="button" id="catAdd">추가</button></div></div>' +
         '<div class="note-box">' + (kind === 'store' ? '구매처' : '분류') + '를 지우면 그 안의 항목은 맨 첫 번째 ' + (kind === 'store' ? '구매처' : '분류') + '로 옮겨져요.</div>' +
         '<div class="sheet-foot"><button class="btn primary" type="button" id="catDone">완료</button></div>';
     }
+    ctx.draw = draw;
     sh.body.addEventListener('click', async (e) => {
       const b = e.target.closest('button');
       if (!b || !sh.body.contains(b)) return;
@@ -772,14 +951,14 @@
       const i = Number(row.getAttribute('data-i'));
       const name = t[key][i];
       const c = b.getAttribute('data-c');
-      if (c === 'ren') { editingName = name; draw(); const inp = sh.body.querySelector('.cat-row input'); if (inp) { inp.focus(); inp.select(); } return; }
-      if (c === 'cancel') { editingName = null; draw(); return; }
+      if (c === 'ren') { setEditing(name); draw(); const inp = sh.body.querySelector('.cat-row input'); if (inp) { inp.focus(); inp.select(); } return; }
+      if (c === 'cancel') { setEditing(null); draw(); return; }
       if (c === 'ok') {
         const inp = row.querySelector('input');
         const v = inp.value.trim();
-        if (!v || v === name) { editingName = null; draw(); return; }
+        if (!v || v === name) { setEditing(null); draw(); return; }
         if (!S.renameCategory(t, kind, name, v)) { FT.UI.toast('이미 있는 이름이에요'); return; }
-        editingName = null; draw();
+        setEditing(null); draw();
         return;
       }
       if (c === 'del') {
@@ -810,25 +989,44 @@
           '<label class="field"><span>분류</span><select class="input" id="pkCat">' + catOpts + '</select></label>' +
           '<label class="field"><span>짧은 메모 (선택)</span><input class="input" id="pkNote" maxlength="16" placeholder="예: 필수 · 입고 가요" value="' + esc(base.note) + '"></label>' +
         '</div>' +
-        '<div class="sheet-foot">' +
-          '<button class="btn primary" type="button" id="pkSave">' + (editing ? '저장' : '이 항목 추가') + '</button>' +
-          '<button class="btn ghost" type="button" id="pkCancel">취소</button>' +
-        '</div>'
+        (editing
+          ? '<div class="sheet-foot">' +
+              '<button class="btn primary" type="button" id="pkSave">저장</button>' +
+              '<button class="btn ghost" type="button" id="pkCancel">취소</button>' +
+            '</div>'
+          : '<div class="sheet-foot split" id="pkFoot">' +
+              '<button class="btn soft" type="button" id="pkSaveMore">계속 추가</button>' +
+              '<button class="btn primary" type="button" id="pkSave">추가하고 닫기</button>' +
+            '</div>')
     });
     const $ = (s) => sh.body.querySelector(s);
-    $('#pkCancel').addEventListener('click', () => sh.close());
-    $('#pkSave').addEventListener('click', () => {
+    function savePacking(closeAfter) {
       const text = $('#pkText').value.trim();
       const cat = $('#pkCat').value;
       const note = $('#pkNote').value.trim();
       if (!text) { FT.UI.toast('항목 이름을 넣어 주세요'); return; }
-      if (editing) S.updatePacking(t, p.id, { text: text, cat: cat, note: note });
-      else S.addPacking(t, { text: text, cat: cat, note: note, done: false });
       ui().packCat = cat;
-      sh.close();
-      FT.UI.toast(editing ? '짐 항목을 고쳤어요' : '짐 항목을 추가했어요');
-    });
+      if (editing) {
+        S.updatePacking(t, p.id, { text: text, cat: cat, note: note });
+        sh.close();
+        FT.UI.toast('짐 항목을 고쳤어요');
+        return;
+      }
+      S.addPacking(t, { text: text, cat: cat, note: note, done: false });
+      if (closeAfter) {
+        sh.close();
+        FT.UI.toast('짐 항목을 추가했어요');
+      } else {
+        // 계속 추가 — 분류는 그대로 두고 항목 이름·메모만 비운다
+        $('#pkText').value = ''; $('#pkNote').value = '';
+        FT.UI.toast('추가했어요!');
+        try { $('#pkText').focus(); } catch (e) { /* ignore */ }
+      }
+    }
+    $('#pkSave').addEventListener('click', () => savePacking(true));
+    if (!editing) $('#pkSaveMore').addEventListener('click', () => savePacking(false));
     if (editing) {
+      $('#pkCancel').addEventListener('click', () => sh.close());
       const delBtn = document.createElement('button');
       delBtn.className = 'btn danger sm'; delBtn.type = 'button'; delBtn.textContent = '이 항목 지우기'; delBtn.style.marginTop = '9px';
       delBtn.addEventListener('click', async () => {
@@ -867,55 +1065,123 @@
     });
   }
 
-  /* ------------------------------------------------ 쇼핑 상품 직접 추가/수정 */
+  /* ------------------------------------------------ 쇼핑 상품 추가/수정 (v1.1 — 캡처 프리필·캡처 보관·계속 추가) */
   function openShopForm(itemId, opts) {
     const t = trip();
+    const o = opts || {};
     const s0 = itemId ? t.shopping.find((x) => x.id === itemId) : null;
     const editing = !!s0;
     const domestic = t.kind === 'domestic';
-    const base = s0 || Object.assign({ store: ui().store, nameOrig: '', nameKo: '', price: '', cur: defaultCur(t), memo: '' }, opts || {});
-    const storeOpts = t.stores.map((s) => '<option value="' + esc(s) + '"' + (s === base.store ? ' selected' : '') + '>' + esc(s) + '</option>').join('');
+    const pf = o.prefill || {};
+    // 캡처에서 넘어온 값 + 직접 추가 기본값
+    let pendingCapture = (!editing && o.capture && o.capture.dataUrl) ? { dataUrl: o.capture.dataUrl, kb: o.capture.kb || 0 } : null;
+    let pendingNewStore = (!editing && pf.store && t.stores.indexOf(pf.store) < 0) ? String(pf.store).trim() : '';
+    const base = s0 || {
+      store: pf.store || ui().store,
+      nameOrig: pf.nameLocal || '',
+      nameKo: pf.nameKo || '',
+      price: (pf.price === '' || pf.price == null) ? '' : String(pf.price),
+      cur: pf.cur || defaultCur(t),
+      memo: pf.memo || ''
+    };
+    const selStore = (!editing && pendingNewStore) ? '__new' : base.store;
+    const storeOpts = t.stores.map((s) => '<option value="' + esc(s) + '"' + (s === selStore ? ' selected' : '') + '>' + esc(s) + '</option>').join('') +
+      (pendingNewStore ? '<option value="__new"' + (selStore === '__new' ? ' selected' : '') + '>' + esc(pendingNewStore) + ' (새 구매처로 추가)</option>' : '');
+    const fromAi = !editing && !!o.fromAi;
+    const banner = (!editing && o.banner)
+      ? '<div class="note-box ' + (o.banner.type === 'err' ? 'err' : 'warn') + ' cap-banner" id="shBanner" role="alert">' + (o.banner.type === 'err' ? '⚠️ ' : '💡 ') + esc(o.banner.text) + '</div>'
+      : '';
+    const capBlock = (!editing && pendingCapture)
+      ? '<div class="cap-preview" id="shCapPreview"><div class="cap-preview-img"><img id="shCapImg" src="' + esc(pendingCapture.dataUrl) + '" alt="올린 캡처"></div>' +
+          '<div class="cap-preview-txt"><b>' + (fromAi ? '✨ Gemini가 읽은 캡처' : '📷 캡처를 그대로 붙여 두었어요') + '</b><span>' +
+          (pendingCapture.kb ? '앱에 가볍게 보관해요 (' + pendingCapture.kb + 'KB) · 저장하면 사진첩에서 지워도 여기 남아요' : '저장하면 앱에 보관해요 · 사진첩에서 지워도 여기 남아요') +
+          '</span></div></div>'
+      : '';
     const sh = FT.UI.openSheet({
-      kicker: editing ? '✎ 상품 고치기' : '🛍️ 상품 직접 추가',
-      title: editing ? '상품 고치기' : '살 것을 직접 넣어요',
+      kicker: editing ? '✎ 상품 고치기' : (fromAi ? '🛍️ 캡처에서 읽은 상품 추가' : '🛍️ 상품 추가'),
+      title: editing ? '상품 고치기' : (fromAi ? '이 상품이 맞나요? 확인하고 추가하세요' : '살 것을 직접 넣어요'),
       body: '' +
+        banner + capBlock +
         (!domestic ? '<label class="field"><span>원문 상품명 (해외 상품 그대로 · 선택)</span><input class="input" id="shOrig" maxlength="60" placeholder="예: ピカチュウ キーホルダー" value="' + esc(base.nameOrig) + '"></label>' : '') +
         '<label class="field"><span>' + (domestic ? '상품명' : '우리말 상품명') + ' (필수)</span><input class="input" id="shKo" maxlength="40" placeholder="예: 피카츄 키링" value="' + esc(base.nameKo) + '"></label>' +
         '<div class="row2">' +
-          '<label class="field"><span>가격 (선택)</span><input class="input" id="shPrice" inputmode="decimal" placeholder="예: 1320" value="' + (base.price === '' || base.price == null ? '' : esc(String(base.price))) + '"></label>' +
+          '<label class="field"><span>가격 (선택)</span><input class="input" id="shPrice" inputmode="decimal" placeholder="예: 1320" value="' + esc(base.price) + '"></label>' +
           '<label class="field"><span>통화</span><select class="input" id="shCur">' + currencyOptions(base.cur) + '</select></label>' +
         '</div>' +
         '<label class="field"><span>구매처</span><select class="input" id="shStore">' + storeOpts + '</select></label>' +
-        '<label class="field"><span>짧은 메모 (선택)</span><input class="input" id="shMemo" maxlength="40" placeholder="예: 3층 캐릭터 코너" value="' + esc(base.memo) + '"></label>' +
+        '<label class="field"><span>짧은 메모 (선택)</span><input class="input" id="shMemo" maxlength="60" placeholder="예: 3층 캐릭터 코너" value="' + esc(base.memo) + '"></label>' +
         (editing ? '<button class="btn danger sm" type="button" id="shDel" style="margin-top:9px">이 상품 지우기</button>' : '') +
-        '<div class="sheet-foot">' +
-          '<button class="btn primary" type="button" id="shSave">' + (editing ? '저장' : '이 상품 추가') + '</button>' +
-          '<button class="btn ghost" type="button" id="shCancel">취소</button>' +
-        '</div>',
-      onClose: opts && opts.onClose ? opts.onClose : null
+        (editing
+          ? '<div class="sheet-foot">' +
+              '<button class="btn primary" type="button" id="shSave">저장</button>' +
+              '<button class="btn ghost" type="button" id="shCancel">취소</button>' +
+            '</div>'
+          : '<div class="sheet-foot split" id="shFoot">' +
+              '<button class="btn soft" type="button" id="shSaveMore">계속 추가</button>' +
+              '<button class="btn primary" type="button" id="shSave">추가하고 닫기</button>' +
+            '</div>'),
+      onClose: o.onClose || null
     });
     const $ = (q) => sh.body.querySelector(q);
-    $('#shCancel').addEventListener('click', () => sh.close());
-    $('#shSave').addEventListener('click', () => {
+    if (editing) $('#shCancel').addEventListener('click', () => sh.close());
+    async function saveShop(closeAfter) {
       const nameKo = $('#shKo').value.trim();
-      if (!nameKo) { FT.UI.toast('상품명을 넣어 주세요'); return; }
+      if (!nameKo) { FT.UI.toast(domestic ? '상품명을 넣어 주세요' : '우리말 상품명을 넣어 주세요'); return; }
       const priceRaw = $('#shPrice').value.replace(/[,\s₩¥$€₫]/g, '');
       const price = priceRaw === '' ? null : Number(priceRaw);
       if (price !== null && (isNaN(price) || price < 0)) { FT.UI.toast('가격은 숫자로 넣어 주세요'); return; }
-      const data = {
-        store: $('#shStore').value, nameOrig: domestic ? '' : $('#shOrig').value.trim(), nameKo: nameKo,
-        price: price, cur: $('#shCur').value, memo: $('#shMemo').value.trim()
-      };
-      if (editing) S.updateShopping(t, s0.id, data);
-      else S.addShopping(t, Object.assign({ captureId: opts && opts.captureId ? opts.captureId : null, captureSrc: null }, data));
-      ui().store = data.store;
-      if (opts && opts.onClose) opts.onClose(true);
-      sh.close();
-      FT.UI.toast(editing ? '상품 정보를 고쳤어요' : '상품을 추가했어요');
-    });
+      let storeVal = $('#shStore').value;
+      if (storeVal === '__new') {
+        const newName = (pendingNewStore || '').trim() || '새 구매처';
+        if (t.stores.indexOf(newName) < 0) S.addCategory(t, 'store', newName);
+        storeVal = newName;
+      }
+      const localName = domestic ? '' : ($('#shOrig') ? $('#shOrig').value.trim() : '');
+      const data = { store: storeVal, nameOrig: localName, nameLocal: localName, nameKo: nameKo, price: price, cur: $('#shCur').value, memo: $('#shMemo').value.trim() };
+      ui().store = storeVal;
+      ui().lastCur = data.cur;
+      if (editing) {
+        S.updateShopping(t, s0.id, data);
+        if (o.onClose) o.onClose(true);
+        sh.close();
+        FT.UI.toast('상품 정보를 고쳤어요');
+        return;
+      }
+      let capId = null;
+      if (pendingCapture && pendingCapture.dataUrl) {
+        capId = S.uid('cap');
+        try { await FT.Photos.putCapture(capId, pendingCapture.dataUrl, t.id); } catch (e) { /* 보관 실패해도 상품은 저장 */ }
+      }
+      const saved = S.addShopping(t, Object.assign({ captureId: capId, captureSrc: null }, data));
+      if (closeAfter) {
+        if (o.onClose) o.onClose(true);
+        sh.close();
+        FT.UI.toast(capId ? '상품을 저장했어요 · 캡처도 앱에 보관했어요' : '상품을 추가했어요', { ms: capId ? 3000 : 2600 });
+      } else {
+        // 계속 추가 — 구매처·통화는 유지하고 이름·가격·메모·캡처만 비운다
+        $('#shKo').value = ''; if ($('#shOrig')) $('#shOrig').value = ''; $('#shPrice').value = ''; $('#shMemo').value = '';
+        pendingCapture = null;
+        const prev = $('#shCapPreview'); if (prev && prev.parentNode) prev.parentNode.removeChild(prev);
+        const bn = $('#shBanner'); if (bn && bn.parentNode) bn.parentNode.removeChild(bn);
+        const sel = $('#shStore');
+        if (sel && sel.value === '__new') {
+          const nw = sel.querySelector('option[value="__new"]');
+          if (nw) { nw.value = storeVal; nw.textContent = storeVal; }
+          if (!Array.from(sel.options).some((op) => op.value === storeVal)) {
+            const op = document.createElement('option'); op.value = storeVal; op.textContent = storeVal; sel.appendChild(op);
+          }
+          sel.value = storeVal;
+        }
+        pendingNewStore = '';
+        FT.UI.toast(saved ? '추가했어요!' : '추가하지 못했어요');
+        try { $('#shKo').focus(); } catch (e) { /* ignore */ }
+      }
+    }
+    $('#shSave').addEventListener('click', () => saveShop(true));
+    if (!editing) $('#shSaveMore').addEventListener('click', () => saveShop(false));
     if (editing) {
       $('#shDel').addEventListener('click', async () => {
-        const ok = await FT.UI.confirm({ title: '상품을 지울까요?', message: '「' + s0.nameKo + '」' + (s0.captureId ? ' · 보관한 캡쳐도 함께 지워져요' : ''), okLabel: '지우기', danger: true });
+        const ok = await FT.UI.confirm({ title: '상품을 지울까요?', message: '「' + s0.nameKo + '」' + (s0.captureId ? ' · 보관한 캡처도 함께 지워져요' : ''), okLabel: '지우기', danger: true });
         if (!ok) return;
         if (s0.captureId) { try { await FT.Photos.deleteCapture(s0.captureId); } catch (e) { /* ignore */ } }
         S.deleteShopping(t, s0.id); sh.close(); FT.UI.toast('상품을 지웠어요');
@@ -923,81 +1189,109 @@
     }
   }
 
-  /* ------------------------------------------------ 쇼핑 캡쳐 (Gemini)
-     사용자가 '📷 캡쳐 올리기' 버튼을 눌러 고른 이미지 1장만 그 순간에 Gemini로 분석 */
-  async function shoppingCapture() {
-    const t = trip();
-    if (!FT.AI.hasKey()) {
-      FT.UI.toast('먼저 설정(⚙️)에서 Gemini API 키를 넣어 주세요');
-      openSettingsHint();
-      return;
-    }
-    const files = await FT.UI.pickFiles({ accept: 'image/*', multiple: false });
-    if (!files.length) return;
-    const storeNow = ui().store;
-    FT.UI.toast('캡쳐를 분석하는 중… (잠시만요)');
-    try {
-      const stored = await FT.Photos.makeThumb(files[0], 800, 0.72);   // 앱에 보관할 압축 캡쳐
-      const forApi = await FT.Photos.fileToDataUrl(files[0], 1280, 0.85); // Gemini에 보낼 1장
-      const r = await FT.AI.analyzeShoppingCapture({ dataUrl: forApi.dataUrl, tripKind: t.kind, store: storeNow });
-      openShoppingPreview(t, r, stored, storeNow);
-    } catch (e) {
-      FT.UI.toast(e.message || '캡쳐를 분석하지 못했어요', { ms: 4400 });
-    }
+  /* ------------------------------------------------ 쇼핑 캡처 (Gemini, v1.1)
+     캡처 올리기 → 분석 중 시트(경과 초 + 취소) → 끝나면(성공·실패 모두!) 바로 '상품 추가' 모달로 자동 이동
+     · 성공: 원어·우리말·가격·구매처·메모·캡처 썸네일을 미리 채워 확인·수정 후 저장
+     · 실패/타임아웃/키 없음: 이유를 배너로 띄우고 캡처는 붙인 채 수동 입력해 저장
+     사용자가 고른 이미지 1장만 그 순간에 보낸다 (가족 사진은 절대 거치지 않음) */
+  function captureErrText(e) {
+    const code = e && e.code;
+    const status = e && e.status;
+    if (code === 'TIMEOUT') return '20초 안에 응답이 없어 자동 분석을 멈췄어요. 캡처는 그대로 붙여 두었으니 아래에 직접 적어 저장해 주세요.';
+    if (code === 'NO_KEY') return 'Gemini API 키가 없어요. 설정(⚙️)에서 키를 넣으면 캡처를 자동으로 읽어 줘요.';
+    if (status === 404) return '지금 쓸 수 있는 Gemini 모델을 찾지 못했어요. 직접 적어 저장하거나 잠시 뒤 다시 해 보세요.';
+    if (status === 429) return 'Gemini 무료 한도를 잠시 넘었어요. 직접 적어 저장하거나 조금 뒤 다시 해 보세요.';
+    if (status === 400 || status === 403) return (e && e.message) || 'Gemini API 키를 확인해 주세요.';
+    if (code === 'NETWORK') return '인터넷에 연결하지 못했어요. 연결을 확인하거나 아래에 직접 적어 저장해 주세요.';
+    if (code === 'IMAGE') return (e && e.message) || '이미지를 열지 못했어요. 다른 캡처로 해 보세요.';
+    return (e && e.message) ? e.message : '캡처를 분석하지 못했어요. 아래에 직접 적어 저장해 주세요.';
   }
 
-  function openShoppingPreview(t, r, stored, storeNow) {
-    const domestic = t.kind === 'domestic';
-    let store = r.store && t.stores.includes(r.store) ? r.store : (r.store ? '__new' : storeNow);
-    const storeOpts = t.stores.map((s) => '<option value="' + esc(s) + '"' + (s === store ? ' selected' : '') + '>' + esc(s) + '</option>').join('') +
-      (r.store && !t.stores.includes(r.store) ? '<option value="__new"' + (store === '__new' ? ' selected' : '') + '>' + esc(r.store) + ' (새 구매처로 추가)</option>' : '');
-    const sh = FT.UI.openSheet({
-      kicker: '📷 캡쳐 분석 결과 (Gemini)',
-      title: '이 상품이 맞나요?',
-      body: '' +
-        '<div style="display:flex;gap:10px;align-items:center">' +
-          '<div class="shot" style="width:96px;height:96px;flex:none"><img src="' + esc(stored.dataUrl) + '" alt="올린 캡쳐"></div>' +
-          '<div style="flex:1;min-width:0;font-size:11.5px;color:var(--muted);line-height:1.5">캡쳐는 앱 안에 <b>압축해서 보관</b>해요 (' + stored.kb + 'KB).<br>사진첩에서 지워도 여기 남아 있어요.<br>값이 다르면 아래에서 고쳐 주세요.</div>' +
-        '</div>' +
-        '<div class="row2">' +
-          '<label class="field"><span>구매처</span><select class="input" id="cpStore">' + storeOpts + '</select></label>' +
-          '<label class="field"><span>통화</span><select class="input" id="cpCur">' + currencyOptions(r.currency || defaultCur(t)) + '</select></label>' +
-        '</div>' +
-        (!domestic ? '<label class="field"><span>원문 상품명</span><input class="input" id="cpOrig" maxlength="60" value="' + esc(r.nameOrig || '') + '"></label>' : '') +
-        '<label class="field"><span>' + (domestic ? '상품명' : '우리말 상품명') + '</span><input class="input" id="cpKo" maxlength="40" value="' + esc(r.nameKo || '') + '"></label>' +
-        '<div class="row2">' +
-          '<label class="field"><span>가격</span><input class="input" id="cpPrice" inputmode="decimal" placeholder="못 읽었으면 비워 두세요" value="' + (r.price == null ? '' : esc(String(r.price))) + '"></label>' +
-          '<label class="field"><span>짧은 메모</span><input class="input" id="cpMemo" maxlength="40" value="' + esc(r.memo || '') + '"></label>' +
-        '</div>' +
-        '<div class="sheet-foot">' +
-          '<button class="btn primary" type="button" id="cpSave">이 상품 저장하기</button>' +
-          '<button class="btn ghost" type="button" id="cpCancel">취소 (보관 안 함)</button>' +
-        '</div>'
-    });
-    const $ = (q) => sh.body.querySelector(q);
-    $('#cpCancel').addEventListener('click', () => { sh.close(); FT.UI.toast('저장하지 않았어요'); });
-    $('#cpSave').addEventListener('click', async () => {
-      const nameKo = $('#cpKo').value.trim();
-      if (!nameKo) { FT.UI.toast('우리말 상품명을 넣어 주세요'); return; }
-      let storeVal = $('#cpStore').value;
-      if (storeVal === '__new') {
-        const newName = (r.store || '').trim() || '새 구매처';
-        if (!t.stores.includes(newName)) S.addCategory(t, 'store', newName);
-        storeVal = newName;
-      }
-      const priceRaw = $('#cpPrice').value.replace(/[,\s₩¥$€₫]/g, '');
-      const price = priceRaw === '' ? null : Number(priceRaw);
-      if (price !== null && (isNaN(price) || price < 0)) { FT.UI.toast('가격은 숫자로 넣어 주세요'); return; }
-      const capId = S.uid('cap');
-      try { await FT.Photos.putCapture(capId, stored.dataUrl, t.id); } catch (e) { /* ignore */ }
-      S.addShopping(t, {
-        store: storeVal, nameOrig: domestic ? '' : $('#cpOrig').value.trim(), nameKo: nameKo,
-        price: price, cur: $('#cpCur').value, memo: $('#cpMemo').value.trim(), captureId: capId
+  async function shoppingCapture() {
+    const t = trip();
+    const files = await FT.UI.pickFiles({ accept: 'image/*', multiple: false });
+    if (!files.length) return;
+    const file = files[0];
+    const storeNow = ui().store;
+
+    // 1) 앱에 보관할 가벼운 캡처 썸네일 (기기에만 보관)
+    let stored = null;
+    try { stored = await FT.Photos.makeThumb(file, 800, 0.72); } catch (e) { stored = null; }
+
+    // 2) 키가 없으면 분석 없이 바로 상품 추가 모달로 (캡처 썸네일은 그대로 붙임)
+    if (!FT.AI.hasKey()) {
+      openShopForm(null, {
+        prefill: { store: storeNow }, capture: stored,
+        banner: { type: 'warn', text: 'Gemini API 키가 없어 자동 분석은 건너뛰었어요. 설정(⚙️)에서 키를 넣으면 캡처를 자동으로 읽어 줘요. 캡처를 그대로 붙여 두었으니 아래에 직접 적어 저장해 주세요.' }
       });
-      ui().store = storeVal;
-      sh.close();
-      FT.UI.toast('상품을 저장했어요 · 캡쳐도 앱에 보관했어요', { ms: 3000 });
+      return;
+    }
+
+    // 3) 분석 중 시트 — 경과 초 + 취소 버튼
+    const started = Date.now();
+    const ctrl = new AbortController();
+    let done = false, cancelled = false, userClosed = false;
+    const sheet = FT.UI.openSheet({
+      kicker: '📷 쇼핑 캡처 분석',
+      title: '캡처에서 상품 정보를 읽고 있어요',
+      body: '' +
+        (stored ? '<div class="ai-wait-thumb"><img src="' + esc(stored.dataUrl) + '" alt="올린 캡처"></div>' : '') +
+        '<div class="ai-wait">' +
+          '<div class="ai-spin" aria-hidden="true"></div>' +
+          '<div class="ai-wait-main"><b>분석 중… <span id="capSec">0</span>초</b><span id="capPhase">이미지를 가볍게 줄이는 중…</span></div>' +
+        '</div>' +
+        '<div class="note-box">보통 3~8초면 끝나요. 20초가 지나면 멈추고 직접 적을 수 있게 바로 넘어가요.</div>' +
+        '<div class="sheet-foot"><button class="btn ghost" type="button" id="capCancel">취소하고 직접 입력</button></div>',
+      onClose: () => { if (!done) { userClosed = true; try { ctrl.abort(); } catch (e) { /* ignore */ } } }
     });
+    const tick = setInterval(() => {
+      const el = sheet.body.querySelector('#capSec');
+      if (el) el.textContent = String(Math.floor((Date.now() - started) / 1000));
+    }, 250);
+    sheet.body.querySelector('#capCancel').addEventListener('click', () => {
+      if (done) return;
+      cancelled = true; done = true;
+      try { ctrl.abort(); } catch (e) { /* ignore */ }
+      clearInterval(tick);
+      sheet.close();
+      FT.UI.toast('분석을 취소했어요 — 직접 적어 저장해 주세요');
+      openShopForm(null, {
+        prefill: { store: storeNow }, capture: stored,
+        banner: { type: 'warn', text: '분석을 취소했어요. 캡처는 그대로 붙여 두었으니 아래에 직접 적어 저장해 주세요.' }
+      });
+    });
+
+    let result = null, error = null;
+    try {
+      const apiImg = await FT.AI.shrinkImage(file);   // 긴 변 1280px · JPEG 0.78 이하
+      if (cancelled || userClosed) throw Object.assign(new Error('cancelled'), { code: 'CANCELLED' });
+      result = await FT.AI.extractShopping({
+        dataUrl: apiImg.dataUrl, tripKind: t.kind, store: storeNow, stores: t.stores.slice(),
+        signal: ctrl.signal,
+        onProgress: (p) => { const ph = sheet.body.querySelector('#capPhase'); if (ph && p && p.message) ph.textContent = p.message; }
+      });
+    } catch (e) { error = e; }
+    clearInterval(tick);
+    if (cancelled || userClosed || done) return;
+    done = true;
+    sheet.close();
+
+    if (result) {
+      FT.UI.toast('캡처를 읽었어요 · 맞는지 확인하고 저장해 주세요', { ms: 2600 });
+      openShopForm(null, {
+        fromAi: true, capture: stored,
+        prefill: {
+          nameLocal: result.nameLocal || '', nameKo: result.nameKo || '',
+          price: result.price == null ? '' : String(result.price),
+          cur: result.currency || defaultCur(t), store: result.store || storeNow, memo: result.note || ''
+        }
+      });
+    } else {
+      openShopForm(null, {
+        prefill: { store: storeNow }, capture: stored,
+        banner: { type: 'err', text: captureErrText(error) }
+      });
+    }
   }
 
   /* ------------------------------------------------ 영수증 인식 (Gemini) */
@@ -1012,8 +1306,8 @@
     if (!files.length) return;
     FT.UI.toast('영수증을 읽는 중… (잠시만요)');
     try {
-      const img = await FT.Photos.fileToDataUrl(files[0], 1500, 0.88);
-      const r = await FT.AI.recognizeReceipt({
+      const img = await FT.AI.shrinkImage(files[0]);   // 긴 변 1280px · JPEG 0.78 이하
+      const r = await FT.AI.parseReceipt({
         dataUrl: img.dataUrl,
         tripYear: String(t.start || '').slice(0, 4) || String(new Date().getFullYear()),
         categories: t.expenseCats.concat(['쇼핑', '기타'])
@@ -1088,6 +1382,134 @@
     FT.Actions['open-settings']();
   }
 
+  /* ========================================================== ≡ 드래그 순서 변경 (v1.1)
+     포인터 이벤트 기반 — 안드로이드 터치 · 아이패드 · 마우스 모두 동작.
+     핸들(.drag-handle)에는 touch-action:none 을 줘서 페이지 스크롤과 츩돌하지 않는다. */
+  let dragCtx = null;
+  let dragBound = false;
+
+  function dragItemSelector(kind) {
+    if (kind === 'cats') return '.cat-row';
+    if (kind === 'items') return '.icard';
+    if (kind === 'packing') return '.prow';
+    if (kind === 'shopping') return '.pcard';
+    return '';
+  }
+  function dragKeyAttr(kind) { return kind === 'cats' ? 'data-name' : 'data-id'; }
+  function dragContainer(handle, kind) {
+    if (kind === 'cats') return handle.closest('.cat-list');
+    if (kind === 'items') return handle.closest('.icards');
+    if (kind === 'packing') return handle.closest('.packlist');
+    if (kind === 'shopping') return handle.closest('.plist');
+    return null;
+  }
+  function closestScroller(el) {
+    let n = el ? el.parentElement : null;
+    while (n && n !== document.body) {
+      const cs = window.getComputedStyle(n);
+      if (/(auto|scroll)/.test(cs.overflowY) && n.scrollHeight > n.clientHeight + 2) return n;
+      n = n.parentElement;
+    }
+    return null;
+  }
+  function onDragPointerDown(e) {
+    const handle = e.target && e.target.closest ? e.target.closest('.drag-handle') : null;
+    if (!handle || dragCtx) return;
+    if (e.pointerType === 'mouse' && e.button !== undefined && e.button !== 0) return;
+    const kind = handle.getAttribute('data-drag');
+    const container = dragContainer(handle, kind);
+    const itemSel = dragItemSelector(kind);
+    const item = handle.closest(itemSel);
+    if (!container || !item || item.parentNode !== container) return;
+    e.preventDefault();
+    dragCtx = {
+      kind: kind, container: container, itemSel: itemSel, keyAttr: dragKeyAttr(kind),
+      item: item, pid: e.pointerId, startY: e.clientY, moved: false,
+      scroller: closestScroller(container)
+    };
+    item.classList.add('dragging');
+    document.body.classList.add('dragging-order');
+    window.addEventListener('pointermove', onDragPointerMove, { passive: false });
+    window.addEventListener('pointerup', onDragPointerUp);
+    window.addEventListener('pointercancel', onDragPointerUp);
+  }
+  function onDragPointerMove(e) {
+    const c = dragCtx;
+    if (!c) return;
+    if (c.pid !== undefined && e.pointerId !== undefined && e.pointerId !== c.pid) return;
+    if (e.cancelable) e.preventDefault();
+    const y = e.clientY;
+    if (Math.abs(y - c.startY) > 5) c.moved = true;
+    if (c.scroller) {
+      const sr = c.scroller.getBoundingClientRect();
+      if (y < sr.top + 36) c.scroller.scrollTop -= 12;
+      else if (y > sr.bottom - 36) c.scroller.scrollTop += 12;
+    }
+    const nodes = Array.from(c.container.children).filter((n) => n.matches && n.matches(c.itemSel));
+    for (let i = 0; i < nodes.length; i++) {
+      const it = nodes[i];
+      if (it === c.item) continue;
+      const r = it.getBoundingClientRect();
+      const mid = r.top + r.height / 2;
+      const rel = it.compareDocumentPosition(c.item);
+      const itBeforeDragged = !!(rel & Node.DOCUMENT_POSITION_FOLLOWING); // c.item follows it
+      const itAfterDragged = !!(rel & Node.DOCUMENT_POSITION_PRECEDING);  // c.item precedes it
+      if (itBeforeDragged && y < mid) { c.container.insertBefore(c.item, it); break; }
+      if (itAfterDragged && y > mid) { c.container.insertBefore(c.item, it.nextSibling); break; }
+    }
+  }
+  function onDragPointerUp(e) {
+    const c = dragCtx;
+    if (!c) return;
+    if (c.pid !== undefined && e.pointerId !== undefined && e.pointerId !== c.pid) return;
+    dragCtx = null;
+    window.removeEventListener('pointermove', onDragPointerMove);
+    window.removeEventListener('pointerup', onDragPointerUp);
+    window.removeEventListener('pointercancel', onDragPointerUp);
+    if (c.item && c.item.classList) c.item.classList.remove('dragging');
+    document.body.classList.remove('dragging-order');
+    if (!c.moved) return;
+    const nodes = Array.from(c.container.children).filter((n) => n.matches && n.matches(c.itemSel));
+    const keys = nodes.map((n) => n.getAttribute(c.keyAttr)).filter(Boolean);
+    commitDragOrder(c.kind, keys);
+  }
+  function commitDragOrder(kind, keys) {
+    const t = trip();
+    if (!t || !keys || keys.length < 2) return;
+    if (kind === 'cats') {
+      if (!catCtx || catCtx.t !== t) return;
+      if (S.reorderCategories(t, catCtx.kind, keys)) {
+        catCtx.editingName = null;
+        catCtx.draw();
+      }
+      return;
+    }
+    if (kind === 'items') { S.reorderItinerary(t, ui().day, keys); return; }
+    if (kind === 'packing') { S.reorderByGroup(t, 'packing', keys, 'packing'); return; }
+    if (kind === 'shopping') { S.reorderByGroup(t, 'shopping', keys, 'shopping'); return; }
+  }
+  function bindDragOnce() {
+    if (dragBound) return;
+    dragBound = true;
+    document.addEventListener('pointerdown', onDragPointerDown, { passive: false });
+  }
+
+  /* v1.1 — 어른 모드 탭 이름 '경로' → '일정' (app.js 는 통합 단계에서 갱신되므로 여기서 한 번 더 보정) */
+  function patchAdultLabels() {
+    const tabs = document.querySelectorAll('.tabs .tab[data-tab="route"]');
+    for (let i = 0; i < tabs.length; i++) {
+      const tab = tabs[i];
+      if (tab.getAttribute('data-label-patched') === '1') continue;
+      const walk = document.createTreeWalker(tab, NodeFilter.SHOW_TEXT, null);
+      let n;
+      while ((n = walk.nextNode())) {
+        if (n.nodeValue && n.nodeValue.indexOf('경로') >= 0) n.nodeValue = n.nodeValue.replace('경로', '일정');
+      }
+      if (tab.textContent.indexOf('경로') >= 0) tab.innerHTML = tab.innerHTML.replace('경로', '일정');
+      tab.setAttribute('data-label-patched', '1');
+    }
+  }
+
   /* ========================================================== 공개 */
   FT.Adult = {
     tabRoute: tabRoute,
@@ -1095,6 +1517,9 @@
     tabPacking: tabPacking,
     tabShopping: tabShopping,
     addPhotos: handleAddPhotos,
-    afterRender: function (t) { /* 어른 모드 탭은 추가 바인딩 없음 (이벤트 위임) */ }
+    afterRender: function (t) {
+      patchAdultLabels();
+      bindDragOnce();
+    }
   };
 })(window.FT = window.FT || {});

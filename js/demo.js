@@ -135,6 +135,11 @@
         '2027-01-06': '오늘은 디즈니랜드에 갔어요!\n미키를 만나서 너무 신났어요!\n퍼레이드에 불꽃놀이도 최고!\n내일은 또 뭐 하지?'
       },
       itinerary: itinerary, photos: photos,
+      // v1.1 — 숙소 샘플 1곳 (2027.1 도쿄 가족여행: 미나토구 카이간 숙소 1/5~1/12)
+      stays: [
+        { id: 'stay-demo-1', name: '미나토구 카이간 숙소', address: '도쿄도 미나토구 카이간 3-3-18', mapUrl: '', startDate: '2027-01-05', endDate: '2027-01-12', memo: '7박 · 바다 전망 · 체크인 15시' }
+      ],
+      itineraryOrder: {},
       expenses: expenses, expenseCats: ['식비', '교통', '숙소', '입장료'], rates: [],
       packing: packing, packingCats: ['아이 옷', '어른', '세면/약'],
       shopping: shopping, stores: ['돈키호테', '포켓몬센터', '디즈니스토어'],
