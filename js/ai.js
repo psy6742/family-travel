@@ -3,28 +3,64 @@
 
      ① 📷 쇼핑 캡쳐 올리기 (Gemini 분석 → extractShopping)
      ② 📷 영수증 인식 (Gemini → parseReceipt)
+     ③ ⚙️ 설정 → 🔍 Gemini 연결 테스트 (짧은 텍스트 1회 — ping)
 
    · 가족 여행 사진은 이 파일을 절대 거치지 않는다 (호출 경로 없음)
    · 사용자가 그 자리에서 고른 이미지 1장만, 버튼을 누른 그 순간에 보낸다
    · API 키는 이 기기의 localStorage 에만 있고, 저장된 사진·원본은 보내지 않는다
-   · v1.1 — 20초 타임아웃(AbortController) · 404 모델 폴백(목록 조회 10초 타임아웃)
+   · v1.1  — 20초 타임아웃(AbortController) · 404 모델 폴백(목록 조회 10초 타임아웃)
             · 1280px / JPEG 0.78 이하로 가볍게 줄여 전송 · JSON 응답 견고 파싱
             · 진행 상태 콜백(onProgress) · 취소(signal) 지원
+   · v1.1.1 — 고속 비전 + 교차 필터 대응:
+            · 기본 모델 gemini-2.5-flash, 성공 모델을 localStorage 'ft_gemini_model' 에 캐시
+              (다음 호출부터 404 왕복 0회 — 404/모델 에러일 때만 캐시 비우고 재탐색)
+            · thinkingConfig:{ thinkingBudget: 0 } 로 초고속 비전! 400 이면 빼고 1회 재시도
+            · responseSchema(nullable) 400 이면 responseSchema 없이 1회 재시도
+            · findFallbackModels() — 일반 flash 우선(preview/exp·lite 회피) 최대 2개 순차 시도
+            · 타임아웃 35초(정상 2~6초) · 실제 사용 모델명·경과 초를 진행/진단에 노출
    ============================================================ */
 (function (FT) {
   'use strict';
 
   const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/';
   const LIST_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&key=';
-  // v1.0.2 — 기본 모델을 gemini-3.8-flash 로. 이름이 또 바뀌어 404 가 돌아오면
-  // v1beta/models 목록에서 generateContent 를 지원하는 최신 flash 모델을 찾아 1회 재시도한다.
-  const PRIMARY_MODEL = 'gemini-3.8-flash';
-  const REQUEST_TIMEOUT_MS = 20000;   // 본문 요청: 20초
+  // v1.1.1 — 기본 모델을 가장 빠르고 안정적인 비전 Flash 로. 이름이 바뀌어 404 가 돌아오면
+  // models 목록에서 generateContent 를 지원하는 flash 모델을 최대 2개까지 순차 재시도한다.
+  const PRIMARY_MODEL = 'gemini-2.5-flash';
+  const MODEL_CACHE_KEY = 'ft_gemini_model';
+  const MAX_FALLBACK_MODELS = 2;
+  const REQUEST_TIMEOUT_MS = 35000;   // 본문 요청: 35초 (thinkingBudget:0 이면 보통 2~6초)
   const LIST_TIMEOUT_MS = 10000;      // 모델 목록 조회: 10초
   const IMG_MAX_DIM = 1280;           // 보내는 이미지 긴 변 최대 1280px
   const IMG_QUALITY = 0.78;           // JPEG 품질 0.78 이하
   const KNOWN_CURRENCIES = ['KRW', 'JPY', 'USD', 'EUR', 'CNY', 'TWD', 'THB', 'VND', 'HKD', 'SGD', 'GBP', 'AUD', 'PHP'];
+
+  // 해석된 모델은 localStorage 'ft_gemini_model' 에 캐시한다 (null = 아직 안 읽음)
   let resolvedModel = null;
+  let lastModel = '';            // 마지막으로 성공한 모델
+  let lastAttemptModel = '';     // 마지막으로 시도한 모델 (실패 진단용)
+  let lastElapsedMs = 0;
+
+  function readCachedModel() {
+    try {
+      const v = window.localStorage.getItem(MODEL_CACHE_KEY);
+      return v ? String(v).trim() : '';
+    } catch (e) { return ''; }
+  }
+  function writeCachedModel(id) {
+    try {
+      if (id) window.localStorage.setItem(MODEL_CACHE_KEY, String(id));
+      else window.localStorage.removeItem(MODEL_CACHE_KEY);
+    } catch (e) { /* 저장 못 해도 동작 */ }
+  }
+  function currentModel() {
+    if (resolvedModel === null) resolvedModel = readCachedModel();
+    return resolvedModel || PRIMARY_MODEL;
+  }
+  function clearModelCache() {
+    resolvedModel = null;
+    writeCachedModel('');
+  }
 
   function apiKey() {
     const s = FT.Store.getSettings();
@@ -41,7 +77,7 @@
   }
 
   function timeoutErr() {
-    return mkErr('Gemini 응답이 20초 안에 오지 않아요. 다시 해 보거나 직접 적어 저장해 주세요.', 'TIMEOUT', 0);
+    return mkErr('Gemini 응답이 35초 안에 오지 않아요. 다시 해 보거나 직접 적어 저장해 주세요.', 'TIMEOUT', 0);
   }
   function cancelErr() {
     return mkErr('분석을 취소했어요.', 'CANCELLED', 0);
@@ -60,7 +96,7 @@
   function isModelGone(e) {
     if (!e) return false;
     if (e.status === 404) return true;
-    return e.status === 400 && /is no longer available|not found|not supported|unsupported/i.test(e.message || '');
+    return e.status === 400 && /is no longer available|not found|not supported|unsupported/i.test(String(e.detail || '') + ' ' + (e.message || ''));
   }
 
   function modelVersion(name) {
@@ -68,9 +104,9 @@
     return m ? parseFloat(m[1]) : 0;
   }
 
-  /* ---------------------------------------------------------- 20초 타임아웃 + 취소 지원 fetch
+  /* ---------------------------------------------------------- 타임아웃 + 취소 지원 fetch
      · 실제 fetch 는 AbortController 로 끊고
-     · fetch 가 abort 를 무시하는 환경(또는 테스트 mock)에서도 Promise.race 로 확실히 20초에 끝낸다 */
+     · fetch 가 abort 를 무시하는 환경(또는 테스트 mock)에서도 Promise.race 로 확실히 끝낸다 */
   async function fetchWithTimeout(url, opts, timeoutMs, signal, timeoutFactory) {
     const ctrl = new AbortController();
     let reason = '';
@@ -113,19 +149,26 @@
     }
   }
 
-  async function callOnce(model, key, parts, schema, opts) {
+  /* ---------------------------------------------------------- 본문 요청 1회
+     opts: { signal, json (기본 true), schema, thinkingBudget (0 또는 null), temperature, maxOutputTokens } */
+  async function callOnce(model, key, parts, opts) {
     const o = opts || {};
     const signal = o.signal;
+    const gen = { temperature: o.temperature === undefined ? 0.1 : o.temperature };
+    if (o.json !== false) {
+      gen.responseMimeType = 'application/json';
+      if (o.schema) gen.responseSchema = o.schema;
+    }
+    if (o.thinkingBudget !== null && o.thinkingBudget !== undefined) {
+      gen.thinkingConfig = { thinkingBudget: o.thinkingBudget };
+    }
+    if (o.maxOutputTokens) gen.maxOutputTokens = o.maxOutputTokens;
     const res = await fetchWithTimeout(ENDPOINT + model + ':generateContent?key=' + encodeURIComponent(key), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ role: 'user', parts: parts }],
-        generationConfig: {
-          temperature: 0.1,
-          responseMimeType: 'application/json',
-          responseSchema: schema
-        }
+        generationConfig: gen
       })
     }, REQUEST_TIMEOUT_MS, signal, timeoutErr);
 
@@ -150,12 +193,45 @@
     return text || '';
   }
 
-  async function findFallbackModel(key, exclude, opts) {
+  /* ---------------------------------------------------------- 한 모델에서 400 호환 재시도
+     · thinkingConfig 를 API 가 400 으로 거부하면 → 빼고 즉시 1회 재시도
+     · responseSchema(nullable 등) 를 400 으로 거부하면 → 스키마 없이(responseMimeType 만) 1회 재시도
+     둘 다 거부하는 API 라도 (thinking 없이, 스키마 없이) 로 끝까지 간다. */
+  async function callModel(model, key, parts, schema, o) {
+    let useThinking = true;
+    let useSchema = !!schema;
+    let guard = 0;
+    for (;;) {
+      try {
+        return await callOnce(model, key, parts, {
+          signal: o.signal,
+          json: o.json !== false,
+          schema: useSchema ? schema : null,
+          thinkingBudget: useThinking ? 0 : null,
+          temperature: o.temperature,
+          maxOutputTokens: o.maxOutputTokens
+        });
+      } catch (e) {
+        if (e && e.code === 'CANCELLED') throw e;
+        const detail = String((e && e.detail) || '') + ' ' + String((e && e.message) || '');
+        if (e && e.status === 400 && guard < 2) {
+          if (useThinking && /thinking/i.test(detail)) { useThinking = false; guard++; continue; }
+          if (useSchema && /nullable|response.?schema|schema|generation.?config/i.test(detail)) { useSchema = false; guard++; continue; }
+        }
+        throw e;
+      }
+    }
+  }
+
+  /* ---------------------------------------------------------- 404 폴백 후보 (최대 2개)
+     일반 flash(비-lite·비-preview) 우선 → 최신 버전 → lite → preview/exp 순 */
+  async function findFallbackModels(key, exclude, opts) {
     const o = opts || {};
+    const ex = Array.isArray(exclude) ? exclude : (exclude ? [exclude] : []);
     try {
       const res = await fetchWithTimeout(LIST_ENDPOINT + encodeURIComponent(key), { method: 'GET' },
         LIST_TIMEOUT_MS, o.signal, () => mkErr('모델 목록을 10초 안에 불러오지 못했어요.', 'LIST_TIMEOUT', 0));
-      if (!res.ok) return '';
+      if (!res.ok) return [];
       const data = await res.json();
       const list = (data && data.models) || [];
       const cands = list.filter((m) => {
@@ -163,17 +239,26 @@
         if (Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.indexOf('generateContent') < 0) return false;
         const n = String(m.name).toLowerCase();
         if (!/flash/.test(n)) return false;
-        if (/embedding|tts|image|audio|live|veo|imagen/.test(n)) return false;
+        if (/embedding|tts|image|audio|live|veo|imagen|learnlm|robotics|computer-use|thinking/.test(n)) return false;
         return true;
       }).map((m) => {
         const id = String(m.name).replace(/^models\//, '');
         return { id: id, v: modelVersion(id), lite: /lite/i.test(id) ? 1 : 0, preview: /preview|exp/i.test(id) ? 1 : 0 };
-      }).filter((x) => x.id && x.id !== exclude);
-      cands.sort((a, b) => (b.v - a.v) || (a.lite - b.lite) || (a.preview - b.preview));
-      return cands.length ? cands[0].id : '';
+      }).filter((x) => x.id && ex.indexOf(x.id) < 0);
+      cands.sort((a, b) => (a.preview - b.preview) || (a.lite - b.lite) || (b.v - a.v));
+      const seen = {};
+      const out = [];
+      for (let i = 0; i < cands.length; i++) {
+        const id = cands[i].id;
+        if (seen[id]) continue;
+        seen[id] = 1;
+        out.push(id);
+        if (out.length >= MAX_FALLBACK_MODELS) break;
+      }
+      return out;
     } catch (e) {
       if (e && e.code === 'CANCELLED') throw e;
-      return '';
+      return [];
     }
   }
 
@@ -184,29 +269,92 @@
     } catch (e) { /* 콜백 오류가 분석을 막지 않게 */ }
   }
 
-  async function callGemini(parts, schema, opts) {
-    const o = opts || {};
+  /* ---------------------------------------------------------- 모델 선택(캐시) + 404 폴백 + 400 호환 재시도 핵심
+     req: { schema, json, temperature, maxOutputTokens, message, parseMessage, opts } */
+  async function generate(parts, req) {
+    const r = req || {};
+    const o = r.opts || {};
     const started = o.startedAt || Date.now();
     const key = apiKey();
     if (!key) throw mkErr('먼저 설정(⚙️)에서 Gemini API 키를 넣어 주세요.', 'NO_KEY', 400);
-    const first = resolvedModel || PRIMARY_MODEL;
-    try {
-      emitProgress(o, started, { phase: 'request', message: 'Gemini가 이미지를 읽고 있어요…' });
-      const text = await callOnce(first, key, parts, schema, o);
-      emitProgress(o, started, { phase: 'parse', message: '읽은 내용을 정리하는 중…' });
-      return extractJson(text);
-    } catch (e) {
-      if (e && e.code === 'CANCELLED') throw e;
-      if (!isModelGone(e)) throw e;
-      emitProgress(o, started, { phase: 'fallback', message: '다른 Gemini 모델로 다시 시도하는 중…' });
-      const alt = await findFallbackModel(key, first, o);
-      if (!alt) throw e;
-      resolvedModel = alt;
-      emitProgress(o, started, { phase: 'retry', message: '다른 Gemini 모델로 다시 읽고 있어요…' });
-      const text = await callOnce(alt, key, parts, schema, o);
-      emitProgress(o, started, { phase: 'parse', message: '읽은 내용을 정리하는 중…' });
-      return extractJson(text);
+
+    let model = currentModel();
+    const tried = [];
+    let fallback = null;          // 404 일 때 한 번만 목록을 조회해 최대 2개를 큐로
+    let lastErr = null;
+
+    while (model && tried.length < 1 + MAX_FALLBACK_MODELS) {
+      if (tried.indexOf(model) >= 0) break;
+      tried.push(model);
+      lastAttemptModel = model;
+      const first = tried.length === 1;
+      emitProgress(o, started, {
+        phase: first ? 'request' : 'retry',
+        message: first ? (r.message || 'Gemini가 이미지를 읽고 있어요…') : '다른 Gemini 모델로 다시 읽고 있어요…',
+        model: model
+      });
+      try {
+        const text = await callModel(model, key, parts, r.schema || null, {
+          signal: o.signal, json: r.json, temperature: r.temperature, maxOutputTokens: r.maxOutputTokens
+        });
+        resolvedModel = model;
+        writeCachedModel(model);               // 성공 모델 캐시 → 다음 호출부터 404 왕복 0회
+        lastModel = model;
+        lastElapsedMs = Date.now() - started;
+        emitProgress(o, started, {
+          phase: 'parse',
+          message: r.parseMessage || '읽은 내용을 정리하는 중…',
+          model: model
+        });
+        return { text: text, model: model, elapsedMs: lastElapsedMs };
+      } catch (e) {
+        if (e && e.code === 'CANCELLED') throw e;
+        lastErr = e;
+        lastElapsedMs = Date.now() - started;
+        try { if (e && typeof e === 'object') { e.model = model; e.elapsedMs = lastElapsedMs; } } catch (e2) { /* ignore */ }
+        if (!isModelGone(e)) throw e;
+        // 404/모델 없음 → 캐시를 비우고 후보를 찾아 순차 재시도
+        clearModelCache();
+        if (fallback === null) {
+          emitProgress(o, started, { phase: 'fallback', message: '다른 Gemini 모델을 찾는 중…', model: model });
+          fallback = await findFallbackModels(key, tried.slice(), o);
+        }
+        model = fallback.length ? fallback.shift() : '';
+      }
     }
+    if (lastErr) throw lastErr;
+    throw mkErr('지금 쓸 수 있는 Gemini 모델을 찾지 못했어요.', 'HTTP', 404);
+  }
+
+  async function callGemini(parts, schema, opts) {
+    const o = opts || {};
+    const started = o.startedAt || Date.now();
+    try {
+      const res = await generate(parts, {
+        schema: schema, json: true,
+        opts: Object.assign({}, o, { startedAt: started })
+      });
+      return extractJson(res.text);
+    } catch (e) {
+      if (e && typeof e === 'object') {
+        if (!e.model) e.model = lastAttemptModel;
+        if (e.elapsedMs === undefined) e.elapsedMs = Date.now() - started;
+      }
+      throw e;
+    }
+  }
+
+  /* ---------------------------------------------------------- ③ 설정 → 🔍 Gemini 연결 테스트
+     지금 입력된 키로 짧은 텍스트 1회 — 같은 모델 캐시·폴백·thinkingBudget:0 경로를 그대로 쓴다 */
+  async function ping(opts) {
+    const o = opts || {};
+    const started = Date.now();
+    const res = await generate([{ text: '연결 테스트야. OK 라고만 아주 짧게 답해.' }], {
+      schema: null, json: false, maxOutputTokens: 24, temperature: 0,
+      message: 'Gemini 연결을 확인하는 중…', parseMessage: '연결을 확인했어요!',
+      opts: Object.assign({}, o, { startedAt: started })
+    });
+    return { ok: true, model: res.model, ms: res.elapsedMs, text: String(res.text || '').trim() };
   }
 
   /* ---------------------------------------------------------- 견고한 JSON 추출
@@ -362,7 +510,7 @@
     const storeHint = o.store ? String(o.store) : '';
 
     // 1) 이미지를 가볍게 줄인다 (파일이면 여기서, dataUrl 이면 그대로 쓰되 필요하면 다시 압축)
-    emitProgress(o, started, { phase: 'compress', message: '캡처를 가볍게 줄이는 중…' });
+    emitProgress(o, started, { phase: 'compress', message: '캡처를 가볍게 줄이는 중…', model: currentModel() });
     let img;
     if (o.file) {
       img = await shrinkImage(o.file);
@@ -373,18 +521,22 @@
     if (o.signal && o.signal.aborted) throw cancelErr();
 
     const prompt = [
-      '너는 여행 쇼핑 캡처(상품 페이지·매장 사진·SNS 캡처·가격표)에서 상품 정보를 뽑는 도우미야.',
+      '너는 여행 쇼핑 캡처(인스타 릴스·스레드 같은 SNS 캡처, 상품 페이지, 매장 사진, 매대 가격표, 패키지)에서 상품 정보를 뽑는 도우미야.',
       '이미지에 보이는 대표 상품 하나에 대해 아래 JSON만 답해.',
       domestic
         ? '- 국내 여행이야: nameKo(우리말 상품명)만 채우고 nameLocal 은 빈 문자열로 둬.'
         : '- nameLocal: 이미지에 적힌 상품명 그대로 원문 언어(일본어·영어·중국어 등, 번역하지 말 것). 한국어 상품이거나 원문이 없으면 빈 문자열.',
-      '- nameKo: 자연스럽고 짧은 한국어 상품명 (예: "피카츄 키링", "칼디 초콜릿크림 (바닐라)").',
+      '- nameKo: 자연스럽고 짧은 한국어 상품명 (예: "피카츄 키링", "칼디 초콜릿크림 (바닐라)"). nameLocal 이 있으면 그 뜻을 살려서 만들어.',
       '- price: 판매 가격 숫자만(쉼표·통화기호 없이). 이미지에 없으면 null.',
       '- currency: ISO 통화 코드(JPY, KRW, USD, EUR, CNY, TWD, THB, VND, HKD, SGD, GBP, AUD, PHP). 이미지에 통화 표시가 없으면 상품 언어·가게 이름·캡처 속 글자로 추정' + (domestic ? ' (국내 여행이면 KRW)' : '') + '.',
       '- store: 이 상품을 살 수 있는 구매처 추천 한 곳. 아래 "이미 있는 구매처" 중 맞는 게 있으면 이름을 글자 그대로 정확히 적어. 없으면 짧은 한국어 이름으로 추천해.' +
         (stores.length ? ' 이미 있는 구매처: [' + stores.join(', ') + '].' : '') +
         (storeHint ? ' (지금 보고 있는 구매처 힌트: ' + storeHint + ' — 이미지와 다르면 이미지 기준)' : ''),
       '- note: 상품의 짧은 특징·맛·주의사항 한 줄(예: "한 입 가득 바닐라 크림"). 없으면 빈 문자열.',
+      '이미지 속 글자를 빠짐없이 읽어:',
+      '① SNS 캡처의 한국어 오버레이·본문 텍스트에 적힌 가게 이름(예: 아카짱혼포, 세븐일레븐, 칼디, 돈키호테 같은 이름)은 store 후보로 꼭 확인해. 인스타 릴스·스레드 캡처여도 본문 글자 속 가게 이름과 상품 설명을 읽어.',
+      '② 제품 패키지·상자에 적힌 일본어/영어 원문 상품명(예: チェアベルトホールド Plus, チョコっとグミ, Belgian Chocolate Creams Vanilla)은 번역하지 말고 nameLocal 에 그대로 적어. 한글 오버레이가 있으면 nameKo 에 살려.',
+      '③ 매대 가격표에 税込(세금 포함) 가격이 있으면 price 는 税込 가격을 우선해. 税込 표시가 없고 税抜(세금 별도)만 있으면 그 가격을 쓰고 note 에 "세금 별도"라고 적어. 여러 가격이 보이면 대표 상품의 税込 가격을 골라.',
       '이미지에 상품이 여러 개면 가장 크게 보이는 하나만 골라.'
     ].join('\n');
     const schema = {
@@ -410,7 +562,7 @@
     const currency = normCurrency(out.currency, domestic);
     const store = pickStore(out.store, stores, storeHint);
     const note = String(out.note || out.memo || '').trim();
-    emitProgress(o, started, { phase: 'done', message: '분석이 끝났어요!' });
+    emitProgress(o, started, { phase: 'done', message: '분석이 끝났어요!', model: lastModel || lastAttemptModel });
     return {
       nameKo: nameKo,
       nameLocal: nameLocal,
@@ -427,7 +579,7 @@
   async function parseReceipt(opts) {
     const o = opts || {};
     const started = Date.now();
-    emitProgress(o, started, { phase: 'compress', message: '영수증 사진을 가볍게 줄이는 중…' });
+    emitProgress(o, started, { phase: 'compress', message: '영수증 사진을 가볍게 줄이는 중…', model: currentModel() });
     let img;
     if (o.file) {
       img = await shrinkImage(o.file, { maxDim: 1280, quality: 0.78 });
@@ -463,7 +615,7 @@
       { inlineData: { mimeType: img.mime, data: img.base64 } },
       { text: prompt }
     ], schema, { signal: o.signal, onProgress: o.onProgress, startedAt: started });
-    emitProgress(o, started, { phase: 'done', message: '영수증을 다 읽었어요!' });
+    emitProgress(o, started, { phase: 'done', message: '영수증을 다 읽었어요!', model: lastModel || lastAttemptModel });
     return {
       date: /^\d{4}-\d{2}-\d{2}$/.test(String(out.date || '')) ? out.date : '',
       store: String(out.store || '').trim(),
@@ -478,15 +630,22 @@
     hasKey: hasKey,
     extractShopping: extractShopping,
     parseReceipt: parseReceipt,
+    ping: ping,
     // 예전 이름 호환
     analyzeShoppingCapture: extractShopping,
     recognizeReceipt: parseReceipt,
     shrinkImage: shrinkImage,
     extractJson: extractJson,
+    currentModel: currentModel,
+    clearModelCache: clearModelCache,
+    lastAttempt: function () { return { model: lastAttemptModel, elapsedMs: lastElapsedMs }; },
+    lastSuccess: function () { return { model: lastModel, elapsedMs: lastElapsedMs }; },
     REQUEST_TIMEOUT_MS: REQUEST_TIMEOUT_MS,
     LIST_TIMEOUT_MS: LIST_TIMEOUT_MS,
     IMG_MAX_DIM: IMG_MAX_DIM,
     IMG_QUALITY: IMG_QUALITY,
-    PRIMARY_MODEL: PRIMARY_MODEL
+    PRIMARY_MODEL: PRIMARY_MODEL,
+    MODEL_CACHE_KEY: MODEL_CACHE_KEY,
+    MAX_FALLBACK_MODELS: MAX_FALLBACK_MODELS
   };
 })(window.FT = window.FT || {});

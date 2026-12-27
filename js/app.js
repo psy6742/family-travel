@@ -126,7 +126,7 @@
   /* ====================================================== App state */
   const App = {
     ui: {
-      tab: 'route', day: null, expCat: null, packCat: null, store: null,
+      tab: 'route', day: null, expCat: null, expDate: '__all', packCat: null, store: null,
       kidTab: 'schedule', mapView: 'world', regionSel: 'JPN'
     },
     ready: false
@@ -143,9 +143,12 @@
       const t = S.todayIso();
       ui.day = trip.days.includes(t) ? t : trip.days[0];
     }
-    if (!trip.expenseCats.includes(ui.expCat)) ui.expCat = trip.expenseCats[0];
-    if (!trip.packingCats.includes(ui.packCat)) ui.packCat = trip.packingCats[0];
-    if (!trip.stores.includes(ui.store)) ui.store = trip.stores[0];
+    // v1.1.1 — 기본은 '전체'(__all). 세부 분류·날짜가 여행에 없으면 '전체'로 되돌린다
+    const ALL = '__all';
+    if (ui.expCat !== ALL && !trip.expenseCats.includes(ui.expCat)) ui.expCat = ALL;
+    if (ui.packCat !== ALL && !trip.packingCats.includes(ui.packCat)) ui.packCat = ALL;
+    if (ui.store !== ALL && !trip.stores.includes(ui.store)) ui.store = ALL;
+    if (ui.expDate !== ALL && ui.expDate !== 'before' && ui.expDate !== 'after' && !trip.days.includes(ui.expDate)) ui.expDate = ALL;
     if (ui.tab !== 'route' && ui.tab !== 'expense' && ui.tab !== 'packing' && ui.tab !== 'shopping') ui.tab = 'route';
     if (ui.kidTab !== 'schedule' && ui.kidTab !== 'map') ui.kidTab = 'schedule';
     if (ui.mapView !== 'world' && ui.mapView !== 'korea') ui.mapView = 'world';
@@ -551,7 +554,9 @@
       body: '' +
         '<div class="field"><span>🔑 Gemini API 키</span>' +
           '<input class="input" id="setGemini" type="password" autocomplete="off" spellcheck="false" placeholder="AIza..." value="' + esc(s.geminiKey) + '">' +
-          '<small class="hint">오직 <b>쇼핑 캡쳐 분석</b>·<b>영수증 인식</b> 버튼을 직접 눌렀을 때만, 그때 고른 사진 1장에 한해 이 키로 Gemini에 보내요. 가족 사진에는 절대 쓰지 않고, 키는 이 기기에만 저장돼요.</small></div>' +
+          '<small class="hint">오직 <b>쇼핑 캡쳐 분석</b>·<b>영수증 인식</b> 버튼을 직접 눌렀을 때만, 그때 고른 사진 1장에 한해 이 키로 Gemini에 보내요. 가족 사진에는 절대 쓰지 않고, 키는 이 기기에만 저장돼요.</small>' +
+          '<button class="btn soft sm" type="button" id="btnAiTest" style="width:100%;margin-top:7px">🔍 Gemini 연결 테스트</button>' +
+          '<div class="note-box" id="aiTestResult" style="margin-top:6px">아직 테스트하지 않았어요 · 누르면 지금 입력된 키로 짧게 연결을 확인해요.</div></div>' +
         '<div class="field"><span>☁️ 구글 드라이브 Apps Script 주소 (가족 공유)</span>' +
           '<input class="input" id="setUrl" type="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/.../exec" value="' + esc(s.appsUrl) + '"></div>' +
         '<div class="row2">' +
@@ -599,6 +604,20 @@
     sh.wrap.addEventListener('click', (e) => { if (e.target === sh.wrap) grab(); });
     sh.sheet.querySelector('.sheet-close').addEventListener('click', () => grab(), true);
 
+    $('#btnAiTest').addEventListener('click', async () => {
+      grab();
+      const box = $('#aiTestResult');
+      box.className = 'note-box'; box.textContent = '🔍 Gemini 연결을 확인하는 중…';
+      try {
+        const r = await FT.AI.ping();
+        box.className = 'note-box ok';
+        box.textContent = '✅ 연결됨 · 모델: ' + (r.model || FT.AI.currentModel()) + ' · ' + ((r.ms || 0) / 1000).toFixed(1) + '초';
+      } catch (e) {
+        const status = (e && e.status !== undefined && e.status !== null) ? e.status : ((e && e.code) || 0);
+        box.className = 'note-box err';
+        box.textContent = '❌ 오류 (' + status + ' · ' + ((e && e.message) || '알 수 없는 오류') + ')';
+      }
+    });
     $('#btnHealth').addEventListener('click', async () => {
       grab();
       const st = $('#setStatus');
