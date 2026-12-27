@@ -24,20 +24,38 @@
   function dateOptions(t, selected) {
     return t.days.map((d) => '<option value="' + d + '"' + (d === selected ? ' selected' : '') + '>' + S.dateWithWeek(d) + '</option>').join('');
   }
+  /* v1.0.2 — 경비 날짜: 여행 전 → 날짜순 → 여행 후 */
+  function expenseDateOptions(t, selected) {
+    return '<option value="' + S.EXP_BEFORE + '"' + (selected === S.EXP_BEFORE ? ' selected' : '') + '>여행 전</option>' +
+      dateOptions(t, selected) +
+      '<option value="' + S.EXP_AFTER + '"' + (selected === S.EXP_AFTER ? ' selected' : '') + '>여행 후</option>';
+  }
   function currencyOptions(selected) {
     return S.CURRENCIES.map((c) => '<option value="' + c.code + '"' + (c.code === selected ? ' selected' : '') + '>' + c.sym + ' ' + c.name + ' (' + c.code + ')' + '</option>').join('');
   }
   function normalizeTime(v) {
-    const s = String(v || '').trim();
+    let s = String(v || '').trim();
     if (!s) return '';
-    const m = /^(\d{1,2})\s*[:.]\s*(\d{1,2})$/.exec(s);
-    if (m) {
-      const h = +m[1], mi = +m[2];
+    s = s.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/：/g, ':');
+    // '2시' · '오후 3시 반' 같은 글자식 표현은 기존 파서로
+    const tm = FT.Parser.takeTime(s);
+    if (tm && !tm.rest.trim()) return tm.time;
+    // 숫자만 쳐도 자동 콜론: 830→08:30 · 1105→11:05 · 14→14:00 · 8→08:00 · 8.30/8,30/8 30→08:30
+    const sep = /^(\d{1,2})\s*[:.,\s]\s*(\d{1,2})$/.exec(s);
+    if (sep) {
+      const h = +sep[1], mi = +sep[2];
       if (h <= 23 && mi <= 59) return String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
       return null;
     }
-    const tm = FT.Parser.takeTime(s);
-    if (tm && !tm.rest.trim()) return tm.time;
+    if (/^\d+$/.test(s)) {
+      let h, mi;
+      if (s.length <= 2) { h = +s; mi = 0; }
+      else if (s.length === 3) { h = +s.slice(0, 1); mi = +s.slice(1); }
+      else if (s.length === 4) { h = +s.slice(0, 2); mi = +s.slice(2); }
+      else return null;
+      if (h <= 23 && mi <= 59) return String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
+      return null;
+    }
     return null;
   }
   function defaultCur(t) {
@@ -63,16 +81,22 @@
       ? '<button class="more-th" type="button" data-act="open-photo" data-item="' + it.id + '" data-photo="' + photos[3].id + '">+' + (photos.length - 3) + '</button>' : '';
     const time = it.time ? '<span class="time">' + esc(it.time) + '</span>' : '<span class="time none">시간 미정</span>';
     const link = S.mapLinkFor(it);
+    const hasPhotos = photos.length > 0;
+    // v1.0.2 — 사진이 0장이면 썸네일 줄을 통째로 숨기고, 구글맵 왼쪽에 작은 📷 알약 버튼만 둔다
+    const camBtn = hasPhotos ? '' : '<button class="photobtn" type="button" data-act="add-photo" data-item="' + it.id + '" aria-label="사진 추가">📷</button>';
+    const photoRow = hasPhotos
+      ? '<div class="icard-thumbs">' + thumbs + more +
+          '<button class="add-photo" type="button" data-act="add-photo" data-item="' + it.id + '">＋ 사진</button>' +
+          '<span class="ph-count">사진 ' + photos.length + '장</span>' +
+        '</div>'
+      : '';
     return '<article class="icard" data-act="edit-item" data-id="' + it.id + '">' +
       '<div class="icard-top">' + time +
         '<div class="icard-ttl"><h3>' + esc(it.place) + '</h3>' + (it.memo ? '<p class="icard-sub">' + esc(it.memo) + '</p>' : '') + '</div>' +
+        camBtn +
         '<a class="mapbtn" href="' + esc(link) + '" target="_blank" rel="noopener">📍 구글맵</a>' +
       '</div>' +
-      '<div class="icard-thumbs">' +
-        (photos.length ? thumbs + more : '<span class="no-photo">아직 사진이 없어요</span>') +
-        '<button class="add-photo" type="button" data-act="add-photo" data-item="' + it.id + '">＋ 사진</button>' +
-        (photos.length ? '<span class="ph-count">사진 ' + photos.length + '장</span>' : '') +
-      '</div>' +
+      photoRow +
       '</article>';
   }
 
@@ -111,13 +135,13 @@
       const cols = totals.map((x) => '<div class="cur"><span class="sym">' + esc(S.curSym(x.cur)) + '</span><span class="amt">' + S.fmtNum(x.total) + '</span><span class="cnt">' + esc(S.curName(x.cur)) + ' ' + x.count + '건</span></div>').join('');
       sumHTML = '<div class="sum-top"><b>이번 여행 쓴 돈</b><span>통화별로 따로 더해요</span></div><div class="cur-row">' + cols + '</div>';
     }
-    const mine = t.expenses.filter((e) => e.cat === cat);
+    const mine = S.sortExpenses(t.expenses.filter((e) => e.cat === cat));
     const catTotals = S.catTotals(t, cat);
     const rows = mine.map((e) => {
       const idx = Math.max(0, t.expenseCats.indexOf(e.cat));
       return '<li><button class="erow" type="button" data-act="edit-expense" data-id="' + e.id + '">' +
         '<span class="eico c' + ((idx % 4) + 1) + '">' + expIconOf(e.cat, t) + '</span>' +
-        '<span class="etxt"><b>' + esc(e.name) + '</b><small>' + S.dateWithWeek(e.date) + (e.memo ? ' · ' + esc(e.memo) : '') + '<em class="pay ' + (e.pay === 'card' ? 'card' : 'cash') + '">' + (e.pay === 'card' ? '카드' : '현금') + '</em></small>' +
+        '<span class="etxt"><b>' + esc(e.name) + '</b><small>' + esc(S.expenseDateLabel(e.date)) + (e.memo ? ' · ' + esc(e.memo) : '') + '<em class="pay ' + (e.pay === 'card' ? 'card' : 'cash') + '">' + (e.pay === 'card' ? '카드' : '현금') + '</em></small>' +
         ((!domestic && e.rateMemo) ? '<em class="erate">' + esc(S.rateMemoText(e.rateMemo, e.cur)) + '</em>' : '') +
         '</span>' +
         '<span class="eamt">' + esc(S.money(e.cur, e.amount)) + '</span></button></li>';
@@ -425,7 +449,7 @@
       body: '' +
         '<div class="row2">' +
           '<label class="field"><span>날짜</span><select class="input" id="itDate">' + dateOptions(t, base.date) + '</select></label>' +
-          '<label class="field"><span>시간 (선택)</span><input class="input" id="itTime" inputmode="numeric" placeholder="11:05 · 2시" value="' + esc(base.time || '') + '"></label>' +
+          '<label class="field"><span>시간 (선택)</span><input class="input" id="itTime" inputmode="numeric" placeholder="830 · 14 · 2시" value="' + esc(base.time || '') + '"></label>' +
         '</div>' +
         '<label class="field"><span>장소 이름 (필수)</span><input class="input" id="itPlace" maxlength="50" placeholder="예: 나리타공항 도착" value="' + esc(base.place || '') + '"></label>' +
         '<label class="field"><span>짧은 메모 (선택)</span><input class="input" id="itMemo" maxlength="80" placeholder="예: 제2터미널 · 스카이라이너" value="' + esc(base.memo || '') + '"></label>' +
@@ -440,13 +464,21 @@
         '</div>'
     });
     const $ = (s) => sh.body.querySelector(s);
+    const fmtTimeInput = () => {
+      const el = $('#itTime');
+      if (!el) return;
+      const nt = normalizeTime(el.value);
+      if (nt !== null && el.value.trim() !== nt) el.value = nt;
+    };
+    $('#itTime').addEventListener('blur', fmtTimeInput);
+    $('#itTime').addEventListener('change', fmtTimeInput);
     $('#itCancel').addEventListener('click', () => sh.close());
     $('#itSave').addEventListener('click', () => {
       const place = $('#itPlace').value.trim();
       if (!place) { FT.UI.toast('장소 이름은 꼭 넣어 주세요'); return; }
       const rawTime = $('#itTime').value.trim();
       const time = normalizeTime(rawTime);
-      if (time === null) { FT.UI.toast('시간은 11:05 · 2시 · 14:30 처럼 넣어 주세요'); return; }
+      if (time === null) { FT.UI.toast('시간은 830 · 14 · 2시 처럼 숫자만 넣어도 돼요'); return; }
       const data = {
         date: $('#itDate').value, time: time, place: place,
         memo: $('#itMemo').value.trim(), mapUrl: $('#itMap').value.trim()
@@ -657,7 +689,7 @@
           '<button type="button" data-v="card" class="' + (base.pay === 'card' ? 'on' : '') + '">💳 카드</button></div></div>' +
         '<div class="row2">' +
           '<label class="field"><span>분류</span><select class="input" id="exCat">' + catOpts + '</select></label>' +
-          '<label class="field"><span>날짜</span><select class="input" id="exDate">' + dateOptions(t, base.date) + '</select></label>' +
+          '<label class="field"><span>날짜</span><select class="input" id="exDate">' + expenseDateOptions(t, base.date) + '</select></label>' +
         '</div>' +
         '<label class="field"><span>짧은 메모 (선택)</span><input class="input" id="exMemo" maxlength="40" placeholder="예: 마이하마" value="' + esc(base.memo) + '"></label>' +
         (abroad ? '<label class="field"><span>환율 메모 (선택)</span><input class="input" id="exRate" maxlength="30" placeholder="' + esc(rateMemoPlaceholder(base.cur)) + '" value="' + esc(base.rateMemo || '') + '"><small class="hint">직접 적는 메모예요 · 수수료 때문에 자동으로 환산하지 않아요</small></label>' : '') +

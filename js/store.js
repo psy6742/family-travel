@@ -105,6 +105,25 @@
   function shortDate(iso) { const d = parseIso(iso); return d ? (d.getUTCMonth() + 1) + '/' + d.getUTCDate() : iso; }
   function weekdayOf(iso) { const d = parseIso(iso); return d ? WEEK[d.getUTCDay()] : ''; }
   function dateWithWeek(iso) { return shortDate(iso) + ' (' + weekdayOf(iso) + ')'; }
+  /* v1.0.2 — 경비 날짜에 '여행 전' · '여행 후' (여행 일정 밖 지출) */
+  const EXP_BEFORE = 'before';
+  const EXP_AFTER = 'after';
+  function expenseDateLabel(date) {
+    if (date === EXP_BEFORE) return '여행 전';
+    if (date === EXP_AFTER) return '여행 후';
+    return dateWithWeek(date);
+  }
+  function expenseDateRank(date) {
+    if (date === EXP_BEFORE) return '0000-00-00';
+    if (date === EXP_AFTER) return '9999-99-99';
+    return String(date || '');
+  }
+  function sortExpenses(list) {
+    return (list || []).slice().sort((a, b) => {
+      const ra = expenseDateRank(a.date), rb = expenseDateRank(b.date);
+      return ra < rb ? -1 : ra > rb ? 1 : 0;
+    });
+  }
   function longDate(iso) { const d = parseIso(iso); return d ? d.getUTCFullYear() + '.' + (d.getUTCMonth() + 1) + '.' + d.getUTCDate() + '(' + WEEK[d.getUTCDay()] + ')' : iso; }
   function rangeLabel(trip) {
     const d = parseIso(trip.start);
@@ -735,6 +754,7 @@
     esc: esc, uid: uid, curSym: curSym, curName: curName, fmtNum: fmtNum, money: money, rateMemoText: rateMemoText,
     parseIso: parseIso, isoAdd: isoAdd, daysBetween: daysBetween, genDays: genDays,
     shortDate: shortDate, weekdayOf: weekdayOf, dateWithWeek: dateWithWeek, longDate: longDate,
+    EXP_BEFORE: EXP_BEFORE, EXP_AFTER: EXP_AFTER, expenseDateLabel: expenseDateLabel, sortExpenses: sortExpenses,
     rangeLabel: rangeLabel, todayIso: todayIso,
     init: init, state: state, isDemo: isDemo, realState: realState, demoState: demoState,
     setActive: setActive, clearDemo: clearDemo, save: save, saveQuiet: saveQuiet, subscribe: subscribe, emit: emit,

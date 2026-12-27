@@ -12,7 +12,11 @@
   'use strict';
 
   const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/';
-  const MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+  const LIST_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&key=';
+  // v1.0.2 — 기본 모델을 gemini-3.8-flash 로. 이름이 또 바뀌어 404 가 돌아오면
+  // v1beta/models 목록에서 generateContent 를 지원하는 최신 flash 모델을 찾아 1회 재시도한다.
+  const PRIMARY_MODEL = 'gemini-3.8-flash';
+  let resolvedModel = null;
 
   function apiKey() {
     const s = FT.Store.getSettings();
@@ -63,21 +67,56 @@
     return text || '';
   }
 
+  function isModelGone(e) {
+    if (!e) return false;
+    if (e.status === 404) return true;
+    return e.status === 400 && /is no longer available|not found|not supported/i.test(e.message || '');
+  }
+
+  function modelVersion(name) {
+    const m = /gemini-(\d+(?:\.\d+)?)/i.exec(name || '');
+    return m ? parseFloat(m[1]) : 0;
+  }
+
+  async function findFallbackModel(key, exclude) {
+    try {
+      const res = await fetch(LIST_ENDPOINT + encodeURIComponent(key), { method: 'GET' });
+      if (!res.ok) return '';
+      const data = await res.json();
+      const list = (data && data.models) || [];
+      const cands = list.filter((m) => {
+        if (!m || !m.name) return false;
+        if (Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.indexOf('generateContent') < 0) return false;
+        const n = String(m.name).toLowerCase();
+        if (!/flash/.test(n)) return false;
+        if (/embedding|tts|image|audio|live|veo|imagen/.test(n)) return false;
+        return true;
+      }).map((m) => {
+        const id = String(m.name).replace(/^models\//, '');
+        return { id: id, v: modelVersion(id), lite: /lite/i.test(id) ? 1 : 0, preview: /preview|exp/i.test(id) ? 1 : 0 };
+      }).filter((x) => x.id && x.id !== exclude);
+      cands.sort((a, b) => (b.v - a.v) || (a.lite - b.lite) || (a.preview - b.preview));
+      return cands.length ? cands[0].id : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
   async function callGemini(parts, schema) {
     const key = apiKey();
     if (!key) throw new Error('먼저 설정(⚙️)에서 Gemini API 키를 넣어 주세요.');
-    let lastErr = null;
-    for (let i = 0; i < MODELS.length; i++) {
-      try {
-        const text = await callOnce(MODELS[i], key, parts, schema);
-        return extractJson(text);
-      } catch (e) {
-        lastErr = e;
-        if (e.status === 404 || e.status === 400 && /not found|not supported/i.test(e.message || '')) continue;
-        throw e;
-      }
+    const first = resolvedModel || PRIMARY_MODEL;
+    try {
+      const text = await callOnce(first, key, parts, schema);
+      return extractJson(text);
+    } catch (e) {
+      if (!isModelGone(e)) throw e;
+      const alt = await findFallbackModel(key, first);
+      if (!alt) throw e;
+      resolvedModel = alt;
+      const text = await callOnce(alt, key, parts, schema);
+      return extractJson(text);
     }
-    throw lastErr || new Error('Gemini 모델을 찾지 못했어요');
   }
 
   function extractJson(text) {
