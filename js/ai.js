@@ -32,6 +32,11 @@
             · 모델당 18초 타임아웃(PER_MODEL_TIMEOUT_MS) · 한 번 분석 총 36초 상한(TOTAL_TIMEOUT_MS)
             · ft_gemini_model_choice('auto' 또는 사용자가 고른 모델 ID) — 고른 모델을 최우선 호출,
               실패 시에만 자동 폴백 · listModels() 로 v1beta/models 의 generateContent 가능한 flash 모델 조회
+   · v1.1.4 — generic '400 Request contains an invalid argument.' 자동 호환 재시도:
+            · API 키 오류(API_KEY_INVALID · API key not valid · API key expired)가 아닌 모든 HTTP 400 에서
+              (최대 guard < 3) ① thinkingConfig 제거 → ② responseSchema 제거(responseMimeType 유지)
+              → ③ responseMimeType 까지 제거(순수 텍스트 응답 → extractJson() 파싱) 순으로 1회씩 재시도
+            · 죽은 모델 400(is no longer available · not found · not supported)은 재시도 없이 다음 모델 폴백
    ============================================================ */
 (function (FT) {
   'use strict';
@@ -320,20 +325,24 @@
     return text || '';
   }
 
-  /* ---------------------------------------------------------- 한 모델에서 400 호환 재시도
-     · thinkingConfig 를 API 가 400 으로 거부하면 → 빼고 즉시 1회 재시도
-     · responseSchema(nullable 등) 를 400 으로 거부하면 → 스키마 없이(responseMimeType 만) 1회 재시도
-     둘 다 거부하는 API 라도 (thinking 없이, 스키마 없이) 로 끝까지 간다. */
+  /* ---------------------------------------------------------- 한 모델에서 400 호환 재시도 (v1.1.4)
+     · API 키 오류(400 API_KEY_INVALID · API key not valid · API key expired)는 재시도 없이 즉시 실패
+     · 그 밖의 모든 HTTP 400 — generic 'Request contains an invalid argument.' 포함 — 은 최대 3번(guard < 3):
+       ① thinkingConfig 400 → thinkingBudget 없이 1회 재시도
+       ② responseSchema 400 → 스키마 없이(responseMimeType: 'application/json' 유지) 1회 재시도
+       ③ responseMimeType 400 → json 모드까지 끄고(순수 텍스트 응답) 1회 재시도 — generate() 가 extractJson() 으로 파싱
+     · 죽은 모델 400(is no longer available · not found · not supported)은 모델 자체 문제라 바로 던져 다음 모델로 폴백 */
   async function callModel(model, key, parts, schema, o) {
     let useThinking = true;
     let useSchema = !!schema;
+    let useJson = o.json !== false;
     let guard = 0;
     for (;;) {
       try {
         return await callOnce(model, key, parts, {
           signal: o.signal,
-          json: o.json !== false,
-          schema: useSchema ? schema : null,
+          json: useJson,
+          schema: (useJson && useSchema) ? schema : null,
           thinkingBudget: useThinking ? 0 : null,
           temperature: o.temperature,
           maxOutputTokens: o.maxOutputTokens,
@@ -343,9 +352,11 @@
       } catch (e) {
         if (e && e.code === 'CANCELLED') throw e;
         const detail = String((e && e.detail) || '') + ' ' + String((e && e.message) || '');
-        if (e && e.status === 400 && guard < 2) {
-          if (useThinking && /thinking/i.test(detail)) { useThinking = false; guard++; continue; }
-          if (useSchema && /nullable|response.?schema|schema|generation.?config/i.test(detail)) { useSchema = false; guard++; continue; }
+        const keyInvalid = /API_KEY_INVALID|API key not valid|API key expired/i.test(detail);
+        if (e && e.status === 400 && !keyInvalid && !isModelGone(e) && guard < 3) {
+          if (useThinking) { useThinking = false; guard++; continue; }
+          if (useSchema) { useSchema = false; guard++; continue; }
+          if (useJson) { useJson = false; guard++; continue; }
         }
         throw e;
       }

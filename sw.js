@@ -1,4 +1,4 @@
-/* 우리 가족 여행 기록 — 오프라인에서도 열리는 PWA 서비스 워커 (v1.1.3)
+/* 우리 가족 여행 기록 — 오프라인에서도 열리는 PWA 서비스 워커 (v1.1.4)
    · 글꼴(Gowun Dodum) · 아이콘 · 지도 SVG(대한민국 중심 세계지도 · 시·군·구 우리나라 지도) · 엽서/캡쳐 · 모든 CSS/JS 를 한 번에 캐시한다
    · 페이지는 네트워크 우선(오프라인이면 캐시), 정적 파일은 캐시 우선
    · activate 는 family-travel- 접두사의 옛 캐시만 지운다 (다른 앱 캐시 보호)
@@ -9,8 +9,10 @@
      · 캐시 키 ft_gemini_model_v2(옛 ft_gemini_model 자동 삭제) · 이미지 1024px/JPEG 0.72 경량화
    · v1.1.3: 죽은 2.5 모델 제거 + gemini-flash-lite-latest → gemini-flash-latest 우선
      · 캐시 키 ft_gemini_model_v3(옛 ft_gemini_model · ft_gemini_model_v2 자동 삭제) · 모델당 18초/총 36초
-     · 설정에 실시간 모델 선택 드롭다운(ft_gemini_model_choice) — 연결 테스트가 v1beta/models 목록을 채운다 */
-const CACHE = 'family-travel-v1.1.3';
+     · 설정에 실시간 모델 선택 드롭다운(ft_gemini_model_choice) — 연결 테스트가 v1beta/models 목록을 채운다
+   · v1.1.4: gemini-flash-lite-latest 의 generic 'HTTP 400 Request contains an invalid argument.' 자동 호환 재시도
+     · API 키 오류가 아닌 HTTP 400 에서 thinkingConfig → responseSchema → responseMimeType 순으로 빼며 최대 3회 재시도 */
+const CACHE = 'family-travel-v1.1.4';
 const CORE = [
   './',
   './index.html',
