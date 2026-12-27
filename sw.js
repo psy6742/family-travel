@@ -1,5 +1,8 @@
-/* 우리 가족 여행 기록 — 오프라인에서도 열리는 PWA 서비스 워커 */
-const CACHE = 'family-travel-v1.0.0';
+/* 우리 가족 여행 기록 — 오프라인에서도 열리는 PWA 서비스 워커 (v1.0.1)
+   · 글꼴(Gowun Dodum) · 아이콘 · 지도 SVG · 엽서/캡쳐 · 모든 CSS/JS 를 한 번에 캐시한다
+   · 페이지는 네트워크 우선(오프라인이면 캐시), 정적 파일은 캐시 우선
+   · 앱 밖(드라이브·Gemini)으로 가는 요청은 건드리지 않는다 */
+const CACHE = 'family-travel-v1.0.1';
 const CORE = [
   './',
   './index.html',
@@ -18,20 +21,50 @@ const CORE = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
+  './assets/fonts/GowunDodum-Regular.ttf',
   './assets/geo/world-shapes.svg',
   './assets/geo/lens-shapes.svg',
-  './assets/geo/korea-shapes.svg'
+  './assets/geo/korea-shapes.svg',
+  './assets/postcards/aquarium.svg',
+  './assets/postcards/castle.svg',
+  './assets/postcards/character-street.svg',
+  './assets/postcards/family.svg',
+  './assets/postcards/fireworks.svg',
+  './assets/postcards/gacha.svg',
+  './assets/postcards/hotel.svg',
+  './assets/postcards/narita.svg',
+  './assets/postcards/parade.svg',
+  './assets/postcards/plane.svg',
+  './assets/postcards/popcorn.svg',
+  './assets/postcards/ramen.svg',
+  './assets/postcards/room.svg',
+  './assets/postcards/shopping.svg',
+  './assets/postcards/skytree.svg',
+  './assets/postcards/store.svg',
+  './assets/postcards/temple.svg',
+  './assets/postcards/tokyo-station.svg',
+  './assets/postcards/train.svg',
+  './assets/postcards/yokohama.svg',
+  './assets/captures/cap-kitkat.svg',
+  './assets/captures/cap-pass.svg',
+  './assets/captures/cap-pikachu.svg'
 ];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
-    caches.open(CACHE).then((c) => Promise.all(CORE.map((u) => c.add(u).catch(() => null)))).then(() => self.skipWaiting())
+    caches.open(CACHE).then((c) => {
+      // 하나가 실패해도 나머지는 그대로 캐시하고, 응답을 그대로 보관한다 (cache: 'reload' 로 최신을 받는다)
+      return Promise.all(CORE.map((u) => c.add(new Request(u, { cache: 'reload' })).catch(() => null)));
+    }).then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())
+    caches.keys().then((keys) => Promise.all(
+      // psy6742.github.io 아래 다른 앱 캐시(boardgame-play·brain-playground 등)는 건드리지 않는다 — family-travel- 접두사만
+      keys.filter((k) => k.startsWith('family-travel-') && k !== CACHE).map((k) => caches.delete(k))
+    )).then(() => self.clients.claim())
   );
 });
 
@@ -41,24 +74,26 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // 앱 밖(드라이브·Gemini)으로 가는 요청은 건드리지 않는다
 
+  const ourCache = () => caches.open(CACHE);
+
   if (req.mode === 'navigate') {
-    // 페이지는 네트워크 우선, 없으면 캐시
+    // 페이지는 네트워크 우선, 없으면 캐시 (오프라인에서도 앱이 열린다)
     e.respondWith(
       fetch(req).then((res) => {
         const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put('./index.html', copy)).catch(() => {});
+        ourCache().then((c) => c.put('./index.html', copy)).catch(() => {});
         return res;
-      }).catch(() => caches.match('./index.html'))
+      }).catch(() => ourCache().then((c) => c.match('./index.html')).then((hit) => hit || ourCache().then((c) => c.match('./'))))
     );
     return;
   }
 
-  // 정적 파일은 캐시 우선, 없으면 받아서 캐시
+  // 정적 파일은 이 앱의 캐시 우선, 없으면 받아서 캐시
   e.respondWith(
-    caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+    ourCache().then((c) => c.match(req, { ignoreSearch: true })).then((hit) => hit || fetch(req).then((res) => {
       if (res && res.ok) {
         const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+        ourCache().then((c) => c.put(req, copy)).catch(() => {});
       }
       return res;
     }))

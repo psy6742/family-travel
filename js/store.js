@@ -53,6 +53,22 @@
     return neg + str.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   }
   function money(cur, n) { return curSym(cur) + fmtNum(n); }
+  /* v1.0.1 — 항목별 환율 메모: 숫자만 적으면 '100엔 = 935원'처럼 단위만 붙여 보여 준다 (금액 환산은 절대 하지 않음) */
+  const RATE_UNIT = {
+    JPY: [100, '엔'], VND: [100, '동'], USD: [1, '달러'], EUR: [1, '유로'], CNY: [1, '위안'],
+    TWD: [1, '대만 달러'], THB: [1, '바트'], HKD: [1, '홍콩 달러'], SGD: [1, '싱가포르 달러'],
+    GBP: [1, '파운드'], AUD: [1, '호주 달러'], PHP: [1, '페소']
+  };
+  function rateMemoText(text, cur) {
+    const s = String(text == null ? '' : text).trim();
+    if (!s) return '';
+    if (!/^\d[\d,]*(?:\.\d+)?$/.test(s)) return s;
+    const code = String(cur || 'JPY').toUpperCase();
+    if (code === 'KRW') return s;
+    const unit = RATE_UNIT[code];
+    if (!unit) return s;
+    return unit[0] + unit[1] + ' = ' + s + '원';
+  }
 
   function parseIso(s) {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ''));
@@ -115,7 +131,8 @@
       geminiKey: String(o.geminiKey || ''),
       appsUrl: String(o.appsUrl || ''),
       familyCode: String(o.familyCode || ''),
-      mode: o.mode === 'kid' ? 'kid' : 'adult',
+      // 사용자가 직접 고른 모드만 저장한다 — 빈 값이면 아래 화면 폭에 따라 첫 모드를 정한다 (v1.0.1)
+      mode: (o.mode === 'kid' || o.mode === 'adult') ? o.mode : '',
       deviceId: String(o.deviceId || uid('dev')),
       lastSyncAt: Number(o.lastSyncAt || 0),
       lastRev: Number(o.lastRev || 0),
@@ -393,7 +410,7 @@
       id: uid('ex'), cat: e.cat || trip.expenseCats[0], date: e.date || trip.days[0],
       name: String(e.name || '').trim() || '경비', amount: Number(e.amount) || 0,
       cur: e.cur || (trip.kind === 'domestic' ? 'KRW' : 'JPY'), pay: e.pay === 'card' ? 'card' : 'cash',
-      memo: String(e.memo || '').trim()
+      memo: String(e.memo || '').trim(), rateMemo: String(e.rateMemo || '').trim()
     };
     trip.expenses.push(item);
     trip.updatedAt = Date.now();
@@ -406,6 +423,7 @@
     Object.assign(it, patch || {});
     if (patch && patch.amount != null) it.amount = Number(it.amount) || 0;
     if (patch && patch.name != null) it.name = String(it.name || '').trim() || it.name;
+    if (patch && patch.rateMemo != null) it.rateMemo = String(patch.rateMemo || '').trim();
     trip.updatedAt = Date.now();
     save('expense');
     return it;
@@ -709,7 +727,7 @@
 
   FT.Store = {
     CURRENCIES: CURRENCIES, WEEK: WEEK,
-    esc: esc, uid: uid, curSym: curSym, curName: curName, fmtNum: fmtNum, money: money,
+    esc: esc, uid: uid, curSym: curSym, curName: curName, fmtNum: fmtNum, money: money, rateMemoText: rateMemoText,
     parseIso: parseIso, isoAdd: isoAdd, daysBetween: daysBetween, genDays: genDays,
     shortDate: shortDate, weekdayOf: weekdayOf, dateWithWeek: dateWithWeek, longDate: longDate,
     rangeLabel: rangeLabel, todayIso: todayIso,

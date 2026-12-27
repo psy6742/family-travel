@@ -87,13 +87,12 @@
       '<span class="day-sum">일정 ' + items.length + '곳</span></div>';
     const cards = items.length
       ? '<section class="icards" aria-label="' + esc(S.dateWithWeek(day)) + ' 일정">' + items.map((it) => itemCard(t, it)).join('') + '</section>'
-      : '<div class="empty-day"><div class="ed-ico">🗺️</div><b>이 날 일정이 아직 없어요</b><span>아래 ＋ 일정 추가로 하나씩 넣거나,<br>붙여 넣기로 한 번에 넣어 보세요.</span></div>';
-    return '<div class="' + cls + '" role="tablist" aria-label="날짜">' + chips + '</div>' + head + cards +
-      '<div class="day-actions">' +
-        '<button class="add-dash" type="button" data-act="add-item">＋ 일정 추가</button>' +
-        '<button class="paste-btn" type="button" data-act="paste-schedule">📋 일정 한 번에 붙여 넣기</button>' +
-      '</div>' +
-      '<div class="privacy"><p><span class="lk">🔒</span><b>가족 사진은 기기·내 구글 드라이브에만 보관</b> <span class="no">(AI·공유 절대 안 함)</span></p></div>';
+      : '<div class="empty-day"><div class="ed-ico">🗺️</div><b>이 날 일정이 아직 없어요</b><span>위의 ＋ 일정 추가로 하나씩 넣거나,<br>붙여 넣기로 한 번에 넣어 보세요.</span></div>';
+    const quick = '<div class="quickbar">' +
+      '<button class="qbtn main" type="button" data-act="add-item">＋ 일정 추가</button>' +
+      '<button class="qbtn alt" type="button" data-act="paste-schedule">붙여 넣기</button>' +
+      '</div>';
+    return '<div class="' + cls + '" role="tablist" aria-label="날짜">' + chips + '</div>' + quick + head + cards;
   }
 
   /* ========================================================== ② 경비 */
@@ -104,7 +103,7 @@
     const cats = t.expenseCats.map((c) => '<button class="cat' + (c === cat ? ' on' : '') + '" type="button" data-act="pick-expcat" data-cat="' + esc(c) + '">' + esc(c) + '</button>').join('');
     let sumHTML;
     if (!totals.length) {
-      sumHTML = '<div class="sum-top"><b>이번 여행 쓴 돈</b><span>' + (domestic ? '원화로만 더해요' : '통화별로 따로 더해요') + '</span></div><p class="sum-empty">아직 적은 경비가 없어요. 아래에서 첫 경비를 넣어 보세요.</p>';
+      sumHTML = '<div class="sum-top"><b>이번 여행 쓴 돈</b><span>' + (domestic ? '원화로만 더해요' : '통화별로 따로 더해요') + '</span></div><p class="sum-empty">아직 적은 경비가 없어요. 위의 ＋ 경비 추가로 첫 경비를 넣어 보세요.</p>';
     } else if (domestic) {
       const krw = totals[0];
       sumHTML = '<div class="sum-top"><b>이번 여행 쓴 돈</b><span>원화로만 더해요</span></div><div class="cur-row"><div class="cur domestic"><span class="sym">₩</span><span class="amt">' + S.fmtNum(krw.total) + '</span><span class="cnt">원화 ' + krw.count + '건</span></div></div>';
@@ -118,35 +117,21 @@
       const idx = Math.max(0, t.expenseCats.indexOf(e.cat));
       return '<li><button class="erow" type="button" data-act="edit-expense" data-id="' + e.id + '">' +
         '<span class="eico c' + ((idx % 4) + 1) + '">' + expIconOf(e.cat, t) + '</span>' +
-        '<span class="etxt"><b>' + esc(e.name) + '</b><small>' + S.dateWithWeek(e.date) + (e.memo ? ' · ' + esc(e.memo) : '') + '<em class="pay ' + (e.pay === 'card' ? 'card' : 'cash') + '">' + (e.pay === 'card' ? '카드' : '현금') + '</em></small></span>' +
+        '<span class="etxt"><b>' + esc(e.name) + '</b><small>' + S.dateWithWeek(e.date) + (e.memo ? ' · ' + esc(e.memo) : '') + '<em class="pay ' + (e.pay === 'card' ? 'card' : 'cash') + '">' + (e.pay === 'card' ? '카드' : '현금') + '</em></small>' +
+        ((!domestic && e.rateMemo) ? '<em class="erate">' + esc(S.rateMemoText(e.rateMemo, e.cur)) + '</em>' : '') +
+        '</span>' +
         '<span class="eamt">' + esc(S.money(e.cur, e.amount)) + '</span></button></li>';
     }).join('');
     const listHTML = mine.length ? '<ul class="elist">' + rows + '</ul>' : '<div class="empty-line">' + esc(cat) + ' 내역이 아직 없어요</div>';
 
-    let rateHTML = '';
-    if (!domestic) {
-      const rrows = t.rates.map((r) =>
-        '<li><span class="rdate">' + S.shortDate(r.date) + '</span>' +
-        '<button class="rtxt" type="button" data-act="edit-rate" data-id="' + r.id + '">' + esc(r.label) + ' <b>' + esc(r.text) + '</b></button>' +
-        '<span class="rbadge ' + (r.pay === 'card' ? 'card' : 'cash') + '">' + (r.pay === 'card' ? '카드' : '현금') + '</span>' +
-        '<button class="rdel" type="button" data-act="del-rate" data-id="' + r.id + '" aria-label="환율 메모 지우기">✕</button></li>').join('');
-      rateHTML = '<section class="rate" aria-label="환율 메모">' +
-        '<div class="rate-head"><h3>💱 환율 메모</h3><span>계산 메모용</span></div>' +
-        (t.rates.length ? '<ul>' + rrows + '</ul>' : '<p class="sum-empty" style="font-size:11.5px;color:var(--muted);margin-top:4px">환전하거나 카드로 낼 때마다 그날 환율을 적어 둬요.</p>') +
-        '<button class="rate-add" type="button" data-act="add-rate">＋ 환율 메모 추가</button>' +
-        '<div class="rate-note"><span>💡</span><span>환율은 메모용이에요 · 수수료 때문에 자동 환산하지 않아요</span></div>' +
-        '</section>';
-    }
-
     return '<div class="cats" role="tablist" aria-label="경비 분류">' + cats + '<button class="cat add" type="button" data-act="manage-cats" data-kind="expense" aria-label="분류 편집">＋</button></div>' +
+      '<div class="quickbar">' +
+        '<button class="qbtn main" type="button" data-act="add-expense">＋ 경비 추가</button>' +
+        '<button class="qbtn alt" type="button" data-act="receipt-capture">📷 영수증 인식</button>' +
+      '</div>' +
       '<section class="summary" aria-label="경비 합계">' + sumHTML + '</section>' +
       '<div class="sec-head"><h2>' + esc(cat) + ' 세부 내역</h2><span>' + mine.length + '건 · <b>' + esc(mine.length ? S.totalsText(catTotals) : '0') + '</b></span></div>' +
-      listHTML + rateHTML +
-      '<div class="stack-actions">' +
-        '<button class="addbtn" type="button" data-act="add-expense">＋ 경비 추가하기</button>' +
-        '<button class="aibtn" type="button" data-act="receipt-capture">📷 영수증 인식 (Gemini)</button>' +
-        '<p class="aiguide"><span class="ok">✓</span>고른 영수증 사진 1장만 그 순간에 읽고 저장하지 않아요 · 가족 사진은 절대 안 보내요</p>' +
-      '</div>';
+      listHTML;
   }
 
   /* ========================================================== ③ 짐목록 */
@@ -164,19 +149,18 @@
         (p.note ? '<span class="pnote">' + esc(p.note) + '</span>' : '') +
         '<button class="pedit" type="button" data-act="edit-pack" data-id="' + p.id + '" aria-label="수정">✎</button>' +
       '</li>').join('');
-    const listHTML = mine.length ? '<ul class="packlist">' + rows + '</ul>' : '<div class="empty-line">' + esc(cat) + ' 항목이 아직 없어요. 아래 ＋ 항목 추가로 넣어 보세요.</div>';
-    const others = S.state().trips.filter((x) => x.id !== t.id && x.packing.length);
-    const prevDesc = others.length ? '지난 여행 ' + others.length + '곳 중에서 골라 불러와요' : '다른 여행을 만들면 여기서 불러올 수 있어요';
+    const listHTML = mine.length ? '<ul class="packlist">' + rows + '</ul>' : '<div class="empty-line">' + esc(cat) + ' 항목이 아직 없어요. 위의 ＋ 항목 추가로 넣어 보세요.</div>';
     return '<div class="cats" role="tablist" aria-label="짐 분류">' + cats + '<button class="cat add" type="button" data-act="manage-cats" data-kind="packing" aria-label="분류 편집">＋</button></div>' +
+      '<div class="quickbar">' +
+        '<button class="qbtn main" type="button" data-act="add-pack">＋ 항목 추가</button>' +
+        '<button class="qbtn alt" type="button" data-act="load-prev-pack">이전 여행</button>' +
+      '</div>' +
       '<section class="pack-sum" aria-label="짐 준비 진행">' +
         '<div class="pack-top"><b>🎒 ' + esc(cat) + ' 챙기기</b><span><b>' + done + '</b> / ' + mine.length + ' 챙겼어요</span></div>' +
         '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
         '<p class="pack-sub">챙긴 건 초록색으로 체크돼요 · 안 챙긴 건 아래에 모여 있어요</p>' +
       '</section>' +
-      listHTML +
-      '<button class="padd" type="button" data-act="add-pack">＋ 항목 추가</button>' +
-      '<button class="loadprev" type="button" data-act="load-prev-pack"><span class="lp-ico">🧳</span><span class="lp-txt"><b>이전 여행 불러오기</b><small>' + esc(prevDesc) + '</small></span><span class="lp-arrow">›</span></button>' +
-      '<p class="lp-note"><span class="ok">✓</span>불러온 뒤에도 내 마음대로 고치고 더할 수 있어요</p>';
+      listHTML;
   }
 
   /* ========================================================== ④ 쇼핑리스트 */
@@ -215,15 +199,14 @@
         '</article>';
     }).join('');
     return '<div class="stores" role="tablist" aria-label="구매처">' + chips + '<button class="store add" type="button" data-act="manage-cats" data-kind="store" aria-label="구매처 편집">＋</button></div>' +
-      '<div class="actions">' +
-        '<a class="mapwide" href="' + esc(S.mapsSearchLink(store)) + '" target="_blank" rel="noopener">📍 근처 ' + esc(store) + ' (구글맵)</a>' +
-        '<button class="capbtn" type="button" data-act="shopping-capture">📷 캡쳐 올리기 (Gemini 분석)</button>' +
-        '<p class="capguide"><span class="ok">✓</span>캡쳐는 분석 후 사진첩에서 지워도 앱에 보관돼요</p>' +
+      '<div class="quickbar">' +
+        '<button class="qbtn main" type="button" data-act="add-shop">＋ 상품 추가</button>' +
+        '<button class="qbtn alt" type="button" data-act="shopping-capture">📷 캡쳐 올리기</button>' +
       '</div>' +
-      '<div class="shop-head"><h2>' + esc(store) + ' 살 것</h2><span><b>' + bought + '</b> / ' + mine.length + ' 샀어요</span></div>' +
-      (mine.length ? '<section class="plist" aria-label="쇼핑 상품">' + cards + '</section>' : '<div class="empty-line">' + esc(store) + '에서 살 것이 아직 없어요. 캡쳐를 올리거나 직접 추가해 보세요.</div>') +
-      '<div class="paddrow"><button class="addbtn" type="button" data-act="add-shop">＋ 상품 직접 추가하기</button></div>' +
-      '<p class="aiguide" style="margin-top:8px"><span class="ok">🔒</span>가족 여행 사진은 AI에 보내지 않고, 캡쳐·영수증 버튼을 누른 사진 1장만 Gemini로 읽어요</p>';
+      '<div class="shop-head"><h2>' + esc(store) + ' 살 것</h2>' +
+        '<div class="shop-right"><a class="shop-map" href="' + esc(S.mapsSearchLink(store)) + '" target="_blank" rel="noopener">📍 근처 ' + esc(store) + '</a>' +
+        '<span class="shop-cnt"><b>' + bought + '</b> / ' + mine.length + ' 샀어요</span></div></div>' +
+      (mine.length ? '<section class="plist" aria-label="쇼핑 상품">' + cards + '</section>' : '<div class="empty-line">' + esc(store) + '에서 살 것이 아직 없어요. 캡쳐를 올리거나 ＋ 상품 추가로 넣어 보세요.</div>');
   }
 
   /* ========================================================== 사진 업로드 */
@@ -612,15 +595,6 @@
     'pick-store': function (el) { ui().store = el.getAttribute('data-cat'); FT.App.render(); },
     'add-expense': function () { openExpenseForm(null); },
     'edit-expense': function (el) { openExpenseForm(el.getAttribute('data-id')); },
-    'add-rate': function () { openRateForm(null); },
-    'edit-rate': function (el) { openRateForm(el.getAttribute('data-id')); },
-    'del-rate': function (el) {
-      const t = trip(); const id = el.getAttribute('data-id');
-      const r = t.rates.find((x) => x.id === id);
-      if (!r) return;
-      S.deleteRate(t, id);
-      FT.UI.toast('환율 메모를 지웠어요', { actionLabel: '되돌리기', onAction: () => { t.rates.push(r); S.save('rate'); } });
-    },
     'manage-cats': function (el) { openCatManager(el.getAttribute('data-kind')); },
     'toggle-pack': function (el) { S.togglePacking(trip(), el.getAttribute('data-id')); },
     'add-pack': function () { openPackingForm(null); },
@@ -657,11 +631,17 @@
   });
 
   /* ------------------------------------------------ 경비 추가/수정 */
+  function rateMemoPlaceholder(cur) {
+    const code = cur || 'JPY';
+    const sample = code === 'KRW' ? '100엔 = 935원' : S.rateMemoText('935', code);
+    return code === 'KRW' ? '예: ' + sample : '예: 935 → ' + sample;
+  }
   function openExpenseForm(expId) {
     const t = trip();
+    const abroad = t.kind !== 'domestic';
     const ex = expId ? t.expenses.find((x) => x.id === expId) : null;
     const editing = !!ex;
-    const base = ex || { cat: ui().expCat, date: ui().day, name: '', amount: '', cur: defaultCur(t), pay: 'cash', memo: '' };
+    const base = ex || { cat: ui().expCat, date: ui().day, name: '', amount: '', cur: defaultCur(t), pay: 'cash', memo: '', rateMemo: '' };
     const catOpts = t.expenseCats.map((c) => '<option value="' + esc(c) + '"' + (c === base.cat ? ' selected' : '') + '>' + esc(c) + '</option>').join('');
     const sh = FT.UI.openSheet({
       kicker: editing ? '✎ 경비 고치기' : '💰 ' + esc(base.cat) + ' 경비 추가',
@@ -680,6 +660,7 @@
           '<label class="field"><span>날짜</span><select class="input" id="exDate">' + dateOptions(t, base.date) + '</select></label>' +
         '</div>' +
         '<label class="field"><span>짧은 메모 (선택)</span><input class="input" id="exMemo" maxlength="40" placeholder="예: 마이하마" value="' + esc(base.memo) + '"></label>' +
+        (abroad ? '<label class="field"><span>환율 메모 (선택)</span><input class="input" id="exRate" maxlength="30" placeholder="' + esc(rateMemoPlaceholder(base.cur)) + '" value="' + esc(base.rateMemo || '') + '"><small class="hint">직접 적는 메모예요 · 수수료 때문에 자동으로 환산하지 않아요</small></label>' : '') +
         (editing ? '<button class="btn danger sm" type="button" id="exDel" style="margin-top:9px">이 경비 지우기</button>' : '') +
         '<div class="sheet-foot">' +
           '<button class="btn primary" type="button" id="exSave">' + (editing ? '저장' : '이 경비 추가') + '</button>' +
@@ -701,6 +682,7 @@
       if (!name) { FT.UI.toast('어디에 썼는지 이름을 넣어 주세요'); return; }
       if (amtRaw === '' || isNaN(amount) || amount < 0) { FT.UI.toast('금액을 숫자로 넣어 주세요'); return; }
       const data = { name: name, amount: amount, cur: $('#exCur').value, pay: pay, cat: $('#exCat').value, date: $('#exDate').value, memo: $('#exMemo').value.trim() };
+      if (abroad && $('#exRate')) data.rateMemo = $('#exRate').value.trim();
       if (editing) S.updateExpense(t, ex.id, data);
       else S.addExpense(t, data);
       ui().expCat = data.cat; ui().lastCur = data.cur; ui().lastCat = data.cat;
@@ -714,49 +696,6 @@
         S.deleteExpense(t, ex.id); sh.close(); FT.UI.toast('경비를 지웠어요');
       });
     }
-  }
-
-  /* ------------------------------------------------ 환율 메모 추가/수정 */
-  function openRateForm(rateId) {
-    const t = trip();
-    const r = rateId ? t.rates.find((x) => x.id === rateId) : null;
-    const editing = !!r;
-    const base = r || { date: ui().day, label: '현금 환전', text: '', pay: 'cash' };
-    const sh = FT.UI.openSheet({
-      kicker: '💱 환율 메모',
-      title: editing ? '환율 메모 고치기' : '환율 메모 추가',
-      body: '' +
-        '<div class="row2">' +
-          '<label class="field"><span>날짜</span><select class="input" id="rtDate">' + dateOptions(t, base.date) + '</select></label>' +
-          '<label class="field"><span>어떻게 냈나요?</span><div class="seg" id="rtPay">' +
-            '<button type="button" data-v="cash" class="' + (base.pay !== 'card' ? 'on' : '') + '">현금</button>' +
-            '<button type="button" data-v="card" class="' + (base.pay === 'card' ? 'on' : '') + '">카드</button></div></label>' +
-        '</div>' +
-        '<label class="field"><span>메모 이름</span><input class="input" id="rtLabel" maxlength="20" value="' + esc(base.label) + '" placeholder="예: 현금 환전 · 카드 결제"></label>' +
-        '<label class="field"><span>환율</span><input class="input" id="rtText" maxlength="30" value="' + esc(base.text) + '" placeholder="예: 100엔 = 928원"></label>' +
-        '<div class="note-box warn">환율은 메모용이에요. 수수료가 붙기 때문에 자동으로 환산하지 않아요.</div>' +
-        '<div class="sheet-foot">' +
-          '<button class="btn primary" type="button" id="rtSave">' + (editing ? '저장' : '이 메모 추가') + '</button>' +
-          '<button class="btn ghost" type="button" id="rtCancel">취소</button>' +
-        '</div>'
-    });
-    const $ = (s) => sh.body.querySelector(s);
-    let pay = base.pay === 'card' ? 'card' : 'cash';
-    $('#rtPay').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-v]'); if (!b) return;
-      pay = b.getAttribute('data-v');
-      sh.body.querySelectorAll('#rtPay button').forEach((x) => x.classList.toggle('on', x === b));
-    });
-    $('#rtCancel').addEventListener('click', () => sh.close());
-    $('#rtSave').addEventListener('click', () => {
-      const text = $('#rtText').value.trim();
-      const label = $('#rtLabel').value.trim() || (pay === 'card' ? '카드 결제' : '현금 환전');
-      if (!text) { FT.UI.toast('환율을 적어 주세요 (예: 100엔 = 928원)'); return; }
-      const data = { date: $('#rtDate').value, label: label, text: text, pay: pay };
-      if (editing) S.updateRate(t, r.id, data); else S.addRate(t, data);
-      sh.close();
-      FT.UI.toast(editing ? '환율 메모를 고쳤어요' : '환율 메모를 추가했어요');
-    });
   }
 
   /* ------------------------------------------------ 분류/구매처 편집 */
@@ -1054,6 +993,7 @@
   }
 
   function openReceiptPreview(t, r) {
+    const abroad = t.kind !== 'domestic';
     const cats = t.expenseCats.concat(['쇼핑', '기타'].filter((c) => !t.expenseCats.includes(c)));
     const cat = cats.includes(r.category) ? r.category : (cats.includes(ui().expCat) ? ui().expCat : cats[0]);
     const dateVal = /^\d{4}-\d{2}-\d{2}$/.test(r.date || '') ? r.date : ui().day;
@@ -1076,6 +1016,7 @@
           '<label class="field"><span>날짜</span><input class="input" type="date" id="rcDate" value="' + esc(dateVal) + '"></label>' +
         '</div>' +
         '<label class="field"><span>짧은 메모</span><input class="input" id="rcMemo" maxlength="40" value="' + esc(r.memo || '') + '"></label>' +
+        (abroad ? '<label class="field"><span>환율 메모 (선택)</span><input class="input" id="rcRate" maxlength="30" placeholder="' + esc(rateMemoPlaceholder(cur)) + '"><small class="hint">직접 적는 메모예요 · 자동으로 환산하지 않아요</small></label>' : '') +
         '<div class="note-box">영수증 사진은 Gemini로 읽기만 하고 <b>어디에도 저장하지 않아요</b>. 가족 여행 사진과는 상관없어요.</div>' +
         '<div class="sheet-foot">' +
           '<button class="btn primary" type="button" id="rcSave">이 경비 저장하기</button>' +
@@ -1100,6 +1041,7 @@
         name: name, amount: amount, cur: $('#rcCur').value, pay: pay,
         cat: $('#rcCat').value, date: $('#rcDate').value || ui().day, memo: $('#rcMemo').value.trim()
       };
+      if (abroad && $('#rcRate')) data.rateMemo = $('#rcRate').value.trim();
       S.addExpense(t, data);
       ui().expCat = data.cat; ui().lastCur = data.cur; ui().lastCat = data.cat;
       sh.close();

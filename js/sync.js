@@ -54,8 +54,15 @@
   }
   function niceError(e) {
     const m = (e && e.message) ? e.message : String(e);
+    if (isOfflineError(e)) return '오프라인 저장됨 — 인터넷이 연결되면 다시 확인할 수 있어요';
     if (/Failed to fetch|NetworkError|Load failed|ERR_/i.test(m)) return '인터넷 연결과 웹 앱 주소를 확인해 주세요';
     return m;
+  }
+  /** 인터넷이 끊겨서 드라이브에 못 보내는 상황인지 (오류 대신 '오프라인 저장됨'으로 차분하게 표시) */
+  function isOfflineError(e) {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+    const m = (e && e.message) ? e.message : String(e || '');
+    return /Failed to fetch|NetworkError|Load failed|ERR_INTERNET_DISCONNECTED|ERR_NETWORK|ERR_CONNECTION/i.test(m);
   }
 
   async function getJson(params, timeoutMs) {
@@ -135,6 +142,11 @@
       if (opts && opts.silent !== true && FT.App && FT.App.refreshIfSettingsOpen) FT.App.refreshIfSettingsOpen();
       return { ok: true, rev: data.rev, updatedAt: data.updatedAt };
     } catch (e) {
+      if (isOfflineError(e)) {
+        setStatus('offline', '오프라인 저장됨');
+        if (opts && opts.silent !== true && FT.App && FT.App.refreshIfSettingsOpen) FT.App.refreshIfSettingsOpen();
+        return { ok: false, error: 'offline' };
+      }
       setStatus('error', e.message || String(e));
       return { ok: false, error: e.message || String(e) };
     } finally {
@@ -168,13 +180,31 @@
       if (remoteAt > Number(local.updatedAt || 0) + 1500) return r;
       return null;
     } catch (e) {
-      setStatus('error', e.message || String(e));
+      if (isOfflineError(e)) setStatus('offline', '오프라인 저장됨');
+      else setStatus('error', e.message || String(e));
       return null;
     }
   }
 
+  /* 오프라인이 되면 차분한 '오프라인 저장됨' 상태로, 인터넷이 돌아오면 밀린 기록을 다시 보낸다 */
+  if (typeof window !== 'undefined') {
+    window.addEventListener('offline', () => {
+      if (isConfigured() && !FT.Store.isDemo()) setStatus('offline', '오프라인 저장됨');
+    });
+    window.addEventListener('online', () => {
+      if (isConfigured() && !FT.Store.isDemo()) schedulePush();
+    });
+  }
+
+  function statusText() {
+    if (status.state === 'off') return '아직 연결 확인 전이에요';
+    if (status.state === 'offline') return '오프라인 저장됨 — 이 기기에 저장했어요 (인터넷이 되면 드라이브로 보내요)';
+    return status.message || '';
+  }
+
   FT.Sync = {
-    cfg: cfg, isConfigured: isConfigured, getStatus: getStatus, setStatus: setStatus,
+    cfg: cfg, isConfigured: isConfigured, getStatus: getStatus, setStatus: setStatus, statusText: statusText,
+    isOfflineError: isOfflineError,
     getJson: getJson, postJson: postJson,
     health: health, pushNow: pushNow, pullNow: pullNow, schedulePush: schedulePush,
     checkRemoteNewer: checkRemoteNewer

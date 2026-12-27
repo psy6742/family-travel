@@ -151,8 +151,22 @@
     if (ui.mapView !== 'world' && ui.mapView !== 'korea') ui.mapView = 'world';
   }
 
+  /* v1.0.1 — 사용자가 모드를 직접 고른 적이 없으면 기기 폭으로 첫 모드를 정한다:
+     가로 900px 이상(또는 아이패드·태블릿) → 아이 모드, 폰(< 900px) → 어른 모드.
+     한 번 고른 모드는 setSettings({mode})로 저장되어 화면 크기와 관계없이 우선 유지된다. */
+  let autoMode = null;
+  function defaultMode() {
+    const w = (typeof window !== 'undefined' && window.innerWidth) || (document.documentElement && document.documentElement.clientWidth) || 0;
+    const ua = navigator.userAgent || '';
+    const iPad = /iPad/.test(ua) || (/Macintosh/.test(ua) && typeof document !== 'undefined' && 'ontouchend' in document);
+    const tabletUa = /Android/i.test(ua) && !/Mobile/i.test(ua);
+    return (w >= 900 || iPad || tabletUa) ? 'kid' : 'adult';
+  }
   function mode() {
-    return S.getSettings().mode === 'kid' ? 'kid' : 'adult';
+    const picked = S.getSettings().mode;
+    if (picked === 'kid' || picked === 'adult') return picked;
+    if (!autoMode) autoMode = defaultMode();
+    return autoMode;
   }
 
   /* ====================================================== shell HTML */
@@ -304,7 +318,8 @@
       navigator.serviceWorker.register('sw.js').catch(() => {});
     }
 
-    // 드라이브에 더 새 기록이 있으면 알려 주기
+    // 드라이브에 더 새 기록이 있으면 알려 주기 (오프라인이면 차분한 '오프라인 저장됨' 상태만 둔다)
+    if (navigator.onLine === false && FT.Sync.isConfigured() && !S.isDemo()) FT.Sync.setStatus('offline', '오프라인 저장됨');
     if (FT.Sync.isConfigured() && !S.isDemo()) {
       FT.Sync.checkRemoteNewer().then(async (remote) => {
         if (!remote) return;
@@ -330,8 +345,7 @@
   App.refreshIfSettingsOpen = function () {
     const st = document.getElementById('setStatus');
     if (!st) return;
-    const s = FT.Sync.getStatus();
-    st.textContent = s.state === 'off' ? '아직 연결 확인 전이에요' : (s.message || '');
+    st.textContent = FT.Sync.statusText();
   };
 
   App.setMode = function (m) {
@@ -545,7 +559,7 @@
           '<label class="field"><span>가족 코드</span><input class="input" id="setCode" autocomplete="off" placeholder="예: 1234" value="' + esc(s.familyCode) + '"></label>' +
           '<div class="field"><span>연결 상태</span><button class="btn soft sm" type="button" id="btnHealth" style="width:100%">연결 확인</button></div>' +
         '</div>' +
-        '<div class="note-box" id="setStatus">' + esc(FT.Sync.getStatus().state === 'off' ? '아직 연결 확인 전이에요' : (FT.Sync.getStatus().message || '')) + '</div>' +
+        '<div class="note-box" id="setStatus">' + esc(FT.Sync.statusText()) + '</div>' +
         '<div class="btn-row" style="margin-top:8px">' +
           '<button class="btn soft sm" type="button" id="btnPush">⬆️ 드라이브로 보내기</button>' +
           '<button class="btn soft sm" type="button" id="btnPull">⬇️ 드라이브에서 불러오기</button>' +
@@ -604,6 +618,7 @@
       st.className = 'note-box'; st.textContent = '드라이브로 보내는 중…';
       const r = await FT.Sync.pushNow();
       if (r.ok) { st.className = 'note-box'; st.innerHTML = '<b>드라이브에 저장했어요.</b> (rev ' + esc(r.rev || '') + ')'; toast('드라이브에 저장했어요'); }
+      else if (r.error === 'offline') { st.className = 'note-box'; st.textContent = '오프라인 저장됨 — 이 기기에 저장했어요 (인터넷이 되면 드라이브로 보내요)'; }
       else { st.className = 'note-box err'; st.textContent = r.error === 'empty' ? '보낼 여행 기록이 없어요' : r.error === 'not_configured' ? 'Apps Script 주소와 가족 코드를 먼저 넣어 주세요' : (r.error || '보내지 못했어요'); }
     });
     $('#btnPull').addEventListener('click', async () => {
