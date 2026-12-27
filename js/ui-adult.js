@@ -1252,10 +1252,13 @@
      · 성공: 원어·우리말·가격·구매처·메모·캡처 썸네일을 미리 채워 확인·수정 후 저장
      · 실패/타임아웃/키 없음: 이유를 배너로 띄우고 캡처는 붙인 채 수동 입력해 저장
      사용자가 고른 이미지 1장만 그 순간에 보낸다 (가족 사진은 절대 거치지 않음) */
+  /* v1.1.2 — 모델당 12초 빠른 폴백: 총 상한(FT.AI.TOTAL_TIMEOUT_MS, ~24초) */
+  function totalTimeoutSec() { return Math.round((Number((FT.AI.TOTAL_TIMEOUT_MS)) || 24000) / 1000); }
+  function perModelTimeoutSec() { return Math.round((Number((FT.AI.PER_MODEL_TIMEOUT_MS)) || 12000) / 1000); }
   function captureErrText(e) {
     const code = e && e.code;
     const status = e && e.status;
-    if (code === 'TIMEOUT') return '35초 안에 응답이 없어 자동 분석을 멈췄어요. 캡처는 그대로 붙여 두었으니 아래에 직접 적어 저장해 주세요.';
+    if (code === 'TIMEOUT') return '빠른 모델로 자동 전환했지만 ' + totalTimeoutSec() + '초 안에 응답이 없어 자동 분석을 멈췄어요. 캡처는 그대로 붙여 두었으니 아래에 직접 적어 저장해 주세요.';
     if (code === 'EMPTY') return '읽은 내용이 비어 있어요. 캡처는 그대로 붙여 두었으니 아래에 직접 적어 저장해 주세요.';
     if (code === 'NO_KEY') return 'Gemini API 키가 없어요. 설정(⚙️)에서 키를 넣으면 캡처를 자동으로 읽어 줘요.';
     if (status === 404) return '지금 쓸 수 있는 Gemini 모델을 찾지 못했어요. 직접 적어 저장하거나 잠시 뒤 다시 해 보세요.';
@@ -1278,7 +1281,7 @@
     if (!cause) {
       const code = error && error.code;
       const status = error && error.status;
-      if (code === 'TIMEOUT') cause = '35초 타임아웃';
+      if (code === 'TIMEOUT') cause = perModelTimeoutSec() + '초 타임아웃';
       else if (code === 'NO_KEY') cause = 'API 키 없음';
       else if (code === 'CANCELLED') cause = '취소';
       else if (code === 'NETWORK') cause = '네트워크 오류';
@@ -1290,7 +1293,11 @@
       else cause = '오류';
     }
     const sec = elapsedText(Date.now() - started);
-    return { model: model, sec: sec, cause: cause, prefix: (model ? model + ' · ' : '') + sec + ' · ' + cause };
+    // v1.1.2 — 성공 전 실패한 모델 이력 (예: 2.5-flash 타임아웃 → 2.5-flash-lite 성공 같은 식의 진단)
+    const fails = (FT.AI.lastFailures && FT.AI.lastFailures()) || [];
+    const before = fails.length > 1 ? fails.slice(0, -1) : [];
+    const hist = before.length ? ' · 이전 시도: ' + before.map((f) => String(f.model || '').replace(/^gemini-/, '') + ' ' + (f.cause || '')).join(' → ') : '';
+    return { model: model, sec: sec, cause: cause, prefix: (model ? model + ' · ' : '') + sec + ' · ' + cause + hist };
   }
 
   async function shoppingCapture() {
@@ -1328,7 +1335,7 @@
           '<div class="ai-wait-main"><b>분석 중… <span id="capSec">0</span>초</b><span id="capPhase">이미지를 가볍게 줄이는 중…</span></div>' +
         '</div>' +
         '<div class="ai-model" id="capModel">모델: ' + esc(FT.AI.currentModel ? FT.AI.currentModel() : '') + '</div>' +
-        '<div class="note-box">보통 2~6초면 끝나요. 35초가 지나면 멈추고 직접 적을 수 있게 바로 넘어가요.</div>' +
+        '<div class="note-box">보통 2~5초면 끝나요. 느리면 다른 빠른 모델로 자동 전환해요…</div>' +
         '<div class="sheet-foot"><button class="btn ghost" type="button" id="capCancel">취소하고 직접 입력</button></div>',
       onClose: () => { if (!done) { userClosed = true; try { ctrl.abort(); } catch (e) { /* ignore */ } } }
     });
@@ -1351,7 +1358,7 @@
 
     let result = null, error = null;
     try {
-      const apiImg = await FT.AI.shrinkImage(file);   // 긴 변 1280px · JPEG 0.78 이하
+      const apiImg = await FT.AI.shrinkImage(file);   // 긴 변 1024px · JPEG 0.72 이하
       if (cancelled || userClosed) throw Object.assign(new Error('cancelled'), { code: 'CANCELLED' });
       result = await FT.AI.extractShopping({
         dataUrl: apiImg.dataUrl, tripKind: t.kind, store: focusStore, stores: t.stores.slice(),
@@ -1408,7 +1415,7 @@
     if (!files.length) return;
     FT.UI.toast('영수증을 읽는 중… (잠시만요)');
     try {
-      const img = await FT.AI.shrinkImage(files[0]);   // 긴 변 1280px · JPEG 0.78 이하
+      const img = await FT.AI.shrinkImage(files[0]);   // 긴 변 1024px · JPEG 0.72 이하
       const r = await FT.AI.parseReceipt({
         dataUrl: img.dataUrl,
         tripYear: String(t.start || '').slice(0, 4) || String(new Date().getFullYear()),
