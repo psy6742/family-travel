@@ -163,8 +163,8 @@
     return (w >= 900 || iPad || tabletUa) ? 'kid' : 'adult';
   }
   function mode() {
-    const picked = S.getSettings().mode;
-    if (picked === 'kid' || picked === 'adult') return picked;
+    const st = S.getSettings();
+    if (st.modeChosen && (st.mode === 'kid' || st.mode === 'adult')) return st.mode;
     if (!autoMode) autoMode = defaultMode();
     return autoMode;
   }
@@ -349,7 +349,7 @@
   };
 
   App.setMode = function (m) {
-    S.setSettings({ mode: m === 'kid' ? 'kid' : 'adult' });
+    S.setSettings({ mode: m === 'kid' ? 'kid' : 'adult', modeChosen: true });
     render();
     window.scrollTo(0, 0);
   };

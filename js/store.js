@@ -127,17 +127,22 @@
     if (settingsCache) return settingsCache;
     let o = {};
     try { o = JSON.parse(localStorage.getItem(SET_KEY) || '{}') || {}; } catch (e) { o = {}; }
-    settingsCache = {
-      geminiKey: String(o.geminiKey || ''),
-      appsUrl: String(o.appsUrl || ''),
-      familyCode: String(o.familyCode || ''),
-      // 사용자가 직접 고른 모드만 저장한다 — 빈 값이면 아래 화면 폭에 따라 첫 모드를 정한다 (v1.0.1)
-      mode: (o.mode === 'kid' || o.mode === 'adult') ? o.mode : '',
-      deviceId: String(o.deviceId || uid('dev')),
-      lastSyncAt: Number(o.lastSyncAt || 0),
-      lastRev: Number(o.lastRev || 0),
-      syncState: String(o.syncState || '')
-    };
+    {
+      const chosen = o.modeChosen === true || (o.mode === 'kid' && o.modeChosen === undefined);
+      settingsCache = {
+        geminiKey: String(o.geminiKey || ''),
+        appsUrl: String(o.appsUrl || ''),
+        familyCode: String(o.familyCode || ''),
+        // 사용자가 직접 고른 모드만 우선 유지한다. 예전 버전이 자동으로 적어 둔 mode:'adult'(modeChosen 없음)는 무시하고
+        // 화면 폭으로 첫 모드를 정한다 — 예전에 고른 'kid'는 직접 고른 것으로 본다 (v1.0.1)
+        mode: chosen ? (o.mode === 'kid' ? 'kid' : 'adult') : '',
+        modeChosen: chosen,
+        deviceId: String(o.deviceId || uid('dev')),
+        lastSyncAt: Number(o.lastSyncAt || 0),
+        lastRev: Number(o.lastRev || 0),
+        syncState: String(o.syncState || '')
+      };
+    }
     if (!o.deviceId) saveSettings();
     return settingsCache;
   }
