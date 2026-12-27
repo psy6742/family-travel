@@ -59,8 +59,9 @@
     return m;
   }
   /** 인터넷이 끊겨서 드라이브에 못 보내는 상황인지 (오류 대신 '오프라인 저장됨'으로 차분하게 표시) */
+  function isOffline() { return typeof navigator !== 'undefined' && navigator.onLine === false; }
   function isOfflineError(e) {
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+    if (isOffline()) return true;
     const m = (e && e.message) ? e.message : String(e || '');
     return /Failed to fetch|NetworkError|Load failed|ERR_INTERNET_DISCONNECTED|ERR_NETWORK|ERR_CONNECTION/i.test(m);
   }
@@ -68,6 +69,7 @@
   async function getJson(params, timeoutMs) {
     const c = cfg();
     if (!c.url || !c.code) throw new Error('설정(⚙️)에서 Apps Script 주소와 가족 코드를 먼저 넣어 주세요.');
+    if (isOffline()) throw new Error('오프라인 저장됨 — 인터넷이 연결되면 다시 확인할 수 있어요');
     const q = Object.assign({ code: c.code }, params || {});
     const qs = Object.keys(q).map((k) => encodeURIComponent(k) + '=' + encodeURIComponent(q[k])).join('&');
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -88,6 +90,7 @@
   async function postJson(body, timeoutMs) {
     const c = cfg();
     if (!c.url || !c.code) throw new Error('설정(⚙️)에서 Apps Script 주소와 가족 코드를 먼저 넣어 주세요.');
+    if (isOffline()) throw new Error('오프라인 저장됨 — 인터넷이 연결되면 다시 확인할 수 있어요');
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || 20000) : null;
     let res;
@@ -124,6 +127,8 @@
   async function pushNow(opts) {
     if (!isConfigured()) return { ok: false, error: 'not_configured' };
     if (FT.Store.isDemo()) return { ok: false, error: 'demo' };
+    // 오프라인이면 서버를 부르지 않고 기기에만 저장된 상태로 둔다 (에러 아님)
+    if (isOffline()) { setStatus('offline', '오프라인 저장됨'); return { ok: false, error: 'offline' }; }
     const st = FT.Store.realState();
     if (!st.trips.length) return { ok: false, error: 'empty' };
     if (pushing) return { ok: false, error: 'busy' };
@@ -162,7 +167,7 @@
   }
 
   function schedulePush() {
-    if (!isConfigured() || FT.Store.isDemo()) return;
+    if (!isConfigured() || FT.Store.isDemo() || isOffline()) return;
     if (pushTimer) clearTimeout(pushTimer);
     pushTimer = setTimeout(() => {
       pushTimer = null;
@@ -172,6 +177,7 @@
 
   async function checkRemoteNewer() {
     if (!isConfigured()) return null;
+    if (isOffline()) { setStatus('offline', '오프라인 저장됨'); return null; }
     try {
       const r = await pullNow();
       if (!r.exists) return null;
