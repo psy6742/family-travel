@@ -140,7 +140,7 @@ b,strong{font-weight:700}
 
 .icards{display:flex;flex-direction:column;gap:9px}
 .icard{position:relative;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:11px 12px 10px;box-shadow:var(--shadow);cursor:pointer}
-.icard-top{display:flex;align-items:center;gap:8px;min-height:34px}
+.icard-top{display:flex;align-items:center;gap:8px}
 .time{flex:none;height:24px;padding:0 8px;border-radius:9px;background:var(--soft);color:var(--deep);font-family:'Gowun Dodum',sans-serif;font-size:13.5px;
   display:inline-flex;align-items:center;letter-spacing:.01em;white-space:nowrap}
 .time.none{background:var(--sand-soft);color:var(--muted);font-family:'Gowun Dodum',sans-serif;font-size:11px;font-weight:700}
@@ -904,8 +904,8 @@ body.dragging-order .drag-handle{cursor:grabbing}
 .drag-handle.has-emoji{font-family:'Noto Color Emoji','Gowun Dodum',sans-serif;font-size:18px;font-weight:400;letter-spacing:0;color:var(--ink)}
 /* v1.1.8 — 이모지 알약은 34×34 정사각형으로 넓혀 이모지가 밖으로 삐져나오지 않게
    v1.1.9 — 이모지 없는 카드의 ≡ 알약도 똑같이 34×34 정사각형 → 시간 알약·장소명 세로선이 카드마다 같이 정렬 */
-.drag-handle.has-emoji.is-emoji{width:34px;height:34px;margin:0;border-radius:11px;padding:0;overflow:visible}
-.icard .drag-handle{width:34px;height:34px;margin:0;border-radius:11px;padding:0;font-size:17px}
+.drag-handle.has-emoji.is-emoji{width:34px;height:34px;margin:-3px 0;border-radius:11px;padding:0;overflow:visible}
+.icard .drag-handle{width:34px;height:34px;margin:-3px 0;border-radius:11px;padding:0;font-size:17px}
 .icard .drag-handle.has-emoji{font-size:18px}
 .dh-emoji{display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:18px;line-height:1;font-family:'Noto Color Emoji',sans-serif;overflow:visible}
 .place-row{display:flex;align-items:center;gap:6px}
