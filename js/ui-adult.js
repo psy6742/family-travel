@@ -47,10 +47,10 @@
   function dateOptions(t, selected) {
     return t.days.map((d) => '<option value="' + d + '"' + (d === selected ? ' selected' : '') + '>' + S.dateWithWeek(d) + '</option>').join('');
   }
-  /* v1.1.6 — 일정 추가/수정 모달 날짜 선택: 여행 날짜들 + 📌 미정 (가고 싶은 곳) */
+  /* v1.1.7 — 일정 추가/수정 모달 날짜 선택: 📌 미정 (가고 싶은 곳)을 맨 첫 번째로 (일정 탭 날짜 칩 순서와 통일) */
   function itemDateOptions(t, selected) {
-    return dateOptions(t, selected) +
-      '<option value="' + S.UNDECIDED + '"' + (selected === S.UNDECIDED ? ' selected' : '') + '>📌 미정 (가고 싶은 곳)</option>';
+    return '<option value="' + S.UNDECIDED + '"' + (selected === S.UNDECIDED ? ' selected' : '') + '>📌 미정 (가고 싶은 곳)</option>' +
+      dateOptions(t, selected);
   }
   /* v1.0.2 — 경비 날짜: 여행 전 → 날짜순 → 여행 후 */
   function expenseDateOptions(t, selected) {
@@ -120,8 +120,8 @@
           '<span class="ph-count">사진 ' + photos.length + '장</span>' +
         '</div>'
       : '';
-    // v1.1 — ≡ 핸들을 끌어 이 날 일정 순서를 바꾼다
-    const handle = '<span class="drag-handle" data-act="drag-handle" data-drag="items" data-id="' + it.id + '" role="button" aria-label="드래그해서 순서 바꾸기" title="드래그해서 순서 바꾸기">≡</span>';
+    // v1.1.7 — 아이템에 이모지가 있으면 ≡ 자리에 이모지를 (없으면 기존 ≡), 드래그 기능은 그대로
+    const handle = '<span class="drag-handle' + (it.emoji ? ' has-emoji' : '') + '" data-act="drag-handle" data-drag="items" data-id="' + it.id + '" role="button" aria-label="드래그해서 순서 바꾸기" title="드래그해서 순서 바꾸기">' + (it.emoji ? '<span class="dh-emoji" aria-hidden="true">' + esc(it.emoji) + '</span>' : '≡') + '</span>';
     // v1.1.6 — 📌 미정 카드: 원하는 날짜로 한 번에 옮기기 (네이티브 <select> 가 덮인 버튼 · 카드 클릭=일정 고치기와 겹치지 않게 data-native)
     const moveRow = undecided
       ? '<div class="move-row"><label class="move-date" data-native="1">' +
@@ -135,7 +135,8 @@
       '<div class="icard-top">' + handle + time +
         '<div class="icard-ttl"><h3>' + esc(it.place) + '</h3>' + (it.memo ? '<p class="icard-sub">' + esc(it.memo) + '</p>' : '') + '</div>' +
         camBtn +
-        '<a class="mapbtn" href="' + esc(link) + '" target="_blank" rel="noopener">📍 구글맵</a>' +
+        // v1.1.7 — 숙소 바의 📍 버튼처럼 작은 아이콘 알약만 (글자 '구글맵' 없음 · 클릭 링크는 그대로)
+        '<a class="mapbtn mapico" href="' + esc(link) + '" target="_blank" rel="noopener" aria-label="구글맵" title="구글맵">📍</a>' +
       '</div>' +
       photoRow +
       moveRow +
@@ -198,10 +199,11 @@
     }
     const savedRec = recLoad(t);
     const recSavedN = savedRec ? recCountSaved(savedRec) : 0;
-    const quick = '<div class="quickbar three">' +
+    const quick = '<div class="quickbar four">' +
       '<button class="qbtn main" type="button" data-act="add-item">＋ 일정 추가</button>' +
       '<button class="qbtn alt" type="button" data-act="paste-schedule">붙여 넣기</button>' +
       '<button class="qbtn rec" type="button" data-act="recommend-open">✨ 추천 일정' + (recSavedN ? '<span class="rec-badge" aria-label="저장된 추천 ' + recSavedN + '개">' + recSavedN + '</span>' : '') + '</button>' +
+      '<button class="qbtn map" type="button" data-act="open-map" aria-label="일정 지도 열기">🗺️ 지도</button>' +
       '</div>';
     return chipsBar + quick + head + stayBar + cards;
   }
@@ -557,6 +559,7 @@
     'add-stay': function (el) { openStayForm(null, el.getAttribute('data-date') || ui().day); },
     'edit-stay': function (el) { openStayForm(el.getAttribute('data-id'), el.getAttribute('data-date') || ui().day); },
     'swap-day': function () { openSwapSheet(); },
+    'open-map': function () { if (FT.TravelMap) FT.TravelMap.open({ mode: 'adult', day: ui().day }); },
     'drag-handle': function () { /* 드래그는 pointer 이벤트로 처리 */ }
   });
 
@@ -565,7 +568,7 @@
     const t = trip();
     const it = itemId ? t.itinerary.find((x) => x.id === itemId) : null;
     const editing = !!it;
-    const base = it || { date: ui().day, time: '', place: '', memo: '', mapUrl: '' };
+    const base = it || { date: ui().day, time: '', place: '', memo: '', mapUrl: '', emoji: '' };
     const startLabel = base.date === S.UNDECIDED ? '📌 미정' : S.dateWithWeek(base.date);
     const sh = FT.UI.openSheet({
       kicker: editing ? '✎ 일정 고치기' : '＋ ' + startLabel + ' 일정',
@@ -575,7 +578,11 @@
           '<label class="field"><span>날짜</span><select class="input" id="itDate">' + itemDateOptions(t, base.date) + '</select></label>' +
           '<label class="field"><span>시간 (선택)</span><input class="input" id="itTime" inputmode="numeric" placeholder="830 · 14 · 2시" value="' + esc(base.time || '') + '"></label>' +
         '</div>' +
-        '<label class="field"><span>장소 이름 (필수)</span><input class="input" id="itPlace" maxlength="50" placeholder="예: 나리타공항 도착" value="' + esc(base.place || '') + '"></label>' +
+        // v1.1.7 — 장소 이름 왼쪽에 작은 정사각형 이모지 입력칸 [ ≡ ][ 장소명 ] (추가되는 줄 0줄 · 비워 두면 흐릿한 ≡)
+        '<div class="field"><span>장소 이름 (필수)</span><div class="place-row">' +
+          '<input class="input place-emoji" id="itEmoji" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="≡" aria-label="일정 이모지 (선택 · 한 글자)" title="이모지 1개 (비워 두면 ≡)" value="' + esc(base.emoji || '') + '">' +
+          '<input class="input place-name" id="itPlace" maxlength="50" placeholder="예: 오다이바 레고랜드" aria-label="장소 이름" value="' + esc(base.place || '') + '">' +
+        '</div></div>' +
         '<label class="field"><span>짧은 메모 (선택)</span><input class="input" id="itMemo" maxlength="80" placeholder="예: 제2터미널 · 스카이라이너" value="' + esc(base.memo || '') + '"></label>' +
         '<label class="field"><span>구글맵 링크 (선택)</span><input class="input" id="itMap" inputmode="url" placeholder="비워 두면 장소 이름으로 자동 검색해요" value="' + esc(base.mapUrl || '') + '"></label>' +
         (editing ? '<div class="btn-row" style="margin-top:8px">' +
@@ -599,6 +606,15 @@
     };
     $('#itTime').addEventListener('blur', fmtTimeInput);
     $('#itTime').addEventListener('change', fmtTimeInput);
+    // v1.1.7 — 이모지 입력칸: 첫 grapheme cluster(이모지 1개)만 남긴다 (IME 조합 중에는 건드리지 않음)
+    const emojiEl = $('#itEmoji');
+    const tidyEmoji = () => {
+      const g = S.firstGrapheme(emojiEl.value);
+      if (emojiEl.value !== g) emojiEl.value = g;
+    };
+    emojiEl.addEventListener('input', (e) => { if (e.isComposing) return; tidyEmoji(); });
+    emojiEl.addEventListener('compositionend', tidyEmoji);
+    emojiEl.addEventListener('blur', tidyEmoji);
     function saveItem(closeAfter) {
       const place = $('#itPlace').value.trim();
       if (!place) { FT.UI.toast('장소 이름은 꼭 넣어 주세요'); return; }
@@ -607,7 +623,8 @@
       if (time === null) { FT.UI.toast('시간은 830 · 14 · 2시 처럼 숫자만 넣어도 돼요'); return; }
       const data = {
         date: $('#itDate').value, time: time, place: place,
-        memo: $('#itMemo').value.trim(), mapUrl: $('#itMap').value.trim()
+        memo: $('#itMemo').value.trim(), mapUrl: $('#itMap').value.trim(),
+        emoji: S.firstGrapheme(emojiEl.value)
       };
       if (editing) {
         ui().day = data.date;
@@ -623,7 +640,7 @@
         FT.UI.toast(data.date === S.UNDECIDED ? '📌 미정에 담았어요' : '일정을 추가했어요');
       } else {
         // 계속 추가 — 날짜는 유지하고 입력 칸만 비워 바로 다음 일정을 적을 수 있게
-        $('#itPlace').value = ''; $('#itTime').value = ''; $('#itMemo').value = ''; $('#itMap').value = '';
+        $('#itPlace').value = ''; $('#itTime').value = ''; $('#itMemo').value = ''; $('#itMap').value = ''; emojiEl.value = '';
         FT.UI.toast(data.date === S.UNDECIDED ? '📌 미정에 담았어요!' : '추가했어요!');
         try { $('#itPlace').focus(); } catch (e) { /* ignore */ }
       }

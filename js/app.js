@@ -252,6 +252,8 @@
         '<nav class="pad-tabs" aria-label="아이 모드 탭">' +
           '<button class="pad-tab' + (App.ui.kidTab === 'schedule' ? ' on' : '') + '" type="button" data-act="kid-tab" data-tab="schedule"><span class="ti">📅</span>일정</button>' +
           '<button class="pad-tab' + (App.ui.kidTab === 'map' ? ' on' : '') + '" type="button" data-act="kid-tab" data-tab="map"><span class="ti">🗺️</span>추억 지도</button>' +
+          // v1.1.7 — 아이도 같은 🗺️ 일정 지도를 읽기 전용으로 볼 수 있는 버튼
+          '<button class="pad-tab maptab" type="button" data-act="kid-map-open" aria-label="일정 지도 열기" title="일정 지도 열기"><span class="ti">🗺️</span>지도</button>' +
         '</nav>' +
         '<div class="pad-right">' +
           '<span class="pad-privacy"><span class="lk">🔒</span>우리 가족만 보는 사진이에요</span>' +

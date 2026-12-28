@@ -971,6 +971,10 @@
       ui().kidItem = clampItem(next, items.length);
       FT.App.render();
     },
+    // v1.1.7 — 아이 모드에서도 같은 🗺️ 일정 지도 (읽기 전용 · 📌 미정 제외)
+    'kid-map-open': function () {
+      if (FT.TravelMap) FT.TravelMap.open({ mode: 'kid', day: ui().day });
+    },
     'kid-zoom': function (el) {
       const c = FT.Kid && FT.Kid.getMapCtl ? FT.Kid.getMapCtl() : null;
       if (!c) return;

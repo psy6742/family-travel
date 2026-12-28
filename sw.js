@@ -1,4 +1,4 @@
-/* 우리 가족 여행 기록 — 오프라인에서도 열리는 PWA 서비스 워커 (v1.1.6)
+/* 우리 가족 여행 기록 — 오프라인에서도 열리는 PWA 서비스 워커 (v1.1.7)
    · 글꼴(Gowun Dodum) · 아이콘 · 지도 SVG(대한민국 중심 세계지도 · 시·군·구 우리나라 지도) · 엽서/캡쳐 · 모든 CSS/JS 를 한 번에 캐시한다
    · 페이지는 네트워크 우선(오프라인이면 캐시), 정적 파일은 캐시 우선
    · activate 는 family-travel- 접두사의 옛 캐시만 지운다 (다른 앱 캐시 보호)
@@ -17,19 +17,26 @@
      · 쇼핑 상품 수정 창의 📷 캡처 다시 붙이기
    · v1.1.6: 쇼핑 캡처 드라이브 복원을 최대 4장 동시 워커 풀로 + 1장 받을 때마다 즉시 화면 표시(onProgress)
      · ✨ 추천 일정 조건·결과·체크 상태 localStorage(ft_rec_last:<tripId>) 자동 저장·복원 + 버튼 배지
-     · 📌 미정(날짜 미정 가고 싶은 곳) 왼쪽 고정 칩 · 카드 날짜로 옮기기 ▾ · 추천 결과 미정으로 담기 · 아이 모드 미정 제외 */
-const CACHE = 'family-travel-v1.1.6';
+     · 📌 미정(날짜 미정 가고 싶은 곳) 왼쪽 고정 칩 · 카드 날짜로 옮기기 ▾ · 추천 결과 미정으로 담기 · 아이 모드 미정 제외
+   · v1.1.7: 세부 일정 카드 📍 아이콘 알약 · ≡ 자리 이모지(장소명 왼쪽 정사각형 입력칸) · 일정 추가/수정 날짜 맨 위 📌 미정
+     · 🗺️ 일정 지도(③ 미니멀 OpenStreetMap · Leaflet 로컬 벤더 vendor/leaflet.* · Nominatim 1초 간격 좌표 검색·저장)
+     · 아이 모드 읽기 전용 일정 지도(위치 수정 숨김 · 📌 미정 제외 · 큰 글씨)
+     · 외부 OSM 타일·Nominatim 요청은 프리캐시하지 않고 서비스 워커가 건드리지 않는다 */
+const CACHE = 'family-travel-v1.1.7';
 const CORE = [
   './',
   './index.html',
   './manifest.json',
   './css/style.css',
+  './vendor/leaflet.css',
+  './vendor/leaflet.js',
   './js/geo-data.js',
   './js/parser.js',
   './js/store.js',
   './js/sync.js',
   './js/photos.js',
   './js/ai.js',
+  './js/travel-map.js',
   './js/demo.js',
   './js/ui-kid.js',
   './js/ui-adult.js',

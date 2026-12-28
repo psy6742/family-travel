@@ -42,6 +42,34 @@
   function uid(prefix) {
     return (prefix || 'id') + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   }
+  /* v1.1.7 — 일정 이모지: 키보드로 넣은 이모지 1개(첫 grapheme cluster)만 보관 */
+  function firstGrapheme(v) {
+    const s = String(v == null ? '' : v).trim();
+    if (!s) return '';
+    try {
+      if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+        const seg = new Intl.Segmenter('ko', { granularity: 'grapheme' });
+        for (const part of seg.segment(s)) return part.segment;
+      }
+    } catch (e) { /* fallback */ }
+    const cp = Array.from(s);
+    let out = cp[0] || '';
+    for (let i = 1; i < cp.length; i++) {
+      const c = cp[i];
+      const code = c.codePointAt(0);
+      const mark = /[\uFE0E\uFE0F\u20E3\u200D]/.test(c) || (code >= 0x1F3FB && code <= 0x1F3FF);
+      let comb = mark;
+      try { comb = comb || /\p{Mark}/u.test(c); } catch (e) { /* ignore */ }
+      if (comb || out.endsWith('\u200D')) out += c;
+      else break;
+    }
+    return out;
+  }
+  function numOrNull(v) {
+    if (v == null || v === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
   function curSym(code) { return (CUR_MAP[code] && CUR_MAP[code].sym) || (code ? code + ' ' : ''); }
   function curName(code) { return (CUR_MAP[code] && CUR_MAP[code].name) || code || ''; }
   function fmtNum(n) {
@@ -205,6 +233,11 @@
       it.place = it.place || '';
       it.memo = it.memo || '';
       it.mapUrl = it.mapUrl || '';
+      // v1.1.7 — 일정 이모지 + 🗺️ 일정 지도 좌표 (기존 데이터에는 없어도 그대로 호환)
+      it.emoji = firstGrapheme(it.emoji || '');
+      it.lat = numOrNull(it.lat);
+      it.lng = numOrNull(it.lng);
+      it.geoLabel = String(it.geoLabel || '').trim();
     });
     // v1.1 — 하루 안의 수동 순서(≡ 드래그)와 숙소 목록
     t.itineraryOrder = (t.itineraryOrder && typeof t.itineraryOrder === 'object' && !Array.isArray(t.itineraryOrder)) ? t.itineraryOrder : {};
@@ -215,7 +248,11 @@
       mapUrl: String(s.mapUrl || '').trim(),
       startDate: String(s.startDate || t.start || '').slice(0, 10),
       endDate: String(s.endDate || s.startDate || t.start || '').slice(0, 10),
-      memo: String(s.memo || '').trim()
+      memo: String(s.memo || '').trim(),
+      // v1.1.7 — 🗺️ 일정 지도에서 저장한 좌표·표시 이름
+      lat: numOrNull(s.lat),
+      lng: numOrNull(s.lng),
+      geoLabel: String(s.geoLabel || '').trim()
     })).filter((s) => s.name) : [];
     t.photos = t.photos || {}; 
     t.expenses = Array.isArray(t.expenses) ? t.expenses : [];
@@ -387,7 +424,10 @@
     rows.forEach((r) => {
       const it = {
         id: uid('it'), date: r.date, time: r.time || '', place: String(r.place || '').trim(),
-        memo: String(r.memo || '').trim(), mapUrl: String(r.mapUrl || '').trim(), photoIds: [], repPhotoId: null
+        memo: String(r.memo || '').trim(), mapUrl: String(r.mapUrl || '').trim(), photoIds: [], repPhotoId: null,
+        // v1.1.7 — 일정 이모지 + 좌표 (있으면 함께 보관)
+        emoji: firstGrapheme(r.emoji || ''), lat: numOrNull(r.lat), lng: numOrNull(r.lng),
+        geoLabel: String(r.geoLabel || '').trim()
       };
       if (!it.place) return;
       trip.itinerary.push(it);
@@ -402,9 +442,20 @@
     if (!it) return null;
     const oldDate = it.date;
     const oldTime = it.time;
+    const oldPlace = it.place;
     Object.assign(it, patch || {});
-    if (patch && patch.place != null) it.place = String(patch.place).trim();
+    if (patch && patch.place != null) {
+      it.place = String(patch.place).trim();
+      // v1.1.7 — 장소 이름이 바뀌면 예전 장소 좌표는 더 이상 이 일정의 위치가 아니다 (지도에서 새로 찾도록 비움)
+      if (it.place !== oldPlace && !('lat' in patch) && !('lng' in patch)) {
+        it.lat = null; it.lng = null; it.geoLabel = '';
+      }
+    }
     if (patch && patch.memo != null) it.memo = String(patch.memo).trim();
+    if (patch && 'emoji' in patch) it.emoji = firstGrapheme(patch.emoji);
+    if (patch && 'lat' in patch) it.lat = numOrNull(patch.lat);
+    if (patch && 'lng' in patch) it.lng = numOrNull(patch.lng);
+    if (patch && 'geoLabel' in patch) it.geoLabel = String(patch.geoLabel || '').trim();
     // v1.1 통합 — patch 에 time 키가 아예 없으면(예: 대표 사진 변경 { repPhotoId } 같은 부분 패치) 기존 시간을 그대로 둔다.
     // 시간을 빈 값으로 넘긴 경우('time' in patch && !patch.time)에만 시간을 지운다.
     if (patch && ('time' in patch) && !patch.time) it.time = '';
@@ -517,7 +568,8 @@
       address: String((s && s.address) || '').trim(),
       mapUrl: String((s && s.mapUrl) || '').trim(),
       startDate: startDate, endDate: endDate,
-      memo: String((s && s.memo) || '').trim()
+      memo: String((s && s.memo) || '').trim(),
+      lat: numOrNull(s && s.lat), lng: numOrNull(s && s.lng), geoLabel: String((s && s.geoLabel) || '').trim()
     };
     trip.stays = Array.isArray(trip.stays) ? trip.stays : [];
     trip.stays.push(item);
@@ -528,8 +580,16 @@
   function updateStay(trip, id, patch) {
     const it = (trip.stays || []).find((x) => x.id === id);
     if (!it) return null;
+    const oldName = it.name, oldAddr = it.address;
     Object.assign(it, patch || {});
     ['name', 'address', 'mapUrl', 'memo'].forEach((k) => { if (patch && patch[k] != null) it[k] = String(patch[k]).trim(); });
+    // v1.1.7 — 숙소 이름·주소가 바뀌면 예전 좌표는 비운다 (지도에서 새로 찾도록)
+    if ((it.name !== oldName || it.address !== oldAddr) && !(patch && ('lat' in patch || 'lng' in patch))) {
+      it.lat = null; it.lng = null; it.geoLabel = '';
+    }
+    if (patch && 'geoLabel' in patch) it.geoLabel = String(patch.geoLabel || '').trim();
+    if (patch && 'lat' in patch) it.lat = numOrNull(patch.lat);
+    if (patch && 'lng' in patch) it.lng = numOrNull(patch.lng);
     if (patch && (patch.startDate || patch.endDate)) {
       it.startDate = String(it.startDate || '').slice(0, 10);
       it.endDate = String(it.endDate || it.startDate || '').slice(0, 10);
@@ -546,6 +606,27 @@
     trip.updatedAt = Date.now();
     save('stay');
     return removed;
+  }
+  /* v1.1.7 — 🗺️ 일정 지도 좌표 저장 (saveQuiet: 지도 화면을 유지한 채 기록만 보관) */
+  function setItemGeo(trip, itemId, geo) {
+    const it = trip && trip.itinerary ? trip.itinerary.find((x) => x.id === itemId) : null;
+    if (!it || !geo) return null;
+    const lat = numOrNull(geo.lat), lng = numOrNull(geo.lng);
+    if (lat == null || lng == null) return null;
+    it.lat = lat; it.lng = lng; it.geoLabel = String(geo.geoLabel || '').trim();
+    trip.updatedAt = Date.now();
+    saveQuiet();
+    return it;
+  }
+  function setStayGeo(trip, stayId, geo) {
+    const st = trip && trip.stays ? trip.stays.find((x) => x.id === stayId) : null;
+    if (!st || !geo) return null;
+    const lat = numOrNull(geo.lat), lng = numOrNull(geo.lng);
+    if (lat == null || lng == null) return null;
+    st.lat = lat; st.lng = lng; st.geoLabel = String(geo.geoLabel || '').trim();
+    trip.updatedAt = Date.now();
+    saveQuiet();
+    return st;
   }
   function mapLinkFor(it) {
     if (it && it.mapUrl) return it.mapUrl;
@@ -927,7 +1008,7 @@
 
   FT.Store = {
     CURRENCIES: CURRENCIES, WEEK: WEEK,
-    esc: esc, uid: uid, curSym: curSym, curName: curName, fmtNum: fmtNum, money: money, rateMemoText: rateMemoText,
+    esc: esc, uid: uid, firstGrapheme: firstGrapheme, curSym: curSym, curName: curName, fmtNum: fmtNum, money: money, rateMemoText: rateMemoText,
     parseIso: parseIso, isoAdd: isoAdd, daysBetween: daysBetween, genDays: genDays,
     shortDate: shortDate, weekdayOf: weekdayOf, dateWithWeek: dateWithWeek, longDate: longDate,
     EXP_BEFORE: EXP_BEFORE, EXP_AFTER: EXP_AFTER, expenseDateLabel: expenseDateLabel, sortExpenses: sortExpenses,
@@ -943,7 +1024,7 @@
     reorderItinerary: reorderItinerary, swapDays: swapDays,
     staysOnDate: staysOnDate, stayForDate: stayForDate, stayMapLink: stayMapLink, stayPeriodLabel: stayPeriodLabel,
     addStay: addStay, updateStay: updateStay, deleteStay: deleteStay,
-    mapLinkFor: mapLinkFor, mapsSearchLink: mapsSearchLink,
+    mapLinkFor: mapLinkFor, mapsSearchLink: mapsSearchLink, setItemGeo: setItemGeo, setStayGeo: setStayGeo,
     dayLabel: dayLabel, setDayLabel: setDayLabel,
     addExpense: addExpense, updateExpense: updateExpense, deleteExpense: deleteExpense,
     totalsByCur: totalsByCur, catTotals: catTotals, totalsText: totalsText,
