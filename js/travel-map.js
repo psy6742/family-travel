@@ -263,41 +263,19 @@
   function datedItems(t, day) {
     return S.dayItems(t, day).filter((it) => it && it.date === day && day !== UND && !S.isUndecided(it));
   }
+  /* v1.2.0 — 날짜 탭 하나만 본다 (오늘 동선·전체·미정 포함 보기 탭 제거)
+     하루의 동선 순서(chain) = [숙소(출발)] → 일정 1..N → [숙소(도착)]  (숙소 동선 규칙 그대로) */
   function collectPins(t, st) {
     const pins = [];
     const routes = [];
-    const kid = st.mode === 'kid';
-    if (st.view === 'all') {
-      (t.stays || []).forEach((s) => {
-        if (s && s.name) pins.push(makeStayPin(s, null, true));
-      });
-      t.days.forEach((d) => {
-        const chain = [];
-        const stay = S.stayForDate(t, d);
-        const plan = dayStayPlan(t, d);
-        let sp = null;
-        if (stay) {
-          sp = pins.find((p) => p.type === 'stay' && p.stay.id === stay.id);
-          if (!sp) { sp = makeStayPin(stay, null, true); pins.push(sp); }
-          if (plan.startStay) chain.push(sp);
-        }
-        datedItems(t, d).forEach((it, i) => {
-          const p = makeItemPin(it, d, i + 1, false, t);
-          pins.push(p); chain.push(p);
-        });
-        if (sp && plan.endStay) chain.push(sp);
-        if (chain.length) routes.push(chain);
-      });
-      return { pins: pins, routes: routes };
-    }
+    const chain = [];
     if (st.day === UND) {
-      S.dayItems(t, UND).forEach((it) => pins.push(makeItemPin(it, UND, null, true, t)));
-      return { pins: pins, routes: routes };
+      S.dayItems(t, UND).forEach((it) => { const p = makeItemPin(it, UND, null, true, t); pins.push(p); chain.push(p); });
+      return { pins: pins, routes: routes, chain: chain };
     }
     const d = st.day;
     const stay = S.stayForDate(t, d);
     const plan = dayStayPlan(t, d);
-    const chain = [];
     let sp = null;
     if (stay) {
       sp = makeStayPin(stay, d, false);
@@ -310,10 +288,7 @@
     });
     if (sp && plan.endStay) chain.push(sp);
     if (chain.length) routes.push(chain);
-    if (st.view === 'plus' && !kid) {
-      S.dayItems(t, UND).forEach((it) => pins.push(makeItemPin(it, UND, null, true, t)));
-    }
-    return { pins: pins, routes: routes };
+    return { pins: pins, routes: routes, chain: chain };
   }
   function defaultSelectedKey(pins) {
     if (!pins.length) return null;
@@ -402,12 +377,12 @@
     state.routes.forEach((chain) => {
       const pts = chain.filter((p) => p.coord).map((p) => [p.coord.lat, p.coord.lng]);
       if (pts.length < 2) return;
-      L.polyline(pts, { color: '#FFFDFB', weight: 7, opacity: .82, lineJoin: 'round', lineCap: 'round', interactive: false }).addTo(state.routeLayer);
+      L.polyline(pts, { color: '#FFFFFF', weight: 7, opacity: .82, lineJoin: 'round', lineCap: 'round', interactive: false }).addTo(state.routeLayer);
     });
     state.routes.forEach((chain) => {
       const pts = chain.filter((p) => p.coord).map((p) => [p.coord.lat, p.coord.lng]);
       if (pts.length < 2) return;
-      L.polyline(pts, { color: '#4E7059', weight: 3, opacity: .95, dashArray: '1 9', lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(state.routeLayer);
+      L.polyline(pts, { color: '#C25A3D', weight: 3, opacity: .95, dashArray: '1 9', lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(state.routeLayer);
     });
     state.pins.forEach((pin) => {
       if (!pin.coord) return;
@@ -441,53 +416,18 @@
     return state.pins.find((p) => p.key === state.selectedKey) || null;
   }
 
-  function orderStopsHTML(t, pin) {
-    if (!pin) return '';
-    const und = pin.date === UND || (pin.type === 'item' && S.isUndecided(pin.item));
-    if (und) {
-      const items = S.dayItems(t, UND);
-      if (!items.length) return '';
-      const stops = items.map((it, i) => {
-        const key = 'it:' + it.id;
-        const on = key === state.selectedKey;
-        return (i === 0 ? '' : '<span class="ps-pair"><span class="ps-arr" aria-hidden="true">→</span>') +
-          '<button class="ps-stop' + (on ? ' on' : '') + '" type="button" data-ftm-sel="' + esc(key) + '"><span class="em" aria-hidden="true">📌</span><span>' + esc(shortLabel(it.place, 8)) + '</span></button>' +
-          (i === 0 ? '' : '</span>');
-      }).join('');
-      return '<div class="ps-order"><div class="ps-order-h"><b>📌 미정</b><span>날짜 미정 · ' + items.length + '곳</span></div><div class="ps-chain">' + stops + '</div></div>';
-    }
-    // 어느 날짜의 순서를 보여 줄지: 선택한 핀의 날짜 (숙소는 현재 고른 날짜)
-    let date = pin.type === 'item' ? pin.date : state.day;
-    if (!t.days.includes(date)) date = t.days[0];
-    if (!date) return '';
-    const stay = S.stayForDate(t, date);
-    const items = datedItems(t, date);
-    if (!stay && !items.length) return '';
-    // v1.1.8 — 순서 칩도 숙소 동선 규칙을 그대로 따른다 (첫날: 일정→숙소 · 중간날: 숙소→일정→숙소 · 마지막날: 숙소→일정)
-    const plan = dayStayPlan(t, date);
-    const stayKey = stay ? 'stay:' + stay.id : '';
-    const stayBtn = stay
-      ? '<button class="ps-stop hotel' + (stayKey === state.selectedKey ? ' on' : '') + '" type="button" data-ftm-sel="' + esc(stayKey) + '"><span class="em" aria-hidden="true">🏨</span><span>숙소</span></button>'
-      : '';
-    const itemBtns = items.map((it, i) => {
-      const key = 'it:' + it.id;
-      const on = key === state.selectedKey;
-      return '<button class="ps-stop' + (on ? ' on' : '') + '" type="button" data-ftm-sel="' + esc(key) + '"><i>' + (i + 1) + '</i><span>' + esc(shortLabel(it.place, 8)) + '</span></button>';
-    });
-    const seq = [];
-    if (stay && plan.startStay) seq.push(stayBtn);
-    itemBtns.forEach((b) => seq.push(b));
-    if (stay && plan.endStay) seq.push(stayBtn);
-    const parts = seq.map((b, k) => (k === 0 ? b : '<span class="ps-pair"><span class="ps-arr" aria-hidden="true">→</span>' + b + '</span>'));
-    const subParts = [];
-    if (state.view === 'all') subParts.push(S.dateWithWeek(date));
-    if (stay) {
-      if (plan.startStay && plan.endStay) subParts.push('숙소 출발·도착');
-      else if (plan.startStay) subParts.push('숙소 출발');
-      else if (plan.endStay) subParts.push('숙소 도착');
-    }
-    subParts.push(items.length + '곳');
-    return '<div class="ps-order"><div class="ps-order-h"><b>오늘 순서</b><span>' + esc(subParts.join(' · ')) + '</span></div><div class="ps-chain">' + parts.join('') + '</div></div>';
+  /* v1.2.0 — 하단 카드: [‹] [번호 배지] [이모지] [시간] [장소명] (한 줄 슬림) [수정 ✎ · 어른만] [›]
+     · 지도 핀과 같은 번호 배지 · 구글맵 버튼과 주소(지도에서 직접 고른 위치 등) 줄은 뺐다
+     · ‹ › 로 그날 동선(숙소 출발·일정들·숙소 도착)을 하나씩 넘기며 그 핀으로 지도를 가운데 맞춘다 */
+  function navList() {
+    if (!state) return [];
+    return (state.chain && state.chain.length) ? state.chain : state.pins;
+  }
+
+  function pinBadge(pin) {
+    if (pin.kind === 'stay') return { text: '🏨', cls: ' hotel' };
+    if (pin.kind === 'und') return { text: '📌', cls: ' und' };
+    return { text: String(pin.num == null ? '·' : pin.num), cls: '' };
   }
 
   function sheetHTML(t, pin) {
@@ -499,43 +439,36 @@
         '<b>' + (loading ? '위치를 찾고 있어요' : '표시할 장소가 없어요') + '</b>' +
         '<span>' + (loading ? '잠시만 기다려 주세요' : (kid ? '어른 모드에서 일정을 넣어 주면<br>여기에 보여요!' : '다른 날짜를 골라 보거나 어른 모드에서 일정을 추가해 보세요.')) + '</span></div>';
     }
-    let badge, badgeCls = '';
-    if (pin.kind === 'stay') { badge = '🏨'; badgeCls = ' hotel'; }
-    else if (pin.kind === 'und') { badge = '📌'; badgeCls = ' und'; }
-    else if (kid && pin.item && pin.item.emoji) { badge = esc(pin.item.emoji); badgeCls = ' emoji'; }
-    else { badge = esc(String(pin.num == null ? '·' : pin.num)); }
-    let timeHTML = '';
-    let metaText = '';
-    const gs = geoStateOf(pin);
-    if (pin.type === 'stay') {
-      const s = pin.stay;
-      if (s.startDate && s.endDate) timeHTML = '<span class="time">' + esc(S.stayPeriodLabel(s)) + '</span>';
-      const addr = s.geoLabel || s.address || s.memo || (gs === 'loading' ? '위치 찾는 중…' : gs === 'fail' ? '위치를 찾지 못했어요' : '');
-      metaText = addr;
-      if (state.view === 'all' && pin.date) metaText = S.dateWithWeek(pin.date) + (metaText ? ' · ' + metaText : '');
+    const list = navList();
+    const idx = list.findIndex((p) => p.key === pin.key);
+    const badge = pinBadge(pin);
+    let emoji = '';
+    let timeText = '';
+    if (pin.kind === 'stay') {
+      const st = pin.stay || {};
+      if (st.startDate && st.endDate) timeText = S.stayPeriodLabel(st);
     } else {
-      const it = pin.item;
-      if (it.time) timeHTML = '<span class="time">' + esc(it.time) + '</span>';
-      else if (!S.isUndecided(it)) timeHTML = '<span class="time none">시간 미정</span>';
-      let addr = gs === 'ok' ? (it.geoLabel || it.memo || '지도에 표시했어요') : gs === 'loading' ? '위치 찾는 중…' : '위치를 찾지 못했어요';
-      if (state.view === 'all' && pin.date && pin.date !== UND) addr = S.dateWithWeek(pin.date) + ' · ' + addr;
-      metaText = addr;
+      const it = pin.item || {};
+      emoji = it.emoji ? esc(it.emoji) : '';
+      timeText = it.time ? String(it.time) : '';
     }
-    const hasTime = !!timeHTML;
-    const metaHTML = (hasTime || metaText)
-      ? '<div class="ps-sel-m">' + timeHTML + ((hasTime && metaText) ? '<span class="ps-mid" aria-hidden="true">·</span>' : '') + (metaText ? '<span class="ps-addr">' + esc(metaText) + '</span>' : '') + '</div>'
-      : '';
-    const title = pinTitle(pin);
-    const link = pin.type === 'stay' ? S.stayMapLink(pin.stay) : S.mapLinkFor(pin.item);
-    const acts = '<div class="ps-acts' + (kid ? ' one' : '') + '">' +
-      (kid ? '' : '<button class="btn soft" type="button" data-ftm-edit="1"><span class="ps-ico" aria-hidden="true">✎</span><span>위치 수정</span></button>') +
-      '<a class="btn gm" href="' + esc(link) + '" target="_blank" rel="noopener"><span class="em" aria-hidden="true">📍</span><span>구글맵</span></a>' +
-      '</div>';
-    const order = kid ? '' : orderStopsHTML(t, pin);
+    const multi = list.length > 1;
+    const navBtn = (d, cls, label, ch) => '<button class="ps-navbtn ' + cls + '" type="button" data-ftm-step="' + d + '" aria-label="' + label + '"' + (multi ? '' : ' disabled') + '>' + ch + '</button>';
+    const pos = list.length ? '<span class="ps-posnum" aria-label="' + (idx + 1) + ' / ' + list.length + '">' + (idx + 1) + '/' + list.length + '</span>' : '';
+    const editBtn = kid ? '' : '<button class="ps-editico" type="button" data-ftm-edit="1" aria-label="위치 수정" title="위치 수정">✎</button>';
+    let aria = '선택한 장소 ' + (idx + 1) + ' / ' + list.length + ' · ' + pinTitle(pin);
     return '<div class="handle" aria-hidden="true"></div>' +
-      '<div class="ps-sel"><span class="ps-num' + badgeCls + '" aria-hidden="true">' + badge + '</span>' +
-        '<div class="ps-sel-t"><h2>' + esc(title) + '</h2>' + metaHTML + '</div></div>' +
-      acts + order;
+      '<div class="ps-nav" role="group" aria-label="' + esc(aria) + '">' +
+        navBtn(-1, 'prev', '이전 장소', '‹') +
+        '<div class="ps-nline">' +
+          '<span class="ps-numbadge' + badge.cls + '" aria-hidden="true">' + badge.text + '</span>' +
+          (emoji ? '<span class="ps-emoji" aria-hidden="true">' + emoji + '</span>' : '') +
+          (timeText ? '<span class="ps-timepill">' + esc(timeText) + '</span>' : '') +
+          '<span class="ps-place">' + esc(pinTitle(pin)) + '</span>' +
+          pos +
+        '</div>' +
+        navBtn(1, 'next', '다음 장소', '›') + editBtn +
+      '</div>';
   }
 
   function renderSheet() {
@@ -548,7 +481,6 @@
 
   function fmtCountLabel() {
     if (!state) return '';
-    if (state.view === 'all') return '전체';
     if (state.day === UND) return '미정';
     return state.day === S.todayIso() ? '오늘' : S.shortDate(state.day);
   }
@@ -558,24 +490,15 @@
     const t = state.t, kid = state.mode === 'kid';
     const cnt = document.getElementById('ftmCount');
     if (cnt) cnt.innerHTML = '<i></i>' + esc(fmtCountLabel()) + ' <b>' + state.pins.length + '곳</b>';
-    const seg = document.getElementById('ftmSeg');
-    if (seg) {
-      const opts = [{ v: 'today', html: '오늘 동선' }, { v: 'all', html: '전체' }];
-      if (!kid) opts.push({ v: 'plus', html: '<span class="em" aria-hidden="true">📌</span><span>미정 포함</span>' });
-      seg.innerHTML = opts.map((o) => {
-        const on = state.view === o.v;
-        return '<button class="' + (on ? 'on' : '') + '" type="button" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" data-ftm-view="' + o.v + '">' + o.html + '</button>';
-      }).join('');
-    }
     const bar = document.getElementById('ftmDatesBar');
     if (bar) {
       const prevScroll = bar.querySelector('.chips-scroll') ? bar.querySelector('.chips-scroll').scrollLeft : 0;
       const undCount = S.dayItems(t, UND).length;
       const pinChip = (!kid)
-        ? '<button class="dchip pin-chip' + ((state.view === 'today' && state.day === UND) ? ' on' : '') + '" type="button" data-ftm-pin="1" aria-label="미정 · 날짜 미정 가고 싶은 곳"><b>📌 미정</b><span>' + undCount + '곳</span></button>'
+        ? '<button class="dchip pin-chip' + (state.day === UND ? ' on' : '') + '" type="button" data-ftm-pin="1" aria-label="미정 · 날짜 미정 가고 싶은 곳"><b>📌 미정</b><span>' + undCount + '곳</span></button>'
         : '';
       const chips = t.days.map((d) => {
-        const on = state.view !== 'all' && state.day === d;
+        const on = state.day === d;
         return '<button class="dchip' + (on ? ' on' : '') + '" type="button" data-ftm-day="' + d + '"' + (on ? ' aria-current="true"' : '') + '><b>' + S.shortDate(d) + '</b><span>' + S.weekdayOf(d) + '</span></button>';
       }).join('');
       bar.innerHTML = pinChip + '<div class="chips-scroll dates-scroll" role="presentation">' + chips + '</div>';
@@ -620,8 +543,9 @@
     const res = collectPins(t, state);
     state.pins = res.pins;
     state.routes = res.routes;
+    state.chain = res.chain;
     if (!state.selectedKey || !state.pins.some((p) => p.key === state.selectedKey)) {
-      state.selectedKey = defaultSelectedKey(state.pins);
+      state.selectedKey = defaultSelectedKey(navList());
     }
     drawMapLayers();
     updateHeader();
@@ -633,25 +557,43 @@
     processGeoQueue();
   }
 
+  /* v1.2.0 — 핀을 지도 보이는 영역(하단 카드 위) 한가운데로: 현재 확대 배율은 그대로 두고 화면만 옮긴다 */
+  function centerOnPin(pin) {
+    if (!state || !state.map || !pin || !pin.coord) return;
+    try {
+      const map = state.map;
+      const sheet = document.getElementById('ftmSheet');
+      const sheetH = sheet ? sheet.getBoundingClientRect().height : 0;
+      const size = map.getSize();
+      const cx = size.x / 2;
+      const cy = Math.max(64, (size.y - sheetH) / 2);
+      const pt = map.latLngToContainerPoint([pin.coord.lat, pin.coord.lng]);
+      map.panBy([pt.x - cx, pt.y - cy], { animate: false });
+    } catch (e) { /* ignore */ }
+  }
+
   function selectPin(key, opts) {
     if (!state) return;
     const pin = state.pins.find((p) => p.key === key);
     if (!pin) return;
     state.selectedKey = key;
     state.userMoved = true;
+    state.autoFit = false;
     refreshSelectedMarkers();
     renderSheet();
     updateGeoHint();
-    if (pin.coord && (!opts || opts.pan !== false)) {
-      try {
-        const map = state.map;
-        const sheetH = document.getElementById('ftmSheet').getBoundingClientRect().height;
-        map.panInside([pin.coord.lat, pin.coord.lng], {
-          paddingTopLeft: [state.mode === 'kid' ? 78 : 54, state.mode === 'kid' ? 82 : 64],
-          paddingBottomRight: [state.mode === 'kid' ? 78 : 54, sheetH + (state.mode === 'kid' ? 46 : 34)]
-        });
-      } catch (e) { /* ignore */ }
-    }
+    if (pin.coord && (!opts || opts.pan !== false)) centerOnPin(pin);
+  }
+
+  /* ‹ › — 그날 동선(숙소 출발 → 일정들 → 숙소 도착)을 하나씩 넘기며 그 핀을 가운데로 */
+  function stepPin(delta) {
+    if (!state) return;
+    const list = navList();
+    if (list.length < 2) return;
+    let i = list.findIndex((p) => p.key === state.selectedKey);
+    if (i < 0) i = 0;
+    const next = (i + delta + list.length) % list.length;
+    selectPin(list[next].key, { center: true });
   }
 
   function resetViewState() {
@@ -661,25 +603,14 @@
     state.userMoved = false;
   }
 
-  function switchView(view) {
-    if (!state) return;
-    if (state.mode === 'kid' && view !== 'today' && view !== 'all') return;
-    if (view !== 'today' && view !== 'all' && view !== 'plus') return;
-    state.view = view;
-    resetViewState();
-    refreshAll({ fit: true });
-  }
-
   function selectDay(date) {
     if (!state) return;
     if (date === UND) {
       if (state.mode === 'kid') return;
       state.day = UND;
-      state.view = 'today';
     } else {
       if (!state.t.days.includes(date)) return;
       state.day = date;
-      if (state.view === 'all') state.view = 'today';
     }
     resetViewState();
     refreshAll({ fit: true });
@@ -745,7 +676,7 @@
     const iconCls = pin.kind === 'stay' ? ' hotel' : pin.kind === 'und' ? ' und' : '';
     const badgeHTML = (pin.kind === 'stay' || pin.kind === 'und') ? '<span aria-hidden="true">' + badge + '</span>' : '<span>' + esc(badge) + '</span>';
     const html = '<div class="ps-pin big' + iconCls + '">' + badgeHTML +
-        '<span class="ps-pin-grip" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M2 3.4h6M2 6.6h6" stroke="#4E7059" stroke-width="1.5" stroke-linecap="round"/></svg></span>' +
+        '<span class="ps-pin-grip" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M2 3.4h6M2 6.6h6" stroke="#9E4730" stroke-width="1.5" stroke-linecap="round"/></svg></span>' +
       '</div>' +
       '<div class="ps-plab">' + esc(shortLabel(pinTitle(pin), 14)) + '</div>' +
       '<div class="ps-shadow" aria-hidden="true"></div>';
@@ -986,8 +917,11 @@
 
   /* ========================================================== 열기 / 닫기 */
   function onKeyDown(e) {
-    if (e.key !== 'Escape' || !state) return;
-    if (edit) { e.preventDefault(); closeEdit(); return; }
+    if (!state) return;
+    if (edit) { if (e.key === 'Escape') { e.preventDefault(); closeEdit(); } return; }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); stepPin(-1); return; }
+    if (e.key === 'ArrowRight') { e.preventDefault(); stepPin(1); return; }
+    if (e.key !== 'Escape') return;
     e.preventDefault();
     closeOverlay();
   }
@@ -1030,21 +964,27 @@
     if (overlay) return;
 
     const mode = (opts && opts.mode === 'kid') ? 'kid' : 'adult';
-    let day = opts && opts.day;
-    if (!day || day === UND || !t.days.includes(day)) {
-      const today = S.todayIso();
-      day = t.days.includes(today) ? today : t.days[0];
-    }
     const kid = mode === 'kid';
+    // v1.2.0 — 지금 고른 날짜(또는 여행 중 오늘 · 1일차)로 바로 연다. 어른 모드에서 고른 날짜가 📌 미정이고 미정 항목이 있으면 미정으로.
+    let day = opts && opts.day;
+    const today0 = S.todayIso();
+    const fallbackDay = t.days.includes(today0) ? today0 : t.days[0];
+    if (kid) {
+      if (!day || day === UND || !t.days.includes(day)) day = fallbackDay;
+    } else if (day === UND && S.dayItems(t, UND).length) {
+      day = UND;
+    } else if (!day || day === UND || !t.days.includes(day)) {
+      day = fallbackDay;
+    }
+    if (day && day !== UND && !t.days.includes(day)) day = fallbackDay;
     const wrap = document.createElement('div');
     wrap.innerHTML = '<div class="ps-app' + (kid ? ' is-kid' : '') + '" id="ftTravelMap" role="dialog" aria-modal="true" aria-label="일정 지도">' +
         '<header class="ps-head">' +
           '<div class="ps-headrow">' +
             '<button class="ps-back" id="ftmBack" type="button" aria-label="돌아가기">‹</button>' +
-            '<h1 class="ps-title"><span class="em" aria-hidden="true">🗺️</span><span>일정 지도</span></h1>' +
+            '<h1 class="ps-title"><span class="em" aria-hidden="true">' + (kid ? '🧭' : '🗺️') + '</span><span>' + (kid ? '일정' : '일정 지도') + '</span></h1>' +
             '<span class="ps-count" id="ftmCount"></span>' +
           '</div>' +
-          '<div class="ps-seg" id="ftmSeg" role="tablist" aria-label="보기 전환"></div>' +
           '<div class="dates-bar" id="ftmDatesBar" role="tablist" aria-label="날짜"></div>' +
         '</header>' +
         '<div class="ps-mapwrap">' +
@@ -1060,8 +1000,8 @@
     document.body.classList.add('ftm-open');
 
     state = {
-      overlay: true, mode: mode, t: t, view: 'today', day: day,
-      pins: [], routes: [], selectedKey: null, markerByKey: {},
+      overlay: true, mode: mode, t: t, day: day,
+      pins: [], routes: [], chain: [], selectedKey: null, markerByKey: {},
       map: null, routeLayer: null, markerLayer: null,
       autoFit: true, userMoved: false,
       geoDone: new Set(), geoPending: new Set(), geoFailed: new Set(), root: root
@@ -1081,18 +1021,16 @@
     root.addEventListener('click', (e) => {
       if (!state) return;
       if (e.target.closest('#ftmBack')) { closeOverlay(); return; }
-      const v = e.target.closest('[data-ftm-view]');
-      if (v) { switchView(v.getAttribute('data-ftm-view')); return; }
       const d = e.target.closest('[data-ftm-day]');
       if (d) { selectDay(d.getAttribute('data-ftm-day')); return; }
       if (e.target.closest('[data-ftm-pin]')) { selectDay(UND); return; }
+      const stp = e.target.closest('[data-ftm-step]');
+      if (stp) { stepPin(parseInt(stp.getAttribute('data-ftm-step'), 10) || 0); return; }
       if (e.target.closest('[data-ftm-edit]')) {
         const pin = selectedPin();
         if (pin) openEdit(pin);
         return;
       }
-      const sel = e.target.closest('[data-ftm-sel]');
-      if (sel) { selectPin(sel.getAttribute('data-ftm-sel')); return; }
     });
 
     keyHandler = onKeyDown;

@@ -1,5 +1,5 @@
-/* 우리 가족 여행 기록 — 오프라인에서도 열리는 PWA 서비스 워커 (v1.1.9)
-   · 글꼴(Gowun Dodum) · 아이콘 · 지도 SVG(대한민국 중심 세계지도 · 시·군·구 우리나라 지도) · 엽서/캡쳐 · 모든 CSS/JS 를 한 번에 캐시한다
+/* 우리 가족 여행 기록 — 오프라인에서도 열리는 PWA 서비스 워커 (v1.2.0)
+   · 글꼴(MapoPeacefull — jsDelivr URL + 로컬 사본) · 아이콘(새 3번 비행기+지구) · 지도 SVG(대한민국 중심 세계지도 · 시·군 우리나라 지도) · 엽서/캡쳐 · 모든 CSS/JS 를 한 번에 캐시한다
    · 페이지는 네트워크 우선(오프라인이면 캐시), 정적 파일은 캐시 우선
    · activate 는 family-travel- 접두사의 옛 캐시만 지운다 (다른 앱 캐시 보호)
    · 앱 밖(드라이브·Gemini)으로 가는 요청은 건드리지 않는다 (오프라인 동기화는 sync.js 에서 건너뜀)
@@ -30,8 +30,12 @@
      · 일정 모달 🏨 입력 시 그날 숙소 이름·링크·좌표 자동 채움
    · v1.1.9: 동시 수정 안전(항목 id 별 자동 합치기 · tombstone · 항목별 updatedAt) · 일정 카드 메모 전체 가로 폭 · ≡ 34×34 칼정렬
      · 경비 이모지 단색 · 경비 이모지 placeholder 삭제(≡) · 아이 모드 추억 지도 라벨 확대 시 선명·큰 글씨(화면 좌표 오버레이)
-     · 아이 모드 🗺️ 지도 탭 → 좌하단 🧭 일정 버튼 · 상단 부제 삭제 · 다른 기기 사진 드라이브 자동 복원(일정 사진도 photo_get 4장 동시) */
-const CACHE = 'family-travel-v1.1.9';
+     · 아이 모드 🗺️ 지도 탭 → 좌하단 🧭 일정 버튼 · 상단 부제 삭제 · 다른 기기 사진 드라이브 자동 복원(일정 사진도 photo_get 4장 동시)
+   · v1.2.0: 🍑 피치 크림 테마 · 새 앱 아이콘(3번 비행기+지구, 좌측 상단 로고도 교체) · 마포한아름(MapoPeacefull) 글꼴(CDN URL 캐시 + 로컬 사본)
+     · 사진 설정 시트 버그 수정(z-index·스크롤·삭제 확인) · 아이 모드 대표 사진 드라이브 원본 직접 표시
+     · 아이 모드 🧭 일정 버튼 제목 줄 오른쪽 끝 · 일정 지도(제목 🧭 일정 · 날짜 탭만 · 하단 ‹ › 넘기기 · 번호 배지 1줄)
+     · 추억 지도 우리나라 시·군 단위 색칠 · 구 경계 합치기 · 충북 라벨 가운데 정렬 */
+const CACHE = 'family-travel-v1.2.0';
 const CORE = [
   './',
   './index.html',
@@ -53,7 +57,8 @@ const CORE = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
-  './assets/fonts/GowunDodum-Regular.ttf',
+  './icons/favicon-32.png',
+  './assets/fonts/MapoPeacefullA.woff',
   './assets/geo/world-shapes.svg',
   './assets/geo/korea-shapes.svg',
   './assets/postcards/aquarium.svg',
@@ -81,11 +86,19 @@ const CORE = [
   './assets/captures/cap-pikachu.svg'
 ];
 
+/* v1.2.0 — 마포한아름 글꼴의 jsDelivr 원본 URL 도 함께 캐시한다 (다른 origin 이라 CORS 모드로 받아 두고,
+   오프라인일 때 CSS 의 @font-face 요청을 캐시에서 그대로 돌려준다). jsDelivr 가 막혀 있어도 로컬 사본('./assets/fonts/MapoPeacefullA.woff')이 받쳐 준다. */
+const FONT_URLS = [
+  'https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2001@1.1/MapoPeacefullA.woff'
+];
+
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches.open(CACHE).then((c) => {
       // 하나가 실패해도 나머지는 그대로 캐시하고, 응답을 그대로 보관한다 (cache: 'reload' 로 최신을 받는다)
-      return Promise.all(CORE.map((u) => c.add(new Request(u, { cache: 'reload' })).catch(() => null)));
+      const same = CORE.map((u) => c.add(new Request(u, { cache: 'reload' })).catch(() => null));
+      const fonts = FONT_URLS.map((u) => c.add(new Request(u, { cache: 'reload', mode: 'cors', credentials: 'omit' })).catch(() => null));
+      return Promise.all(same.concat(fonts));
     }).then(() => self.skipWaiting())
   );
 });
@@ -103,7 +116,18 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return; // 앱 밖(드라이브·Gemini)으로 가는 요청은 건드리지 않는다
+  if (url.origin !== self.location.origin) {
+    // v1.2.0 — 글꼴(마포한아름) CDN URL 만 캐시에서 돌려주고, 그 밖의 앱 밖 요청(드라이브·Gemini·OSM 타일)은 건드리지 않는다
+    if (FONT_URLS.indexOf(req.url) >= 0) {
+      e.respondWith(
+        caches.open(CACHE).then((c) => c.match(req.url)).then((hit) => hit || fetch(req).then((res) => {
+          if (res && res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req.url, copy)).catch(() => {}); }
+          return res;
+        }))
+      );
+    }
+    return;
+  }
 
   const ourCache = () => caches.open(CACHE);
 

@@ -1171,12 +1171,14 @@
   }
 
   /* ---------------------------------------------------------- visits / maps */
-  function geo() { return window.FT_GEO || { countries: [], koreaRegions: [], catalog: [] }; }
+  function geo() { return window.FT_GEO || { countries: [], koreaRegions: [], koreaMunis: [], catalog: [] }; }
   function countryByCode(code) { return geo().countries.find((c) => c.c === code) || { c: code, n: code, e: code, i2: '', f: '🏳️', lon: 0, lat: 0 }; }
   function regionById(regionId, trip) {
     if (!regionId) return null;
     const k = geo().koreaRegions.find((r) => r.id === regionId);
-    if (k) return { id: k.id, name: k.name, c: k.c || 'KOR', lon: k.lon, lat: k.lat, isKorea: true };
+    if (k) return { id: k.id, name: k.name, c: k.c || 'KOR', lon: k.lon, lat: k.lat, isKorea: true, prov: k.code };
+    const m = (geo().koreaMunis || []).find((r) => r.id === regionId);
+    if (m) return { id: m.id, name: m.name, c: m.c || 'KOR', lon: m.lon, lat: m.lat, isKorea: true, prov: m.prov, provName: m.provName, full: m.full };
     const c = geo().catalog.find((r) => r.id === regionId);
     if (c) return { id: c.id, name: c.name, c: c.c, lon: c.lon, lat: c.lat };
     const custom = trip && trip.customRegions ? trip.customRegions.find((r) => r.id === regionId) : null;

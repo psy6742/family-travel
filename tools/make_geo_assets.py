@@ -357,6 +357,125 @@ for prov, segs in prov_segs.items():
             rings.append(pts)
     prov_rings[prov] = rings
 
+# ================================================================ v1.2.0 — 시·군 단위 지도 (구로 나뉜 시는 구 경계를 합쳐 하나로)
+KOREA_SHORT_G = {
+    "11": "서울", "21": "부산", "22": "대구", "23": "인천", "24": "광주", "25": "대전",
+    "26": "울산", "29": "세종", "31": "경기", "32": "강원", "33": "충북", "34": "충남",
+    "35": "전북", "36": "전남", "37": "경북", "38": "경남", "39": "제주",
+}
+KOREA_FULL_G = {
+    "11": "서울특별시", "21": "부산광역시", "22": "대구광역시", "23": "인천광역시",
+    "24": "광주광역시", "25": "대전광역시", "26": "울산광역시", "29": "세종특별자치시",
+    "31": "경기도", "32": "강원특별자치도", "33": "충청북도", "34": "충청남도",
+    "35": "전북특별자치도", "36": "전라남도", "37": "경상북도", "38": "경상남도",
+    "39": "제주특별자치도",
+}
+KOREA_METRO_G = {"11", "21", "22", "23", "24", "25", "26", "29"}
+
+
+def unit_key_of(code, name):
+    """(unit key, unit name) — 광역시의 '구' 는 광역시 하나로, '수원시장안구' 같은 시의 구는 '수원시' 하나로 합친다."""
+    prov = code[:2]
+    if prov in KOREA_METRO_G:
+        if name == "세종시":
+            return prov, "세종"
+        if name.endswith("구") and "시" not in name:  # 서울 강남구 · 부산 해운대구 …
+            return prov, KOREA_SHORT_G[prov]
+        return code, name  # 기장군 · 달성군 · 강화군 · 옹진군 · 울주군
+    m = re.match(r"^(.+?시)(.+구)$", name)
+    if m:
+        return "city:" + prov + ":" + m.group(1), m.group(1)
+    return code, name
+
+
+unit_of_code = {}
+unit_names = {}
+unit_members = defaultdict(list)
+for code, name, prov, polys in muni_polys:
+    key, uname = unit_key_of(code, name)
+    unit_of_code[code] = key
+    unit_names[key] = (uname, prov)
+    unit_members[key].append(code)
+
+unit_code = {}
+for key, codes in unit_members.items():
+    prov = unit_names[key][1]
+    if prov in KOREA_METRO_G and key == prov:
+        unit_code[key] = prov
+    else:
+        unit_code[key] = min(codes)
+
+arc_units = defaultdict(set)
+arc_unit_use = defaultdict(int)
+for g in geoms:
+    key = unit_of_code[g["properties"]["code"]]
+    for poly in geom_rings(g):
+        for r in poly:
+            for i in r:
+                ai = i if i >= 0 else ~i
+                arc_units[ai].add(key)
+                arc_unit_use[ai] += 1
+
+# 한 시·군 안에서만 공유되는 호(구 경계)는 뺀다 → 구 내부 경계가 사라지고 시의 바깥 경계만 남는다
+unit_boundary = defaultdict(set)
+for ai, keys in arc_units.items():
+    if len(keys) == 1 and arc_unit_use[ai] > 1:
+        continue
+    for k in keys:
+        unit_boundary[k].add(ai)
+
+unit_segs = defaultdict(list)
+unit_seen = defaultdict(set)
+for g in geoms:
+    key = unit_of_code[g["properties"]["code"]]
+    for poly in geom_rings(g):
+        for r in poly:
+            for i in r:
+                ai = i if i >= 0 else ~i
+                if ai not in unit_boundary[key]:
+                    continue
+                rev = i < 0
+                a = arcs[ai]
+                s0, e0 = (a[-1], a[0]) if rev else (a[0], a[-1])
+                tup = (pkey(s0), pkey(e0), ai, rev)
+                if tup in unit_seen[key]:
+                    continue
+                unit_seen[key].add(tup)
+                unit_segs[key].append(tup)
+
+
+def chain_rings(segs):
+    by_start = defaultdict(list)
+    for idx, (s0, e0, ai, rev) in enumerate(segs):
+        by_start[s0].append(idx)
+    used = [False] * len(segs)
+    rings = []
+    for i in range(len(segs)):
+        if used[i]:
+            continue
+        chain = []
+        cur = i
+        start_key = segs[i][0]
+        while True:
+            used[cur] = True
+            chain.append((segs[cur][2], segs[cur][3]))
+            end_key = segs[cur][1]
+            if end_key == start_key:
+                break
+            nxt = [j for j in by_start.get(end_key, []) if not used[j]]
+            if not nxt:
+                break
+            cur = nxt[0]
+        pts = ring_coords([(ai if not rev else ~ai) for ai, rev in chain])
+        if len(pts) >= 3:
+            rings.append(pts)
+    return rings
+
+
+unit_rings = {}
+for key in unit_members:
+    unit_rings[key] = chain_rings(unit_segs.get(key, []))
+
 # --- projection for Korea
 K_W, K_H = 760.0, 824.0
 K_PAD = 22.0
@@ -414,8 +533,137 @@ ksvg = [
     '<path class="nk" d="%s"/>' % " ".join(nk_ds),
 ]
 
-korea_regions = []
-# 시·도(클릭해서 '다녀온 곳' 표시) — 시·군·구 경계에서 합성한 링들
+def ring_area(r):
+    a = 0.0
+    for i in range(len(r)):
+        x1, y1 = r[i]; x2, y2 = r[(i + 1) % len(r)]
+        a += x1 * y2 - x2 * y1
+    return a / 2.0
+
+
+def ring_centroid(r):
+    a = 0.0; cx = 0.0; cy = 0.0
+    for i in range(len(r)):
+        x1, y1 = r[i]; x2, y2 = r[(i + 1) % len(r)]
+        f = x1 * y2 - x2 * y1
+        a += f; cx += (x1 + x2) * f; cy += (y1 + y2) * f
+    if abs(a) < 1e-9:
+        return (sum(p[0] for p in r) / len(r), sum(p[1] for p in r) / len(r))
+    return (cx / (3 * a), cy / (3 * a))
+
+
+def _pdist(px, py, a, b):
+    dx = b[0] - a[0]; dy = b[1] - a[1]
+    if dx == 0 and dy == 0:
+        return math.hypot(px - a[0], py - a[1])
+    t = max(0.0, min(1.0, ((px - a[0]) * dx + (py - a[1]) * dy) / (dx * dx + dy * dy)))
+    return math.hypot(px - (a[0] + t * dx), py - (a[1] + t * dy))
+
+
+def polylabel(rings_xy, grid=46):
+    """폴리곤 안에서 '가장 넓은 여유'가 있는 시각적 가운데 (pole of inaccessibility) — 라벨이 경계에 붙지 않게."""
+    outer = max(rings_xy, key=lambda r: abs(ring_area(r)))
+    xs = [p[0] for p in outer]; ys = [p[1] for p in outer]
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+
+    def inside(x, y):
+        c = False
+        for ring in rings_xy:
+            n = len(ring)
+            for i in range(n):
+                ax, ay = ring[i]; bx, by = ring[(i + 1) % n]
+                if ((ay > y) != (by > y)) and x < (bx - ax) * (y - ay) / (by - ay) + ax:
+                    c = not c
+        return c
+
+    def dist(x, y):
+        m = 1e18
+        for ring in rings_xy:
+            n = len(ring)
+            for i in range(n):
+                d = _pdist(x, y, ring[i], ring[(i + 1) % n])
+                if d < m:
+                    m = d
+        return m
+
+    best = (ring_centroid(outer)[0], ring_centroid(outer)[1], -1.0)
+    if inside(best[0], best[1]):
+        best = (best[0], best[1], dist(best[0], best[1]))
+    for ix in range(grid):
+        for iy in range(grid):
+            x = x0 + (x1 - x0) * (ix + 0.5) / grid
+            y = y0 + (y1 - y0) * (iy + 0.5) / grid
+            if not inside(x, y):
+                continue
+            d = dist(x, y)
+            if d > best[2]:
+                best = (x, y, d)
+    bx, by, bd = best
+    step = max((x1 - x0) / grid, (y1 - y0) / grid)
+    for _ in range(6):
+        step /= 2.0
+        moved = False
+        for dx in (-step, 0, step):
+            for dy in (-step, 0, step):
+                x = bx + dx; y = by + dy
+                if not inside(x, y):
+                    continue
+                d = dist(x, y)
+                if d > bd:
+                    bx, by, bd = x, y, d; moved = True
+        if not moved:
+            continue
+    return bx, by
+
+
+def inv_k(x, y):
+    return klon0 + (x - koff_x) / (kcos * kscale), klat1 - (y - koff_y) / kscale
+
+
+ksvg = [
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %.0f %.0f" width="%.0f" height="%.0f" class="korea-svg" role="img" aria-label="대한민국 시·군 행정구역 지도" preserveAspectRatio="xMidYMid meet">' % (K_W, K_H, K_W, K_H),
+    '<defs><clipPath id="kClip"><rect x="0" y="0" width="%.0f" height="%.0f"/></clipPath></defs>' % (K_W, K_H),
+    '<g clip-path="url(#kClip)">',
+    '<path class="nk" d="%s"/>' % " ".join(nk_ds),
+]
+
+# 시·군 단위 168개 (구로 나뉜 시는 구 경계를 합쳐 시 하나) — 클릭해서 '다녀온 곳' 색칠
+korea_munis = []
+kunit = ['<g class="kunits">']
+unit_order = sorted(unit_members.keys(), key=lambda k: (int(unit_names[k][1]), int(unit_code[k]), unit_names[k][0]))
+for key in unit_order:
+    rings = unit_rings.get(key) or []
+    if not rings:
+        print("WARN unit no rings", key, unit_names[key])
+        continue
+    ds = []
+    best_ring = None
+    for ring in rings:
+        xy = [proj_k(lo, la) for lo, la in ring]
+        simp = rdp(xy, 0.12)
+        d = ring_to_path(simp)
+        if d:
+            ds.append(d)
+        if best_ring is None or abs(ring_area(xy)) > abs(ring_area(best_ring)):
+            best_ring = xy
+    if not ds:
+        continue
+    uname, prov = unit_names[key]
+    ucode = unit_code[key]
+    full = (KOREA_FULL_G[prov] if uname == KOREA_SHORT_G[prov] else KOREA_FULL_G[prov] + " " + uname)
+    kunit.append('<path class="kunit" data-r="%s" data-p="%s" data-n="%s" d="%s"><title>%s</title></path>' % (ucode, prov, uname, " ".join(ds), full))
+    cx, cy = ring_centroid(best_ring)
+    lon, lat = inv_k(cx, cy)
+    korea_munis.append({
+        "id": "kr:" + ucode, "code": ucode, "c": "KOR", "prov": prov,
+        "provName": KOREA_SHORT_G[prov], "name": uname, "full": full,
+        "lon": round(lon, 4), "lat": round(lat, 4),
+    })
+kunit.append("</g>")
+ksvg.extend(kunit)
+
+# 시·도 바깥 경계선 (얇은 실선 · 누르기 없음) — 시·군 색칠 위에 얹어 도 경계가 또렷하게
+kpb = ['<g class="kprovb-g">']
 for code in sorted(prov_rings.keys(), key=lambda c: int(c)):
     rings = prov_rings[code]
     ds = []
@@ -424,30 +672,30 @@ for code in sorted(prov_rings.keys(), key=lambda c: int(c)):
         d = ring_to_path(rdp(xy, 0.16))
         if d:
             ds.append(d)
-    ksvg.append('<path class="kprov" data-r="%s" d="%s"><title>%s</title></path>' % (code, " ".join(ds), KOREA_FULL.get(code, KOREA_SHORT.get(code, code))))
-    lon, lat = KOREA_CENTER[code]
+    kpb.append('<path class="kprovb" data-p="%s" d="%s"/>' % (code, " ".join(ds)))
+kpb.append("</g>")
+ksvg.extend(kpb)
+ksvg.append("</g></svg>")
+open(os.path.join(OUT, "korea-shapes.svg"), "w", encoding="utf-8").write("\n".join(ksvg))
+
+# 시·도 라벨 기준점 — 폴리곤 안 시각적 가운데(충북 라벨이 경북 경계에 붙지 않게)
+korea_regions = []
+for code in sorted(prov_rings.keys(), key=lambda c: int(c)):
+    rings_px = []
+    for ring in prov_rings[code]:
+        xy = [proj_k(lo, la) for lo, la in ring]
+        rings_px.append(rdp(xy + [xy[0]], 0.3))
+    largest = max(rings_px, key=lambda r: abs(ring_area(r)))
+    lx, ly = polylabel([largest] if len(rings_px) == 1 else [largest] + [r for r in rings_px if r is not largest and abs(ring_area(r)) > 40])
+    lon, lat = inv_k(lx, ly)
     korea_regions.append({
         "id": "kr:" + code, "code": code, "c": "KOR",
-        "name": KOREA_SHORT.get(code, code), "full": KOREA_FULL.get(code, code),
-        "metro": code in KOREA_METRO,
-        "lon": lon, "lat": lat,
+        "name": KOREA_SHORT_G.get(code, code), "full": KOREA_FULL_G.get(code, code),
+        "metro": code in KOREA_METRO_G,
+        "lon": round(lon, 4), "lat": round(lat, 4),
     })
-
-# 시·군·구 경계선 (통계청 2013, 251개) — 포인터 이벤트 없음, 시·도 색칠 위에 얹는 실선
-km = ['<g class="kmuni-g">']
-for code, name, prov, polys in muni_polys:
-    ds = []
-    for rings in polys:
-        for ring in rings:
-            xy = [proj_k(lo, la) for lo, la in ring]
-            d = ring_to_path(rdp(xy, 0.12))
-            if d:
-                ds.append(d)
-    if ds:
-        km.append('<path class="kmuni" data-m="%s" data-n="%s" d="%s"/>' % (code, name, " ".join(ds)))
-km.append("</g>")
-ksvg.extend(km)
-ksvg.append("</g></svg>")
+print("province labels", [(r["code"], r["name"], r["lon"], r["lat"]) for r in korea_regions])
+print("kunits", len(korea_munis))
 open(os.path.join(OUT, "korea-shapes.svg"), "w", encoding="utf-8").write("\n".join(ksvg))
 
 # ================================================================ region catalog (v1.0 그대로)
@@ -552,10 +800,11 @@ geo = {
               "cosm": round(kcos, 6), "scale": round(kscale, 6), "offX": round(koff_x, 4), "offY": round(koff_y, 4)},
     "countries": countries_list,
     "koreaRegions": sorted(korea_regions, key=lambda x: int(x["code"])),
+    "koreaMunis": korea_munis,
     "catalog": catalog,
     "sources": {
         "world": "Natural Earth 1:50m Admin 0 Countries (public domain) — 동경 127.5° 중심 재투영",
-        "korea": "southkorea/southkorea-maps kostat 2013 시·군·구 251개 경계 (통계청, simplified) — 시·도 경계는 시·군·구 경계에서 합성",
+        "korea": "southkorea/southkorea-maps kostat 2013 시·군·구 251개 경계 (통계청, simplified) — v1.2.0 구로 나뉜 시(서울·부산 등 광역시와 수원·성남·고양·용인·창원·청주·천안·전주·포항 등)는 구 경계를 합쳐 시·군 168개 단위로 합성 · 시·도 라벨은 폴리곤 안 시각적 가운데(pole of inaccessibility)",
     },
 }
 

@@ -74,25 +74,31 @@
 .kv11-foot .kc-pickhint{height:52px;margin-top:6px;font-size:12.5px}
 .kv11-foot .kc-btn{flex:none;margin-top:0;height:52px;padding:0 20px;border-radius:16px;font-size:16px;width:auto;min-width:188px}
 /* v1.1.9 — 일정 카드 좌측 하단 🧭 일정 버튼 (오른쪽 📷 사진 찍기/올리기와 높이·모서리 균형) */
-.kv11-schedmap{flex:none;height:52px;padding:0 16px;border-radius:16px;background:#F5FAF4;border:1.5px solid #C9DDCE;color:var(--deep);font-family:'Gowun Dodum',sans-serif;font-size:16px;font-weight:700;line-height:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;box-shadow:0 1px 2px rgba(46,58,50,.05)}
+.kv11-schedmap{flex:none;height:52px;padding:0 16px;border-radius:16px;background:#FDF4EF;border:1.5px solid #F0CDBD;color:var(--deep);font-family:'MapoPeacefull',sans-serif;font-size:16px;font-weight:700;line-height:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;box-shadow:0 1px 2px rgba(92,50,32,.05)}
 .kv11-schedmap .ti{font-family:'Noto Color Emoji',sans-serif;font-size:18px;line-height:1}
 .kv11-schedmap:hover{background:#fff;border-color:var(--main)}
 .kv11-schedmap:active{transform:scale(.97)}
+/* v1.2.0 — 🧭 일정 버튼을 카드 제목 줄(시간·장소) 오른쪽 끝으로: 제목 줄 안에서는 알약 크기 */
+.kv11-card .kc-head .kv11-schedmap{height:36px;padding:0 13px;border-radius:13px;font-size:15px;gap:4px;margin-left:2px;background:#FDF4EF}
+.kv11-card .kc-head .kv11-schedmap .ti{font-size:17px}
+.kv11-card .kc-head h3{min-width:0}
+.kv11-empty-map{display:flex;justify-content:flex-start;padding:0 2px}
+.sug.sug-scroll{max-height:176px;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-right:3px;padding-bottom:2px}
 .kv11-pager.empty-pager{justify-content:flex-start;padding-left:2px}
 /* v1.1.9 — 다른 기기에서 사진을 복원하는 동안(빈 회색 네모 대신) 잠김 안내 */
-.kc-photo.loading{background:linear-gradient(100deg,#E9F0E7 30%,#F6FAF5 50%,#E9F0E7 70%);background-size:200% 100%;animation:kvLoadShimmer 1.4s linear infinite}
-.kc-photo .kc-loading{position:absolute;inset:0;display:grid;place-items:center;font-family:'Gowun Dodum',sans-serif;font-size:15px;font-weight:700;color:#6E8475}
+.kc-photo.loading{background:linear-gradient(100deg,#FAEAE2 30%,#FEF6F1 50%,#FAEAE2 70%);background-size:200% 100%;animation:kvLoadShimmer 1.4s linear infinite}
+.kc-photo .kc-loading{position:absolute;inset:0;display:grid;place-items:center;font-family:'MapoPeacefull',sans-serif;font-size:15px;font-weight:700;color:#A07F72}
 .kc-photo.loading .kc-count,.kc-photo.loading .kc-rep{z-index:2}
-.kc-th.loading{background:linear-gradient(100deg,#E9F0E7 30%,#F6FAF5 50%,#E9F0E7 70%);background-size:200% 100%;animation:kvLoadShimmer 1.4s linear infinite}
+.kc-th.loading{background:linear-gradient(100deg,#FAEAE2 30%,#FEF6F1 50%,#FAEAE2 70%);background-size:200% 100%;animation:kvLoadShimmer 1.4s linear infinite}
 @keyframes kvLoadShimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
-.kv11-arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:6;width:58px;height:88px;border-radius:22px;background:rgba(255,253,251,.93);border:1.5px solid var(--line);box-shadow:0 8px 18px -8px rgba(46,58,50,.38);color:var(--deep);font-size:46px;line-height:1;display:grid;place-items:center;font-family:'Gowun Dodum',sans-serif;padding-bottom:7px}
+.kv11-arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:6;width:58px;height:88px;border-radius:22px;background:rgba(255,255,255,.93);border:1.5px solid var(--line);box-shadow:0 8px 18px -8px rgba(92,50,32,.38);color:var(--deep);font-size:46px;line-height:1;display:grid;place-items:center;font-family:'MapoPeacefull',sans-serif;padding-bottom:7px}
 .kv11-arrow:hover{background:#fff;border-color:var(--main)}
 .kv11-arrow:active{transform:translateY(-50%) scale(.96)}
 .kv11-arrow.prev{left:10px}
 .kv11-arrow.next{right:10px}
 .kv11-pager{flex:none;min-height:36px;display:flex;align-items:center;justify-content:center;gap:14px;padding:0 4px}
 .kv11-pdots{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:7px;max-width:460px}
-.kv11-pdot{width:11px;height:11px;border-radius:50%;background:#C4D5C7;border:0;padding:0;transition:all .16s ease}
+.kv11-pdot{width:11px;height:11px;border-radius:50%;background:#E6C6B8;border:0;padding:0;transition:all .16s ease}
 .kv11-pdot.on{width:28px;border-radius:999px;background:var(--deep)}
 .kv11-pcount{font-size:14px;font-weight:700;color:var(--deep);background:var(--soft);border-radius:999px;padding:3px 12px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .kv11-stagecol .kid-empty{flex:1}
@@ -104,68 +110,68 @@
 .kv11-map-stage{position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:0 0;will-change:transform}
 .kv11-map-stage > svg.world-svg,.kv11-map-stage > svg.korea-svg{display:block;width:100%;height:100%}
 .kv11-map-view .world-svg path{fill:var(--map-land);stroke:var(--map-stroke);stroke-width:.55px;stroke-linejoin:round;fill-rule:evenodd;vector-effect:non-scaling-stroke;cursor:pointer;transition:fill .15s ease}
-.kv11-map-view .world-svg path.vis-country{fill:#B9D3BE;stroke:#8DB298;stroke-width:.7px}
-.kv11-map-view .world-svg path:hover{fill:#DDEBDD}
-.kv11-map-view .world-svg path.vis-country:hover{fill:#A9C9B0}
+.kv11-map-view .world-svg path.vis-country{fill:#F3C9B6;stroke:#D89A82;stroke-width:.7px}
+.kv11-map-view .world-svg path:hover{fill:#FBEDE4}
+.kv11-map-view .world-svg path.vis-country:hover{fill:#EFC2B0}
 .kv11-map-view .world-svg rect.ocean,.kv11-map-view .world-svg path.ocean{fill:var(--map-sea);stroke:none;cursor:default}
-.kv11-map-view .korea-svg path{fill:var(--map-land);stroke:#B9CABD;stroke-width:1px;stroke-linejoin:round;fill-rule:evenodd;vector-effect:non-scaling-stroke;cursor:pointer;transition:fill .15s ease}
-.kv11-map-view .korea-svg path.kprov:hover{fill:#E0EBE0}
-.kv11-map-view .korea-svg path.vis-region{fill:#4E7059;stroke:#3B5745;stroke-width:1.2px}
-.kv11-map-view .korea-svg path.vis-region:hover{fill:#557A62}
-.kv11-map-view .korea-svg path.nk{fill:#E5ECE4;stroke:#D3DDD3;stroke-width:1px;cursor:default}
-.kv11-map-view .korea-svg path.kmuni{fill:none!important;stroke:#FFFFFF;stroke-width:.5px;stroke-opacity:.9;stroke-linejoin:round;vector-effect:non-scaling-stroke;pointer-events:none;cursor:default;transition:none}
-.kv11-view-korea .korea-svg path.vis-region + path.kmuni{stroke-opacity:.55}
+/* v1.2.0 — 우리나라 지도: 시·군 168개 단위(구로 나뉜 시는 구 경계를 합쳐 시 하나) — 누르면 그 시·군만 색칠 */
+.kv11-map-view .korea-svg path.kunit{fill:var(--map-land);stroke:#E6D6CB;stroke-width:.9px;stroke-linejoin:round;fill-rule:evenodd;vector-effect:non-scaling-stroke;cursor:pointer;transition:fill .15s ease}
+.kv11-map-view .korea-svg path.kunit:hover{fill:#FBEDE4}
+.kv11-map-view .korea-svg path.kunit.vis-region{fill:var(--map-visit);stroke:var(--map-visit-line);stroke-width:1.1px}
+.kv11-map-view .korea-svg path.kunit.vis-region:hover{fill:#B8533A}
+.kv11-map-view .korea-svg path.kprovb{fill:none!important;stroke:#B99C8D;stroke-width:1.5px;stroke-opacity:.72;stroke-linejoin:round;vector-effect:non-scaling-stroke;pointer-events:none;cursor:default}
+.kv11-map-view .korea-svg path.nk{fill:#F4EEE8;stroke:#E6DCD3;stroke-width:1px;cursor:default;fill-rule:evenodd;pointer-events:none}
 
 .kv11-overlay{position:absolute;inset:0;pointer-events:none;z-index:4;overflow:hidden}
 .kv11-lines{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
-.kv11-lines line{stroke:#31513D;stroke-width:1.1;stroke-linecap:round;vector-effect:non-scaling-stroke;stroke-opacity:.6}
+.kv11-lines line{stroke:#9C4A33;stroke-width:1.1;stroke-linecap:round;vector-effect:non-scaling-stroke;stroke-opacity:.6}
 .kv11-nodes{position:absolute;inset:0}
 .kv11-node{position:absolute;width:0;height:0}
 /* v1.1.9 — 라벨·핀은 확대되는 stage 밖(화면 좌표 오버레이)에 두어 글자가 늘 선명하게 그려진다.
    확대 배율(--lz) 만큼 글자 크기·주변 여백을 키워 칼같이 큰 라벨로 보인다. */
 .kv11-pin{position:absolute;left:0;top:0;width:0;height:0;padding:0;border:0;background:none;pointer-events:none;display:block}
-.kv11-pin i{position:absolute;left:0;top:0;width:calc(14px * var(--lz,1));height:calc(14px * var(--lz,1));box-sizing:border-box;border-radius:50%;background:#2F5A3E;border:2px solid #FFFDFB;box-shadow:0 0 0 1.6px #2F5A3E,0 2px 5px rgba(24,48,33,.38);transform:translate(-50%,-50%);transform-origin:center;display:block;pointer-events:auto;cursor:pointer}
-.kv11-pin-country i{width:calc(12px * var(--lz,1));height:calc(12px * var(--lz,1));background:#9CC2A6;box-shadow:0 0 0 1.5px #5F886D,0 2px 4px rgba(24,48,33,.28)}
-.kv11-tag{position:absolute;left:var(--dx,16px);top:var(--dy,0px);transform:translate(-50%,-50%);display:block;white-space:nowrap;font-family:'Gowun Dodum',sans-serif;font-size:calc(12.5px * var(--lz,1));font-weight:700;line-height:1;padding:calc(4px * var(--lz,1)) calc(8px * var(--lz,1)) calc(5px * var(--lz,1));border-radius:calc(9px * var(--lz,1));background:rgba(255,253,251,.97);color:#24402F;border:calc(1.5px * var(--lz,1)) solid #2F5A3E;box-shadow:0 2px 6px -1px rgba(24,48,33,.3);pointer-events:auto;cursor:pointer}
-.kv11-pin-country .kv11-tag{border-color:#7FA88C;color:#3A6149;background:rgba(244,250,243,.97);font-size:calc(12px * var(--lz,1))}
-.kv11-pin:hover .kv11-tag,.kv11-pin:focus-visible .kv11-tag{background:#2F5A3E;color:#FFFDFB}
+.kv11-pin i{position:absolute;left:0;top:0;width:calc(14px * var(--lz,1));height:calc(14px * var(--lz,1));box-sizing:border-box;border-radius:50%;background:#8A3C28;border:2px solid #FFFFFF;box-shadow:0 0 0 1.6px #8A3C28,0 2px 5px rgba(70,35,22,.38);transform:translate(-50%,-50%);transform-origin:center;display:block;pointer-events:auto;cursor:pointer}
+.kv11-pin-country i{width:calc(12px * var(--lz,1));height:calc(12px * var(--lz,1));background:#E0A085;box-shadow:0 0 0 1.5px #B86348,0 2px 4px rgba(70,35,22,.28)}
+.kv11-tag{position:absolute;left:var(--dx,16px);top:var(--dy,0px);transform:translate(-50%,-50%);display:block;white-space:nowrap;font-family:'MapoPeacefull',sans-serif;font-size:calc(12.5px * var(--lz,1));font-weight:700;line-height:1;padding:calc(4px * var(--lz,1)) calc(8px * var(--lz,1)) calc(5px * var(--lz,1));border-radius:calc(9px * var(--lz,1));background:rgba(255,255,255,.97);color:#5A2A1C;border:calc(1.5px * var(--lz,1)) solid #8A3C28;box-shadow:0 2px 6px -1px rgba(70,35,22,.3);pointer-events:auto;cursor:pointer}
+.kv11-pin-country .kv11-tag{border-color:#C58F7B;color:#8A4130;background:rgba(255,250,246,.97);font-size:calc(12px * var(--lz,1))}
+.kv11-pin:hover .kv11-tag,.kv11-pin:focus-visible .kv11-tag{background:#8A3C28;color:#FFFFFF}
 .kv11-klabel{position:absolute;left:var(--dx,0px);top:var(--dy,0px);transform:translate(-50%,-50%);white-space:nowrap;line-height:1;display:block}
-.kv11-klabel.kv11-prov{font-family:'Gowun Dodum',sans-serif;font-size:calc(14px * var(--lz,1));font-weight:700;color:#788F80;letter-spacing:.05em;text-shadow:0 1px 0 rgba(255,253,251,.85),0 -1px 0 rgba(255,253,251,.85);pointer-events:none;z-index:2}
-.kv11-klabel.kv11-prov.on{color:#FFFDFB;text-shadow:0 1px 2px rgba(28,52,37,.65)}
-.kv11-klabel.kv11-city{font-family:'Gowun Dodum',sans-serif;font-size:calc(12px * var(--lz,1));font-weight:700;color:#2C4A38;background:rgba(255,253,251,.95);border:calc(1.5px * var(--lz,1)) solid #B3C8B7;border-radius:999px;padding:calc(3px * var(--lz,1)) calc(8px * var(--lz,1)) calc(4px * var(--lz,1));box-shadow:0 2px 5px -2px rgba(46,58,50,.32);pointer-events:auto;cursor:pointer;z-index:3}
-.kv11-klabel.kv11-city:hover{border-color:#2F5A3E}
-.kv11-klabel.kv11-city.on{background:#2F5A3E;border-color:#234830;color:#FFFDFB}
+.kv11-klabel.kv11-prov{font-family:'MapoPeacefull',sans-serif;font-size:calc(14px * var(--lz,1));font-weight:700;color:#A98D80;letter-spacing:.05em;text-shadow:0 1px 0 rgba(255,255,255,.85),0 -1px 0 rgba(255,255,255,.85);pointer-events:none;z-index:2}
+.kv11-klabel.kv11-prov.on{color:#FFFFFF;text-shadow:0 1px 2px rgba(70,35,22,.65)}
+.kv11-klabel.kv11-city{font-family:'MapoPeacefull',sans-serif;font-size:calc(12px * var(--lz,1));font-weight:700;color:#5A3425;background:rgba(255,255,255,.95);border:calc(1.5px * var(--lz,1)) solid #E5C9BC;border-radius:999px;padding:calc(3px * var(--lz,1)) calc(8px * var(--lz,1)) calc(4px * var(--lz,1));box-shadow:0 2px 5px -2px rgba(92,50,32,.32);pointer-events:auto;cursor:pointer;z-index:3}
+.kv11-klabel.kv11-city:hover{border-color:#8A3C28}
+.kv11-klabel.kv11-city.on{background:#8A3C28;border-color:#8A3C28;color:#FFFFFF}
 
 .kv11-zoombtns{position:absolute;right:10px;bottom:10px;z-index:8;display:flex;gap:6px;align-items:center}
-.kv11-zoombtns button{height:38px;min-width:38px;padding:0 11px;border-radius:13px;background:rgba(255,253,251,.96);border:1.5px solid var(--line);color:var(--deep);font-size:20px;font-weight:700;line-height:1;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 4px 10px -4px rgba(46,58,50,.4);font-family:'Gowun Dodum',sans-serif}
+.kv11-zoombtns button{height:38px;min-width:38px;padding:0 11px;border-radius:13px;background:rgba(255,255,255,.96);border:1.5px solid var(--line);color:var(--deep);font-size:20px;font-weight:700;line-height:1;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 4px 10px -4px rgba(92,50,32,.4);font-family:'MapoPeacefull',sans-serif}
 .kv11-zoombtns button.reset{font-size:12.5px;padding:0 13px}
 .kv11-zoombtns button:hover{background:#fff;border-color:var(--main)}
 .kv11-zoombtns button:active{transform:scale(.96)}
-.kv11-zoomhint{position:absolute;left:12px;top:10px;z-index:8;font-size:11px;font-weight:700;color:#3F6E8C;background:rgba(255,253,251,.86);border:1px solid #C3D9E6;border-radius:999px;padding:3px 10px;pointer-events:none;white-space:nowrap}
+.kv11-zoomhint{position:absolute;left:12px;top:10px;z-index:8;font-size:11px;font-weight:700;color:#3F6E8C;background:rgba(255,255,255,.86);border:1px solid #C3D9E6;border-radius:999px;padding:3px 10px;pointer-events:none;white-space:nowrap}
 .kv11-map-view .canvas-hint{z-index:8;max-width:calc(100% - 210px);overflow:hidden;text-overflow:ellipsis}
-.kv11-legend .sw-visit{background:#2F5A3E;border-color:#234830}
-.kv11-legend .sw-country{background:#B9D3BE;border-color:#8DB298}
+.kv11-legend .sw-visit{background:#8A3C28;border-color:#8A3C28}
+.kv11-legend .sw-country{background:#F3C9B6;border-color:#D89A82}
 
 /* ---------- 우측 하단 '다음엔 어디로 갈까?' 정확히 두 줄 ---------- */
 .kv11-next{align-items:center}
 .kv11-next .kv11-next-txt{display:flex;flex-direction:column;gap:1px;min-width:0}
-.kv11-next .kv11-next-txt span{display:block;white-space:nowrap;font-family:'Gowun Dodum',sans-serif;font-weight:700;font-size:19px;line-height:1.22;color:#5E4B18}
+.kv11-next .kv11-next-txt span{display:block;white-space:nowrap;font-family:'MapoPeacefull',sans-serif;font-weight:700;font-size:19px;line-height:1.22;color:#5E4B18}
 
 /* ---------- 여행 고르기 시트 ---------- */
 .kv11-tp-list{display:flex;flex-direction:column;gap:11px}
 .kv11-tp-group{display:flex;flex-direction:column;gap:6px}
-.kv11-tp-gh{display:flex;align-items:center;gap:6px;font-family:'Gowun Dodum',sans-serif;font-size:15px;color:var(--ink);padding:2px 2px 0}
+.kv11-tp-gh{display:flex;align-items:center;gap:6px;font-family:'MapoPeacefull',sans-serif;font-size:15px;color:var(--ink);padding:2px 2px 0}
 .kv11-tp-gh em{font-style:normal;font-size:11.5px;font-weight:700;color:var(--deep);background:var(--soft);border-radius:999px;padding:1px 8px}
-.kv11-tp-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 11px;border-radius:16px;background:var(--card);border:1.5px solid var(--line);box-shadow:0 2px 4px rgba(46,58,50,.04)}
-.kv11-tp-item.on{border-color:var(--main);background:#F3F9F2;box-shadow:0 0 0 2px rgba(110,148,122,.18)}
+.kv11-tp-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 11px;border-radius:16px;background:var(--card);border:1.5px solid var(--line);box-shadow:0 2px 4px rgba(92,50,32,.04)}
+.kv11-tp-item.on{border-color:var(--main);background:#FDF2EC;box-shadow:0 0 0 2px rgba(194,90,61,.18)}
 .kv11-tp-ico{width:38px;height:38px;flex:none;border-radius:12px;background:var(--soft);display:grid;place-items:center;font-size:19px}
 .kv11-tp-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .kv11-tp-txt b{font-size:14px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kv11-tp-txt small{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kv11-tp-badge{flex:none;font-size:11px;font-weight:700;border-radius:999px;padding:3px 9px;white-space:nowrap}
-.kv11-tp-badge.ongoing{background:#DFF0DF;color:#2F5A3E}
+.kv11-tp-badge.ongoing{background:#FBE3D8;color:#8A3C28}
 .kv11-tp-badge.upcoming{background:#E3EEF5;color:#3F7192}
-.kv11-tp-badge.past{background:#F2F5EF;color:var(--muted)}
+.kv11-tp-badge.past{background:#FBF1EB;color:var(--muted)}
 .kv11-tp-foot{font-size:11.5px;color:var(--muted);text-align:center;margin-top:10px;line-height:1.4}
 `;
   function ensureStyle() {
@@ -308,13 +314,15 @@
   function kidSlideCard(t, it) {
     const photos = (it.photoIds || []).map((id) => t.photos[id]).filter(Boolean);
     const rep = (it.repPhotoId && photos.find((p) => p.id === it.repPhotoId)) || photos[0] || null;
-    const repSrc = rep ? imgOf(rep) : '';
+    // v1.2.0 — 아이 패드는 대표 사진을 내 드라이브의 '원본 그대로' 보여 준다 (받아 둔 원본 캐시가 있으면 바로, 없으면 썸네일 먼저 → 도착하면 교체)
+    const origUrl = (rep && FT.Photos.peekKidOriginal) ? FT.Photos.peekKidOriginal(rep.id) : '';
+    const repSrc = rep ? (origUrl || imgOf(rep)) : '';
     let photoHTML;
     if (rep) {
       // v1.1.9 — 다른 기기에서 올린 사진은 드라이브에서 자동으로 받아 오는 동안(빈 회색 네모 대신) 불러오는 중 모양으로 보여 준다
-      photoHTML = '<button class="kc-photo' + (repSrc ? '' : ' loading') + '" type="button" data-act="open-photo" data-item="' + it.id + '" data-photo="' + rep.id + '" aria-label="사진 크게 보기">' +
-        (repSrc ? '<img src="' + esc(repSrc) + '" alt="' + esc(it.place) + '">' : '<span class="kc-loading">🖼 사진 불러오는 중…</span>') +
-        '<span class="kc-rep">⭐ 대표 사진</span>' +
+      photoHTML = '<button class="kc-photo' + (repSrc ? '' : ' loading') + (origUrl ? ' is-orig' : '') + '" type="button" data-act="open-photo" data-item="' + it.id + '" data-photo="' + rep.id + '" data-kid="1" aria-label="사진 크게 보기">' +
+        (repSrc ? '<img src="' + esc(repSrc) + '" alt="' + esc(it.place) + '"' + (origUrl ? ' data-orig="1"' : '') + '>' : '<span class="kc-loading">🖼 사진 불러오는 중…</span>') +
+        '<span class="kc-rep">' + (origUrl ? '📷 원본 사진' : '⭐ 대표 사진') + '</span>' +
         '<span class="kc-count">🖼 사진 ' + photos.length + '장</span></button>';
     } else {
       photoHTML = '<div class="kc-photo empty"><div class="cam">📷</div><b>아직 사진이 없어요</b><span>사진을 찍거나 올려 보세요!</span></div>';
@@ -330,11 +338,12 @@
         (photos.length > maxTh ? '<span class="kv11-more">+' + (photos.length - maxTh) + '</span>' : '') + '</div></div>'
       : '<div class="kc-pick"><div class="kc-picklabel">대표 사진 고르기</div><div class="kc-pickhint">🖼 사진을 올리면 여기서 대표 사진을 골라요</div></div>';
     const btnCls = photos.length ? 'kc-btn' : 'kc-btn soft';
+    // v1.2.0 — 🧭 일정 버튼은 제목 줄(시간 · 장소) 오른쪽 끝으로 옮겨 아래 사진 줄은 '대표 사진 고르기 + 📷 사진 찍기/올리기'만 깔끔하게
     return '<article class="kc-card kv11-card" data-item="' + esc(it.id) + '" aria-label="' + esc(it.place) + '">' +
       '<div class="kc-head">' + (it.time ? '<span class="kc-time">' + esc(it.time) + '</span>' : '<span class="kc-time none">시간 미정</span>') +
-        '<h3>' + esc(it.place) + '</h3></div>' +
+        '<h3>' + esc(it.place) + '</h3>' + kidMapBtnHTML() + '</div>' +
       photoHTML +
-      '<div class="kv11-foot">' + kidMapBtnHTML() + pick +
+      '<div class="kv11-foot">' + pick +
         '<button class="' + btnCls + '" type="button" data-act="kid-add-photo" data-item="' + it.id + '">📷 사진 찍기/올리기</button>' +
       '</div>' +
       '</article>';
@@ -371,7 +380,7 @@
     } else {
       main = '<div class="kv11-stagecol"><section class="kid-empty" aria-label="일정 없음">' +
         '<img src="assets/postcards/plane.svg" alt=""><b>이 날은 일정이 없어요</b><span>어른 모드에서 일정을 추가해 주면 여기에 보여요!</span></section>' +
-        '<div class="kv11-pager empty-pager">' + kidMapBtnHTML() + '</div></div>';
+        '<div class="kv11-empty-map">' + kidMapBtnHTML() + '</div></div>';
     }
     const label = (t.dayLabels && t.dayLabels[day]) || S.dayLabel(t, day) || '';
     const diaryText = (t.diaries && t.diaries[day]) || '';
@@ -531,7 +540,7 @@
   }
   function koreaCanvas() {
     const svgs = FT.Kid.svgs || {};
-    return mapViewHTML('korea', svgs.korea || '', '👆 시·도를 누르면 다녀온 곳으로 표시해요');
+    return mapViewHTML('korea', svgs.korea || '', '👆 시·군을 누르면 다녀온 곳으로 표시해요');
   }
 
   function sidePanel(t) {
@@ -595,12 +604,21 @@
       p.setAttribute('data-id', c);
       p.classList.toggle('vis-country', visitedCountries.has(c));
     });
+    // v1.2.0 — 시·군 단위 색칠: 방문한 시·군 id(kr:<시·군코드>)만 칠하고,
+    //   예전에 시·도 단위(kr:31 경기 …)로 표시해 둔 기록은 그 도 안의 모든 시·군을 칠해 그대로 이어 준다.
     const visitedRegions = new Set(t.visits.regions || []);
-    shell.querySelectorAll('.kv11-map-view .korea-svg path.kprov[data-r]').forEach((p) => {
-      const id = 'kr:' + p.getAttribute('data-r');
+    const legacyProvs = new Set();
+    visitedRegions.forEach((id) => {
+      const r = geo().koreaRegions.find((x) => x.id === id);
+      if (r && !r.metro) legacyProvs.add(r.code);
+    });
+    shell.querySelectorAll('.kv11-map-view .korea-svg path.kunit[data-r]').forEach((p) => {
+      const code = p.getAttribute('data-r');
+      const prov = p.getAttribute('data-p');
+      const id = 'kr:' + code;
       p.setAttribute('data-act', 'tap-region');
       p.setAttribute('data-id', id);
-      p.classList.toggle('vis-region', visitedRegions.has(id));
+      p.classList.toggle('vis-region', visitedRegions.has(id) || legacyProvs.has(prov));
     });
   }
 
@@ -955,6 +973,18 @@
       initMapView(ui().mapView, t);
       return;
     }
+    // v1.2.0 — 아이 패드 대표 사진을 드라이브 원본으로 미리 받아 둔다 (받은 사진부터 하나씩 원본으로 교체 · AI 호출 0)
+    if (FT.Photos && FT.Photos.loadKidOriginals) {
+      const dayNow = ui().day;
+      FT.Photos.loadKidOriginals(t, {
+        day: dayNow,
+        onUpdate: function () {
+          if (document.body && document.body.getAttribute('data-mode') === 'kid' && ui().kidTab === 'schedule') {
+            try { FT.App.render(); } catch (e) { /* ignore */ }
+          }
+        }
+      }).catch(function () { /* 조용히 */ });
+    }
     const ta = document.getElementById('diaryInput');
     if (ta) {
       const saved = document.getElementById('diarySaved');
@@ -1073,6 +1103,9 @@
 
     function suggestionsFor(code) {
       if (code === 'KOR') {
+        // v1.2.0 — 우리나라는 시·도 대신 시·군 168개 단위로 (구로 나뉜 시는 시 하나로 합쳐진 이름)
+        const units = geo().koreaMunis || [];
+        if (units.length) return units.map((r) => ({ id: r.id, name: r.name, full: r.full || r.name }));
         return geo().koreaRegions.map((r) => ({ id: r.id, name: r.name }));
       }
       return geo().catalog.filter((r) => r.c === code).map((r) => ({ id: r.id, name: r.name }));
@@ -1100,7 +1133,7 @@
 
       const selCountry = S.countryByCode(sel);
       const sugs = suggestionsFor(sel).filter((r) => !visited.has(r.id));
-      const sugsHTML = sugs.length ? sugs.slice(0, 40).map((r) => '<button type="button" data-add="' + esc(r.id) + '">＋ ' + esc(r.name) + '</button>').join('') : '<span class="places-empty">추천 지역을 모두 표시했어요 — 아래에 이름을 직접 넣어도 돼요</span>';
+      const sugsHTML = sugs.length ? sugs.slice(0, sel === 'KOR' ? 400 : 40).map((r) => '<button type="button" data-add="' + esc(r.id) + '" title="' + esc(r.full || r.name) + '">＋ ' + esc(r.name) + '</button>').join('') : '<span class="places-empty">추천 지역을 모두 표시했어요 — 아래에 이름을 직접 넣어도 돼요</span>';
       const selIsCountryVisited = countriesVisited.some((x) => x.c === sel);
 
       sh.body.querySelector('#rmBody').innerHTML =
@@ -1110,7 +1143,7 @@
         '<label class="field" style="margin-top:0"><span>나라</span><select class="input" id="rmCountry">' +
           countries.map((c) => '<option value="' + c.c + '"' + (c.c === sel ? ' selected' : '') + '>' + c.f + ' ' + esc(c.n) + (c.i2 ? ' (' + c.i2 + ')' : '') + '</option>').join('') +
         '</select></label>' +
-        '<div class="field"><span>' + esc(sel === 'KOR' ? '우리나라 시·도' : selCountry.n + ' 추천 지역') + ' — 누르면 추가</span><div class="sug">' + sugsHTML + '</div></div>' +
+        '<div class="field"><span>' + esc(sel === 'KOR' ? '우리나라 시·군 · 구가 있는 시는 시 하나로' : selCountry.n + ' 추천 지역') + ' — 누르면 추가</span><div class="sug' + (sel === 'KOR' ? ' sug-scroll' : '') + '">' + sugsHTML + '</div></div>' +
         '<div class="field"><span>지역 이름 직접 넣기</span><div style="display:flex;gap:6px"><input class="input" id="rmName" maxlength="20" placeholder="예: 후쿠오카 · 교토" style="flex:1"><button class="btn soft sm" type="button" id="rmAdd" style="width:70px;flex:none">추가</button></div></div>' +
         '<button class="btn ' + (selIsCountryVisited ? 'soft' : 'dash') + ' sm" type="button" id="rmCountryToggle" style="margin-top:9px">' +
           (sel === 'KOR' ? '우리나라' : esc(selCountry.n)) + ' ' + (selIsCountryVisited ? '다녀온 나라 표시 끄기' : '다녀온 나라로 표시') + '</button>' +

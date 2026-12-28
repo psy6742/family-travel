@@ -11,10 +11,10 @@
   'use strict';
 
   const DB_NAME = 'family-travel-photos';
-  const DB_VER = 1;
+  const DB_VER = 2;   // v1.2.0 — originals 저장소 추가 (아이 패드 대표 사진 원본 캐시)
   let dbPromise = null;
   let useMemory = false;
-  const mem = { thumbs: new Map(), captures: new Map() };
+  const mem = { thumbs: new Map(), captures: new Map(), originals: new Map() };
   const thumbCache = new Map();   // id → dataUrl
   const captureCache = new Map(); // id → dataUrl
   const openUrls = new Set();
@@ -39,6 +39,7 @@
           const db = req.result;
           if (!db.objectStoreNames.contains('thumbs')) db.createObjectStore('thumbs', { keyPath: 'id' });
           if (!db.objectStoreNames.contains('captures')) db.createObjectStore('captures', { keyPath: 'id' });
+          if (!db.objectStoreNames.contains('originals')) db.createObjectStore('originals', { keyPath: 'id' });
         };
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => { useMemory = true; resolve(null); };
@@ -468,7 +469,7 @@
     const caps = new Set(((trip && trip.shopping) || []).map((s) => s.captureId).filter(Boolean));
     const allThumbs = await idbAll('thumbs');
     allThumbs.forEach((r) => { if (r.tripId === trip.id || ids.has(r.id)) ids.add(r.id); });
-    for (const id of ids) { thumbCache.delete(id); await idbDel('thumbs', id); }
+    for (const id of ids) { thumbCache.delete(id); dropKidOriginal(id); await idbDel('thumbs', id); try { await idbDel('originals', id); } catch (e) { /* ignore */ } }
     const allCaps = await idbAll('captures');
     allCaps.forEach((r) => { if (r.tripId === trip.id || caps.has(r.id)) caps.add(r.id); });
     for (const id of caps) { captureCache.delete(id); await idbDel('captures', id); }
@@ -548,10 +549,138 @@
     return { url: url, mime: data.mime || 'image/jpeg', kb: Math.round(blob.size / 1024), name: data.name || photo.driveName || '' };
   }
 
+  /* ------------------------------------------------ v1.2.0 · 아이 패드 원본 직접 보기
+     아이 패드는 저장공간이 넉넉해서 대표 사진을 가벼운 썸네일(480px) 대신 내 드라이브의 원본 그대로 보여 준다.
+     · 원본은 내 구글 드라이브(photo_get)에서만 받아 온다 (AI·외부 전송 0)
+     · 한 번 받은 원본 Blob 은 IndexedDB('originals')와 메모리(오브젝트 URL)에 캐시해 오프라인에서도 원본이 보인다
+     · 폰 어른 모드는 예전처럼 가벼운 썸네일 먼저 + '원본 보기' 버튼만 (여기 함수는 아이 모드에서만 부른다) */
+  const kidOrigCache = new Map();   // photoId → { url, driveFileId }
+  const kidOrigPending = new Map(); // driveFileId → Promise<photoId|false>
+  const kidOrigFailed = new Set();  // 이번 실행에서 원본 받기에 실패한 driveFileId (자동 재시도 반복 방지 · 버튼 누르면 다시)
+  let kidWarmRunning = false;
+
+  function peekKidOriginal(photoId) {
+    if (!photoId) return '';
+    const hit = kidOrigCache.get(photoId);
+    return hit ? hit.url : '';
+  }
+
+  async function ensureKidOriginalCache(photo, tripId) {
+    if (!photo || !photo.id) return '';
+    const memHit = kidOrigCache.get(photo.id);
+    if (memHit && memHit.driveFileId === photo.driveFileId) return memHit.url;
+    // IndexedDB 캐시 확인 (오프라인에서도 바로)
+    try {
+      const rec = await idbGet('originals', photo.id);
+      if (rec && rec.blob && rec.driveFileId === photo.driveFileId) {
+        const url = URL.createObjectURL(rec.blob);
+        kidOrigCache.set(photo.id, { url: url, driveFileId: photo.driveFileId });
+        return url;
+      }
+    } catch (e) { /* 캐시 없음 */ }
+    if (photo.demo || !photo.driveFileId) return '';
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return '';
+    if (!driveReady()) return '';
+    if (kidOrigFailed.has(photo.driveFileId)) return '';
+    let promise = kidOrigPending.get(photo.driveFileId);
+    if (!promise) {
+      promise = (async () => {
+        try {
+          const data = await FT.Sync.getJson({ action: 'photo_get', fileId: photo.driveFileId }, 90000);
+          if (!data || !data.dataBase64) return false;
+          const blob = b64ToBlob(data.dataBase64, data.mime || 'image/jpeg');
+          const url = URL.createObjectURL(blob);
+          kidOrigCache.set(photo.id, { url: url, driveFileId: photo.driveFileId });
+          try { await idbPut('originals', { id: photo.id, blob: blob, tripId: tripId || '', driveFileId: photo.driveFileId, at: Date.now() }); } catch (e) { /* 메모리 캐시만 */ }
+          return photo.id;
+        } catch (e) { kidOrigFailed.add(photo.driveFileId); return false; }
+      })();
+      kidOrigPending.set(photo.driveFileId, promise);
+      promise.finally(() => { kidOrigPending.delete(photo.driveFileId); });
+    }
+    const got = await promise;
+    if (got) return peekKidOriginal(photo.id);
+    return '';
+  }
+
+  /** 아이 모드용 — 캐시(메모리·IndexedDB)부터 보고, 없으면 드라이브에서 받아 원본 오브젝트 URL 을 돌려 준다.
+      '원본 보기'의 getOriginalUrl 과 달리 이 URL 은 사진 창을 닫아도 회수하지 않는 세션·기기 캐시다. */
+  async function getKidOriginalUrl(trip, photo) {
+    if (!photo || !photo.id) return '';
+    const peek = peekKidOriginal(photo.id);
+    if (peek) return peek;
+    if (photo.driveFileId) kidOrigFailed.delete(photo.driveFileId); // 버튼으로 다시 시도할 때는 한 번 더
+    return await ensureKidOriginalCache(photo, trip ? trip.id : '');
+  }
+
+  /** 아이 모드에 들어갈 때 이 여행 사진들의 원본을 조용히 미리 받아 둔다 (2장씩 · 실패는 무시) */
+  async function loadKidOriginals(trip, opts) {
+    if (!trip) return 0;
+    const o = opts || {};
+    if (kidWarmRunning) return 0;
+    kidWarmRunning = true;
+    let got = 0;
+    try {
+      const ids = Object.keys(trip.photos || {});
+      // 지금 보던 날의 대표 사진 → 나머지 순서
+      const first = [];
+      const rest = [];
+      const curDay = o.day || '';
+      const repIds = new Set(((trip.itinerary || []).filter((it) => it && it.date === curDay).map((it) => it.repPhotoId)).filter(Boolean));
+      ids.forEach((id) => {
+        const p = trip.photos[id];
+        if (!p || p.demo || !p.driveFileId) return;
+        if (peekKidOriginal(id)) return;
+        if (repIds.has(id)) first.push(p); else rest.push(p);
+      });
+      const queue = first.concat(rest);
+      let cursor = 0;
+      async function worker() {
+        while (true) {
+          const idx = cursor++;
+          if (idx >= queue.length) return;
+          const url = await ensureKidOriginalCache(queue[idx], trip.id);
+          if (url) {
+            got++;
+            if (typeof o.onUpdate === 'function') { try { o.onUpdate(); } catch (e) { /* ignore */ } }
+          }
+        }
+      }
+      const workers = [];
+      const n = Math.min(2, queue.length);
+      for (let k = 0; k < n; k++) workers.push(worker());
+      await Promise.all(workers);
+    } finally { kidWarmRunning = false; }
+    return got;
+  }
+
+  /** IndexedDB 에서 원본 캐시만 확인 (네트워크 없이 · 앱 열 때 먼저 불러오기용) */
+  async function peekKidOriginalFromIdb(photo) {
+    if (!photo || !photo.id || !photo.driveFileId) return '';
+    const memHit = kidOrigCache.get(photo.id);
+    if (memHit && memHit.driveFileId === photo.driveFileId) return memHit.url;
+    try {
+      const rec = await idbGet('originals', photo.id);
+      if (rec && rec.blob && rec.driveFileId === photo.driveFileId) {
+        const url = URL.createObjectURL(rec.blob);
+        kidOrigCache.set(photo.id, { url: url, driveFileId: photo.driveFileId });
+        return url;
+      }
+    } catch (e) { /* ignore */ }
+    return '';
+  }
+
+  function dropKidOriginal(photoId) {
+    const hit = kidOrigCache.get(photoId);
+    if (hit) { try { URL.revokeObjectURL(hit.url); } catch (e) { /* ignore */ } kidOrigCache.delete(photoId); }
+  }
+
   async function deletePhoto(trip, itemId, photoId) {
     const photo = trip.photos ? trip.photos[photoId] : null;
     thumbCache.delete(photoId);
     await idbDel('thumbs', photoId);
+    dropKidOriginal(photoId);
+    try { await idbDel('originals', photoId); } catch (e) { /* ignore */ }
     FT.Store.removePhotoMeta(trip, itemId, photoId);
     if (photo && photo.driveFileId && FT.Sync.isConfigured()) {
       try { await FT.Sync.postJson({ action: 'photo_delete', fileId: photo.driveFileId }, 15000); } catch (e) { /* 원본 정리는 다음에 */ }
@@ -565,6 +694,8 @@
     deleteCapture: deleteCapture, preload: preload, purgeTrip: purgeTrip,
     uploadCapture: uploadCapture, restoreCaptures: restoreCaptures, backupMissingCaptures: backupMissingCaptures,
     restoreItemPhotos: restoreItemPhotos,
+    peekKidOriginal: peekKidOriginal, getKidOriginalUrl: getKidOriginalUrl, loadKidOriginals: loadKidOriginals,
+    peekKidOriginalFromIdb: peekKidOriginalFromIdb, dropKidOriginal: dropKidOriginal,
     addPhotosToItem: addPhotosToItem, uploadOriginal: uploadOriginal, getOriginalUrl: getOriginalUrl,
     deletePhoto: deletePhoto, releaseUrl: releaseUrl, releaseAll: releaseAll, openUrlCount: openUrlCount
   };

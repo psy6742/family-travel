@@ -393,45 +393,54 @@
   }
 
   /* ========================================================== 사진 모달 */
-  let pm = null; // { overlay, sheet, trip, itemId, photoId, originalUrl, originalPhotoId }
+  let pm = null; // { overlay, sheet, trip, itemId, photoId, originalUrl, originalPhotoId, kidCache, kid, kidLoading }
 
   function closePhotoModal() {
     if (!pm) return;
+    if (pm.originalUrl && !pm.kidCache) FT.Photos.releaseUrl(pm.originalUrl);
     FT.Photos.releaseAll();
     if (pm.overlay && pm.overlay.parentNode) pm.overlay.parentNode.removeChild(pm.overlay);
     if (pm.sheet && pm.sheet.parentNode) pm.sheet.parentNode.removeChild(pm.sheet);
-    const wasKid = pm.kid;
     pm = null;
-    if (wasKid && FT.Store.isDemo() === false) { /* 대표 사진 변경 등은 이미 save 로 반영됨 */ }
   }
 
   function openPhotoModal(opts) {
     const t = opts.trip || trip();
     const it = t && t.itinerary.find((x) => x.id === opts.itemId);
     if (!it) return;
-    const photoIds = (it.photoIds || []).filter((id) => t.photos[id]);
-    if (!photoIds.length) { FT.UI.toast('아직 사진이 없어요'); return; }
-    const startId = photoIds.includes(opts.photoId) ? opts.photoId : (it.repPhotoId && photoIds.includes(it.repPhotoId) ? it.repPhotoId : photoIds[0]);
+    const idsNow = () => (it.photoIds || []).filter((id) => t.photos[id]);
+    const photoIds0 = idsNow();
+    if (!photoIds0.length) { FT.UI.toast('아직 사진이 없어요'); return; }
+    const startId = photoIds0.includes(opts.photoId) ? opts.photoId : (it.repPhotoId && photoIds0.includes(it.repPhotoId) ? it.repPhotoId : photoIds0[0]);
     if (pm) closePhotoModal();
+
+    /* v1.2.0 — 아이 모드(아이 패드)에서는 드라이브 원본을 바로 대표 사진으로 보여 준다.
+       어른 모드(폰)는 예전처럼 가벼운 썸네일 먼저 + '원본 보기' 버튼. */
+    const kid = !!opts.kid || !!(document.body && document.body.getAttribute('data-mode') === 'kid');
 
     const overlay = document.createElement('div');
     overlay.className = 'overlay';
     const sheet = document.createElement('section');
-    sheet.className = 'photo-sheet';
+    sheet.className = 'photo-sheet' + (kid ? ' is-kid' : '');
     sheet.setAttribute('role', 'dialog');
     sheet.setAttribute('aria-modal', 'true');
     sheet.setAttribute('aria-label', '가족 사진 보기');
     document.body.appendChild(overlay);
     document.body.appendChild(sheet);
 
-    pm = { overlay: overlay, sheet: sheet, trip: t, itemId: it.id, photoId: startId, originalUrl: null, originalPhotoId: null, kid: !!opts.kid };
+    pm = { overlay: overlay, sheet: sheet, trip: t, itemId: it.id, photoId: startId, originalUrl: null, originalPhotoId: null, kidCache: false, kid: kid, kidLoading: null };
 
     function draw() {
+      if (!pm) return;
+      const photoIds = idsNow();
+      if (!photoIds.length) { closePhotoModal(); return; }
+      if (!photoIds.includes(pm.photoId)) pm.photoId = photoIds[0];
       const cur = t.photos[pm.photoId];
       const idx = photoIds.indexOf(pm.photoId);
       const thumbSrc = photoSrc(cur);
       const isOriginal = !!(pm.originalUrl && pm.originalPhotoId === pm.photoId);
       const imgSrc = isOriginal ? pm.originalUrl : thumbSrc;
+      const loadingKid = !!(pm.kid && pm.kidLoading === pm.photoId && !isOriginal);
       const kbText = (cur.kb || 38) + 'KB';
       const origText = cur.origKb ? (cur.origKb >= 1024 ? (cur.origKb / 1024).toFixed(1) + 'MB' : cur.origKb + 'KB') : '—';
       const repOn = it.repPhotoId === pm.photoId;
@@ -439,48 +448,85 @@
         '<button class="m-th' + (id === pm.photoId ? ' on' : '') + '" type="button" data-pth="' + id + '" aria-label="사진 고르기">' +
         '<img src="' + esc(photoSrc(t.photos[id])) + '" alt=""></button>').join('');
 
-      sheet.innerHTML =
-        '<div class="handle" aria-hidden="true"></div>' +
-        '<div class="m-head"><div style="min-width:0"><div class="m-kicker">🖼 우리 가족 사진 · ' + (isOriginal ? '원본' : '썸네일') + '</div>' +
-        '<h2>' + S.dateWithWeek(it.date) + ' · ' + esc(it.place) + '</h2></div>' +
-        '<button class="m-close" type="button" data-pm="close" aria-label="닫기">✕</button></div>' +
-        '<div class="m-photo">' +
-          '<img id="pmImg" src="' + esc(imgSrc) + '" alt="' + esc(it.place) + ' 가족 사진">' +
-          '<span class="m-badge tl">' + (isOriginal ? '🔍 원본 · 드라이브에서 잠깐' : '⚡ 가벼운 썸네일 · ' + esc(kbText)) + '</span>' +
-          '<span class="m-badge tr">' + (it.time ? esc(it.time) + ' · ' : '') + (idx + 1) + '/' + photoIds.length + '</span>' +
-        '</div>' +
-        '<div class="m-strip">' + strip + '<span class="cnt">이 일정 사진 ' + photoIds.length + '장</span></div>' +
-        '<div class="m-info">📁 우리 가족 앨범 · 원본 ' + esc(origText) + ' · 내 구글 드라이브에만 보관' + (cur.demo ? ' (예시 사진)' : '') + '</div>' +
+      let badgeTL;
+      if (isOriginal) badgeTL = pm.kid ? '🖼 원본 그대로' : '🔍 원본 · 드라이브에서 잠깐';
+      else if (loadingKid) badgeTL = '⏳ 원본 불러오는 중…';
+      else badgeTL = '⚡ 가벼운 썸네일 · ' + esc(kbText);
+
+      let primaryHTML;
+      if (pm.kid) {
+        if (isOriginal) primaryHTML = '<button class="m-primary loaded" type="button" id="pmOriginal" disabled>🖼 원본 그대로 보여 주는 중</button>';
+        else if (loadingKid) primaryHTML = '<button class="m-primary" type="button" id="pmOriginal" disabled>⏳ 드라이브에서 원본 불러오는 중…</button>';
+        else if (cur.driveFileId) primaryHTML = '<button class="m-primary" type="button" id="pmOriginal">🔍 원본 다시 불러오기</button>';
+        else primaryHTML = '<button class="m-primary" type="button" id="pmOriginal" disabled>썸네일만 있어요</button>';
+      } else {
+        primaryHTML = '<button class="m-primary' + (isOriginal ? ' loaded' : '') + '" type="button" id="pmOriginal">' +
+          (isOriginal ? '원본 닫기 (바로 비우기)' : '🔍 원본 보기 (드라이브에서 잠깐 불러오기)') + '</button>';
+      }
+
+      const sizesHTML = pm.kid ? '' :
         '<div class="m-sizes">' +
           '<div class="m-size"><b>' + esc(kbText) + '</b><span>썸네일 한 장</span></div>' +
           '<div class="m-size"><b>500장 ≈ 5~10MB</b><span>폰에 두는 썸네일 전부</span></div>' +
           '<div class="m-size"><b>0MB</b><span>폰에 남는 원본</span></div>' +
-        '</div>' +
-        '<button class="m-primary' + (isOriginal ? ' loaded' : '') + '" type="button" id="pmOriginal"' + (isOriginal ? '' : '') + '>' +
-          (isOriginal ? '원본 닫기 (바로 비우기)' : '🔍 원본 보기 (드라이브에서 잠깐 불러오기)') + '</button>' +
-        '<div class="m-tools">' +
-          '<button type="button" data-pm="rep"' + (repOn ? ' disabled style="opacity:.6"' : '') + '>' + (repOn ? '⭐ 대표 사진이에요' : '⭐ 대표 사진으로') + '</button>' +
-          '<button type="button" class="danger" data-pm="del">🗑 이 사진 지우기</button>' +
-        '</div>' +
-        '<div class="m-note"><span class="ico">🧹</span><div><b>닫으면 폰에서 바로 비워요 (용량 0)</b>' +
-        '<p>원본은 볼 때만 잠깐 받아 오고, 닫으면 폰에 남기지 않아요</p></div></div>' +
-        '<p class="m-foot">썸네일이 먼저 가볍게 뜨고, 원본은 필요할 때만 불러와요 · 바깥을 누르면 닫혀요</p>';
+        '</div>';
+      const noteHTML = pm.kid
+        ? '<div class="m-note"><span class="ico">🖼</span><div><b>아이 패드에서는 원본 사진 그대로 보여요</b>' +
+          '<p>한 번 받은 원본은 이 패드에 캐시해 다음에도 바로 보여요 · 가족 사진은 AI에 보내지 않아요</p></div></div>'
+        : '<div class="m-note"><span class="ico">🧹</span><div><b>닫으면 폰에서 바로 비워요 (용량 0)</b>' +
+          '<p>원본은 볼 때만 잠깐 받아 오고, 닫으면 폰에 남기지 않아요</p></div></div>';
+      const footText = pm.kid
+        ? '아이 패드 · 사진은 내 구글 드라이브에만 보관해요 · 바깥을 누르면 닫혀요'
+        : '썸네일이 먼저 가볍게 뜨고, 원본은 필요할 때만 불러와요 · 바깥을 누르면 닫혀요';
+
+      sheet.innerHTML =
+        '<div class="handle" aria-hidden="true"></div>' +
+        '<div class="m-head"><div style="min-width:0"><div class="m-kicker">🖼 우리 가족 사진 · ' + (isOriginal ? (pm.kid ? '원본' : '원본') : (loadingKid ? '원본 준비 중' : '썸네일')) + '</div>' +
+        '<h2>' + S.dateWithWeek(it.date) + ' · ' + esc(it.place) + '</h2></div>' +
+        '<button class="m-close" type="button" data-pm="close" aria-label="닫기">✕</button></div>' +
+        '<div class="m-body">' +
+          '<div class="m-photo">' +
+            '<img id="pmImg" src="' + esc(imgSrc) + '" alt="' + esc(it.place) + ' 가족 사진">' +
+            '<span class="m-badge tl">' + badgeTL + '</span>' +
+            '<span class="m-badge tr">' + (it.time ? esc(it.time) + ' · ' : '') + (idx + 1) + '/' + photoIds.length + '</span>' +
+          '</div>' +
+          '<div class="m-strip">' + strip + '<span class="cnt">이 일정 사진 ' + photoIds.length + '장</span></div>' +
+          '<div class="m-info">📁 우리 가족 앨범 · 원본 ' + esc(origText) + ' · 내 구글 드라이브에만 보관' + (cur.demo ? ' (예시 사진)' : '') + '</div>' +
+          sizesHTML +
+          primaryHTML +
+          '<div class="m-tools">' +
+            '<button type="button" data-pm="rep"' + (repOn ? ' disabled style="opacity:.6"' : '') + '>' + (repOn ? '⭐ 대표 사진이에요' : '⭐ 대표 사진으로') + '</button>' +
+            '<button type="button" class="danger" data-pm="del">🗑 이 사진 지우기</button>' +
+          '</div>' +
+          noteHTML +
+          '<p class="m-foot">' + footText + '</p>' +
+        '</div>';
 
       const imgEl = sheet.querySelector('#pmImg');
-      imgEl.addEventListener('error', () => { if (pm && pm.originalUrl) { FT.UI.toast('원본을 보여 줄 수 없어요 — 썸네일로 보여요'); dropOriginal(); draw(); } });
+      imgEl.addEventListener('error', () => {
+        // 다시 그리기로 사라진 옛 이미지의 error 는 무시 (원본이 정상으로 떠 있는데 썸네일로 되돌아가는 것 방지)
+        if (!imgEl.isConnected) return;
+        if (!(pm && pm.originalUrl && pm.originalPhotoId === pm.photoId && imgEl.getAttribute('src') === pm.originalUrl)) return;
+        if (pm.kid) { pm.kidLoading = null; /* 썸네일로 자연스럽게 */ }
+        else { FT.UI.toast('원본을 보여 줄 수 없어요 — 썸네일로 보여요'); }
+        dropOriginal();
+        draw();
+      });
     }
 
     function dropOriginal() {
       if (pm && pm.originalUrl) {
-        FT.Photos.releaseUrl(pm.originalUrl);
+        if (!pm.kidCache) FT.Photos.releaseUrl(pm.originalUrl);
         pm.originalUrl = null;
         pm.originalPhotoId = null;
+        pm.kidCache = false;
       }
     }
 
     async function loadOriginal() {
       if (!pm) return;
       const cur = t.photos[pm.photoId];
+      if (!cur) return;
       const btn = sheet.querySelector('#pmOriginal');
       if (pm.originalUrl && pm.originalPhotoId === pm.photoId) { dropOriginal(); draw(); return; }
       if (!cur.driveFileId) {
@@ -495,6 +541,7 @@
         dropOriginal();
         pm.originalUrl = res.url;
         pm.originalPhotoId = cur.id;
+        pm.kidCache = false;
         draw();
       } catch (e) {
         if (btn) { btn.disabled = false; btn.textContent = '🔍 원본 보기 (드라이브에서 잠깐 불러오기)'; }
@@ -502,11 +549,33 @@
       }
     }
 
+    /* v1.2.0 — 아이 모드: 사진을 열면 드라이브 원본을 바로 불러와(캐시 우선) 크게 보여 준다. 실패하면 썸네일 그대로. */
+    async function kidAutoOriginal() {
+      if (!pm || !pm.kid) return;
+      const cur = t.photos[pm.photoId];
+      if (!cur || cur.demo || !cur.driveFileId) return;
+      const cached = FT.Photos.peekKidOriginal(cur.id);
+      if (cached) {
+        if (pm.originalPhotoId !== cur.id) { dropOriginal(); pm.originalUrl = cached; pm.originalPhotoId = cur.id; pm.kidCache = true; pm.kidLoading = null; draw(); }
+        return;
+      }
+      const wantId = cur.id;
+      pm.kidLoading = wantId;
+      draw();
+      let url = '';
+      try { url = await FT.Photos.getKidOriginalUrl(t, cur); } catch (e) { url = ''; }
+      if (!pm || pm.photoId !== wantId) return;
+      pm.kidLoading = null;
+      if (url) { dropOriginal(); pm.originalUrl = url; pm.originalPhotoId = wantId; pm.kidCache = true; }
+      draw();
+    }
+
     sheet.addEventListener('click', async (e) => {
+      if (!pm) return;
       const pth = e.target.closest('[data-pth]');
       if (pth) {
         const id = pth.getAttribute('data-pth');
-        if (id !== pm.photoId) { dropOriginal(); pm.photoId = id; draw(); }
+        if (id !== pm.photoId) { dropOriginal(); pm.photoId = id; pm.kidLoading = null; draw(); if (pm.kid) kidAutoOriginal(); }
         return;
       }
       const b = e.target.closest('[data-pm]');
@@ -514,29 +583,42 @@
         const act = b.getAttribute('data-pm');
         if (act === 'close') { closePhotoModal(); return; }
         if (act === 'rep') {
-          S.updateItineraryItem(t, it.id, { repPhotoId: pm.photoId });
-          it.repPhotoId = pm.photoId;
+          const repId = pm.photoId;
+          S.updateItineraryItem(t, it.id, { repPhotoId: repId });
+          it.repPhotoId = repId;
           FT.UI.toast('대표 사진으로 골랐어요');
-          draw();
+          if (pm) draw();
           return;
         }
         if (act === 'del') {
-          const ok = await FT.UI.confirm({ title: '이 사진을 지울까요?', message: '이 기기의 썸네일과 내 드라이브의 원본이 함께 지워져요.', okLabel: '지우기', danger: true });
-          if (!ok || !pm) return;
+          /* v1.2.0 버그 수정 — 확인 창이 사진 시트 위로 뜨고(z-index), 확인을 기다리는 동안
+             사진 시트가 닫혀 pm 이 null 이 되어도 '지우기'가 취소되지 않도록 값을 먼저 붙잡아 둔다. */
           const delId = pm.photoId;
-          dropOriginal();
-          await FT.Photos.deletePhoto(t, it.id, delId);
-          const left = (it.photoIds || []).filter((id) => t.photos[id]);
-          if (!left.length) { closePhotoModal(); return; }
-          pm.photoId = left[0];
+          const delItemId = it.id;
+          const wasLast = idsNow().length <= 1;
+          const ok = await FT.UI.confirm({ title: '이 사진을 지울까요?', message: '이 기기의 썸네일과 내 드라이브의 원본이 함께 지워져요.', okLabel: '지우기', danger: true });
+          if (!ok) return;
+          if (pm) { if (pm.photoId === delId) dropOriginal(); else if (pm.originalPhotoId === delId) dropOriginal(); }
+          await FT.Photos.deletePhoto(t, delItemId, delId);
+          if (!pm) { FT.UI.toast('사진을 지웠어요'); return; }
+          const left = idsNow();
+          if (!left.length || wasLast) { closePhotoModal(); FT.UI.toast('사진을 지웠어요'); return; }
+          if (pm.photoId === delId) pm.photoId = left[0];
+          pm.kidLoading = null;
           draw();
+          FT.UI.toast('사진을 지웠어요');
+          if (pm.kid) kidAutoOriginal();
         }
         return;
       }
-      if (e.target.closest('#pmOriginal')) { loadOriginal(); }
+      if (e.target.closest('#pmOriginal')) {
+        if (pm.kid) { if (!(pm.originalUrl && pm.originalPhotoId === pm.photoId)) kidAutoOriginal(); }
+        else loadOriginal();
+      }
     });
     overlay.addEventListener('click', closePhotoModal);
     draw();
+    if (kid) kidAutoOriginal();
   }
   FT.PhotoModal = { open: openPhotoModal, close: closePhotoModal, isOpen: function () { return !!pm; } };
 
@@ -565,7 +647,7 @@
     'edit-item': function (el) { openItemForm(el.getAttribute('data-id')); },
     'add-photo': function (el) { handleAddPhotos(el.getAttribute('data-item')); },
     'open-photo': function (el) {
-      openPhotoModal({ trip: trip(), itemId: el.getAttribute('data-item'), photoId: el.getAttribute('data-photo') });
+      openPhotoModal({ trip: trip(), itemId: el.getAttribute('data-item'), photoId: el.getAttribute('data-photo'), kid: (document.body && document.body.getAttribute('data-mode') === 'kid') });
     },
     'paste-schedule': function () { openPasteSheet(); },
     // v1.1 — 숙소 바 · 하루 맞바꾸기 · ≡ 드래그 핸들(클릭은 아무것도 안 함)
@@ -936,7 +1018,7 @@
       FT.UI.openSheet({
         kicker: '📷 보관한 캡쳐',
         title: s.nameKo,
-        body: '<div class="m-photo" style="height:auto;max-height:58vh;background:#F4F8F3"><img src="' + esc(src) + '" alt="보관한 캡쳐" style="object-fit:contain;max-height:58vh"></div>' +
+        body: '<div class="m-photo" style="height:auto;max-height:58vh;background:#FAF0EA"><img src="' + esc(src) + '" alt="보관한 캡쳐" style="object-fit:contain;max-height:58vh"></div>' +
           '<p class="m-foot">앱 안에 보관된 캡쳐 이미지예요 · 사진첩에서 지워도 여기 남아 있어요</p>' +
           '<div class="sheet-foot"><button class="btn soft" type="button" id="capEdit">상품 정보 고치기</button></div>',
         onClose: () => {}

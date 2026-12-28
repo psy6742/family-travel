@@ -112,9 +112,10 @@
     });
   }
 
+  /* v1.2.0 — 좌측 상단 앱 로고도 새 앱 아이콘(3번 · 비행기+지구)으로 통일 (어른 폰 헤더 · 아이 패드 헤더 · 시작 화면) */
   function logoSvg(size) {
     const s = size || 21;
-    return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none"><path d="M3 11.5 21 4l-4.2 15.5-5.2-5.3-3.1 2.7.2-4.3z" fill="#fff"/><path d="M8.8 12.6 21 4" stroke="#CBE0D0" stroke-width="1.3" stroke-linecap="round"/></svg>';
+    return '<img class="logo-img" src="icons/icon-192.png" width="' + s + '" height="' + s + '" alt="" draggable="false">';
   }
 
   FT.UI = {
@@ -185,9 +186,9 @@
     const demo = S.isDemo();
     return '' +
       '<header class="ph-head">' +
-        '<div class="brand"><div class="logo">' + logoSvg(21) + '</div>' +
+        '<div class="brand"><div class="logo logo-app">' + logoSvg(38) + '</div>' +
           '<div><div class="brand-t">우리 가족 여행 기록</div>' +
-          '<div class="brand-s">' + (demo ? '예시 여행 둘러보기' : (trip && trip.kind === 'domestic' ? '국내 가족 여행 노트' : '가족 여행 노트 · 세이지 그린')) + '</div></div></div>' +
+          '<div class="brand-s">' + (demo ? '예시 여행 둘러보기' : (trip && trip.kind === 'domestic' ? '국내 가족 여행 노트' : '가족 여행 노트 · 피치 크림')) + '</div></div></div>' +
         '<div class="head-tools">' +
           '<button class="mode-chip" type="button" data-act="mode-kid" title="아이 모드로 바꾸기"><i class="dot"></i>어른 모드</button>' +
           '<button class="icon-btn" type="button" data-act="open-settings" aria-label="설정">⚙️</button>' +
@@ -221,7 +222,7 @@
 
   function welcomeHTML() {
     return '<div class="welcome">' +
-      '<div class="w-logo">' + logoSvg(34) + '</div>' +
+      '<div class="w-logo logo-app">' + logoSvg(72) + '</div>' +
       '<h1>우리 가족 여행 기록</h1>' +
       '<p class="lead">어른은 폰에서, 아이는 패드에서<br>우리 가족의 여행을 차곡차곡 쌓아요</p>' +
       '<div class="w-feats">' +
@@ -242,7 +243,7 @@
   function kidShellHTML(trip) {
     if (!trip) {
       return '<div class="pad"><header class="pad-head">' +
-        '<div class="pad-brand"><div class="logo">' + logoSvg(23) + '</div><div><div class="pad-brand-t">우리 가족 여행 기록</div></div></div>' +
+        '<div class="pad-brand"><div class="logo logo-app">' + logoSvg(44) + '</div><div><div class="pad-brand-t">우리 가족 여행 기록</div></div></div>' +
         '<div class="pad-tabs"></div>' +
         '<div class="pad-right"><button class="pad-mode" type="button" data-act="mode-adult">← 어른 모드로</button><button class="pad-gear" type="button" data-act="open-settings" aria-label="설정">⚙️</button></div>' +
         '</header>' +
@@ -251,7 +252,7 @@
     }
     return '<div class="pad">' +
       '<header class="pad-head">' +
-        '<div class="pad-brand"><div class="logo">' + logoSvg(23) + '</div>' +
+        '<div class="pad-brand"><div class="logo logo-app">' + logoSvg(44) + '</div>' +
           // v1.1.9 — 부제('아이 모드 · 우리 아이 화면') 삭제: 로고 옆 '우리 가족 여행 기록'만
           '<div><div class="pad-brand-t">우리 가족 여행 기록' + (S.isDemo() ? '<span class="pad-brand-demo">예시</span>' : '') + '</div></div></div>' +
         '<nav class="pad-tabs" aria-label="아이 모드 탭">' +
