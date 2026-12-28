@@ -124,6 +124,30 @@
     return { v: 1, trips: st.trips, currentTripId: st.currentTripId, updatedAt: st.updatedAt };
   }
 
+  /** v1.1.9 — 가벼운 원격 메타(rev·updatedAt)만 먼저 확인한다 (family_meta) */
+  async function metaNow() {
+    const data = await getJson({ action: 'family_meta' }, 12000);
+    return { exists: !!data.exists, rev: Number(data.rev || 0), updatedAt: Number(data.updatedAt || 0) };
+  }
+
+  /** v1.1.9 — 보내기 전에 드라이브 최신 rev 가 내가 마지막으로 본 rev 와 다르거나,
+      원격 updatedAt 이 마지막으로 본 시각보다 새로우면 통째로 덮어쓰지 않고
+      먼저 family_load 로 받아 항목(id)별로 합친다 (Apps Script 수정 없이 앱 안에서). */
+  async function syncBeforePush() {
+    const settings = FT.Store.getSettings();
+    const knownRev = Number(settings.lastRev || 0);
+    const knownAt = Number(settings.lastRemoteAt || 0);
+    const meta = await metaNow();
+    if (!meta.exists) return { merged: false };
+    const sameRev = meta.rev === knownRev;
+    const notNewer = meta.updatedAt <= knownAt;
+    if (sameRev && notNewer) return { merged: false };
+    const remote = await pullNow();
+    if (!remote.exists || !remote.state) return { merged: false };
+    const res = FT.Store.mergeFromSync(remote.state, { noSchedule: true });
+    return { merged: true, changed: !!(res && res.changed), remoteRev: remote.rev };
+  }
+
   async function pushNow(opts) {
     if (!isConfigured()) return { ok: false, error: 'not_configured' };
     if (FT.Store.isDemo()) return { ok: false, error: 'demo' };
@@ -135,17 +159,37 @@
     pushing = true;
     setStatus('pushing', '드라이브로 보내는 중…');
     try {
+      // 1) 다른 기기가 그새 고쳤으면 먼저 항목별로 합친다 (덮어쓰기 사고 방지)
+      let mergeInfo = { merged: false };
+      try {
+        mergeInfo = await syncBeforePush();
+      } catch (e) {
+        if (isOfflineError(e)) {
+          setStatus('offline', '오프라인 저장됨');
+          if (opts && opts.silent !== true && FT.App && FT.App.refreshIfSettingsOpen) FT.App.refreshIfSettingsOpen();
+          return { ok: false, error: 'offline' };
+        }
+        throw e;
+      }
       const settings = FT.Store.getSettings();
+      const st2 = FT.Store.realState();
       const data = await postJson({
         action: 'family_save',
         device: settings.deviceId || '',
-        updatedAt: st.updatedAt || Date.now(),
+        updatedAt: st2.updatedAt || Date.now(),
         state: payloadState()
       });
-      FT.Store.setSettings({ lastSyncAt: Date.now(), lastRev: Number(data.rev || 0) });
-      setStatus('ok', '드라이브에 저장했어요');
+      FT.Store.setSettings({
+        lastSyncAt: Date.now(),
+        lastRev: Number(data.rev || 0),
+        lastRemoteAt: Number(data.updatedAt || st2.updatedAt || Date.now())
+      });
+      setStatus('ok', mergeInfo.merged ? '다른 기기 변경과 합쳐서 드라이브에 저장했어요' : '드라이브에 저장했어요');
+      if (mergeInfo.merged && mergeInfo.changed && FT.App && typeof FT.App.render === 'function') {
+        try { FT.App.render(); } catch (e) { /* ignore */ }
+      }
       if (opts && opts.silent !== true && FT.App && FT.App.refreshIfSettingsOpen) FT.App.refreshIfSettingsOpen();
-      return { ok: true, rev: data.rev, updatedAt: data.updatedAt };
+      return { ok: true, rev: data.rev, updatedAt: data.updatedAt, merged: !!mergeInfo.merged };
     } catch (e) {
       if (isOfflineError(e)) {
         setStatus('offline', '오프라인 저장됨');
@@ -213,6 +257,6 @@
     isOfflineError: isOfflineError,
     getJson: getJson, postJson: postJson,
     health: health, pushNow: pushNow, pullNow: pullNow, schedulePush: schedulePush,
-    checkRemoteNewer: checkRemoteNewer
+    checkRemoteNewer: checkRemoteNewer, metaNow: metaNow
   };
 })(window.FT = window.FT || {});

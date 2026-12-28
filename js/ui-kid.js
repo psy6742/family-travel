@@ -73,6 +73,18 @@
 .kv11-foot .kc-th{width:52px;height:52px;border-radius:14px}
 .kv11-foot .kc-pickhint{height:52px;margin-top:6px;font-size:12.5px}
 .kv11-foot .kc-btn{flex:none;margin-top:0;height:52px;padding:0 20px;border-radius:16px;font-size:16px;width:auto;min-width:188px}
+/* v1.1.9 — 일정 카드 좌측 하단 🧭 일정 버튼 (오른쪽 📷 사진 찍기/올리기와 높이·모서리 균형) */
+.kv11-schedmap{flex:none;height:52px;padding:0 16px;border-radius:16px;background:#F5FAF4;border:1.5px solid #C9DDCE;color:var(--deep);font-family:'Gowun Dodum',sans-serif;font-size:16px;font-weight:700;line-height:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;box-shadow:0 1px 2px rgba(46,58,50,.05)}
+.kv11-schedmap .ti{font-family:'Noto Color Emoji',sans-serif;font-size:18px;line-height:1}
+.kv11-schedmap:hover{background:#fff;border-color:var(--main)}
+.kv11-schedmap:active{transform:scale(.97)}
+.kv11-pager.empty-pager{justify-content:flex-start;padding-left:2px}
+/* v1.1.9 — 다른 기기에서 사진을 복원하는 동안(빈 회색 네모 대신) 잠김 안내 */
+.kc-photo.loading{background:linear-gradient(100deg,#E9F0E7 30%,#F6FAF5 50%,#E9F0E7 70%);background-size:200% 100%;animation:kvLoadShimmer 1.4s linear infinite}
+.kc-photo .kc-loading{position:absolute;inset:0;display:grid;place-items:center;font-family:'Gowun Dodum',sans-serif;font-size:15px;font-weight:700;color:#6E8475}
+.kc-photo.loading .kc-count,.kc-photo.loading .kc-rep{z-index:2}
+.kc-th.loading{background:linear-gradient(100deg,#E9F0E7 30%,#F6FAF5 50%,#E9F0E7 70%);background-size:200% 100%;animation:kvLoadShimmer 1.4s linear infinite}
+@keyframes kvLoadShimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
 .kv11-arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:6;width:58px;height:88px;border-radius:22px;background:rgba(255,253,251,.93);border:1.5px solid var(--line);box-shadow:0 8px 18px -8px rgba(46,58,50,.38);color:var(--deep);font-size:46px;line-height:1;display:grid;place-items:center;font-family:'Gowun Dodum',sans-serif;padding-bottom:7px}
 .kv11-arrow:hover{background:#fff;border-color:var(--main)}
 .kv11-arrow:active{transform:translateY(-50%) scale(.96)}
@@ -109,21 +121,20 @@
 .kv11-lines line{stroke:#31513D;stroke-width:1.1;stroke-linecap:round;vector-effect:non-scaling-stroke;stroke-opacity:.6}
 .kv11-nodes{position:absolute;inset:0}
 .kv11-node{position:absolute;width:0;height:0}
+/* v1.1.9 — 라벨·핀은 확대되는 stage 밖(화면 좌표 오버레이)에 두어 글자가 늘 선명하게 그려진다.
+   확대 배율(--lz) 만큼 글자 크기·주변 여백을 키워 칼같이 큰 라벨로 보인다. */
 .kv11-pin{position:absolute;left:0;top:0;width:0;height:0;padding:0;border:0;background:none;pointer-events:none;display:block}
-.kv11-pin i{position:absolute;left:0;top:0;width:14px;height:14px;border-radius:50%;background:#2F5A3E;border:2px solid #FFFDFB;box-shadow:0 0 0 1.6px #2F5A3E,0 2px 5px rgba(24,48,33,.38);transform:translate(-50%,-50%) scale(var(--inv,1));transform-origin:center;display:block;pointer-events:auto;cursor:pointer}
-.kv11-pin-country i{width:12px;height:12px;background:#9CC2A6;box-shadow:0 0 0 1.5px #5F886D,0 2px 4px rgba(24,48,33,.28)}
-.kv11-tag{position:absolute;left:calc(var(--dx,16px) * var(--inv,1));top:calc(var(--dy,0px) * var(--inv,1));transform:translate(-50%,-50%) scale(var(--inv,1));transform-origin:center;display:block;white-space:nowrap;font-family:'Gowun Dodum',sans-serif;font-size:12.5px;font-weight:700;line-height:1;padding:4px 8px 5px;border-radius:9px;background:rgba(255,253,251,.97);color:#24402F;border:1.5px solid #2F5A3E;box-shadow:0 2px 6px -1px rgba(24,48,33,.3);pointer-events:auto;cursor:pointer}
-.kv11-pin-country .kv11-tag{border-color:#7FA88C;color:#3A6149;background:rgba(244,250,243,.97);font-size:12px}
+.kv11-pin i{position:absolute;left:0;top:0;width:calc(14px * var(--lz,1));height:calc(14px * var(--lz,1));box-sizing:border-box;border-radius:50%;background:#2F5A3E;border:2px solid #FFFDFB;box-shadow:0 0 0 1.6px #2F5A3E,0 2px 5px rgba(24,48,33,.38);transform:translate(-50%,-50%);transform-origin:center;display:block;pointer-events:auto;cursor:pointer}
+.kv11-pin-country i{width:calc(12px * var(--lz,1));height:calc(12px * var(--lz,1));background:#9CC2A6;box-shadow:0 0 0 1.5px #5F886D,0 2px 4px rgba(24,48,33,.28)}
+.kv11-tag{position:absolute;left:var(--dx,16px);top:var(--dy,0px);transform:translate(-50%,-50%);display:block;white-space:nowrap;font-family:'Gowun Dodum',sans-serif;font-size:calc(12.5px * var(--lz,1));font-weight:700;line-height:1;padding:calc(4px * var(--lz,1)) calc(8px * var(--lz,1)) calc(5px * var(--lz,1));border-radius:calc(9px * var(--lz,1));background:rgba(255,253,251,.97);color:#24402F;border:calc(1.5px * var(--lz,1)) solid #2F5A3E;box-shadow:0 2px 6px -1px rgba(24,48,33,.3);pointer-events:auto;cursor:pointer}
+.kv11-pin-country .kv11-tag{border-color:#7FA88C;color:#3A6149;background:rgba(244,250,243,.97);font-size:calc(12px * var(--lz,1))}
 .kv11-pin:hover .kv11-tag,.kv11-pin:focus-visible .kv11-tag{background:#2F5A3E;color:#FFFDFB}
-.kv11-map-view.is-zoomed .kv11-tag{font-size:13px;border-width:2px;padding:4px 9px 5px;box-shadow:0 3px 9px -2px rgba(24,48,33,.4)}
-.kv11-klabel{position:absolute;left:calc(var(--dx,0px) * var(--inv,1));top:calc(var(--dy,0px) * var(--inv,1));transform:translate(-50%,-50%) scale(var(--inv,1));transform-origin:center;white-space:nowrap;line-height:1;display:block}
-.kv11-klabel.kv11-prov{font-family:'Gowun Dodum',sans-serif;font-size:14px;font-weight:700;color:#788F80;letter-spacing:.05em;text-shadow:0 1px 0 rgba(255,253,251,.85),0 -1px 0 rgba(255,253,251,.85);pointer-events:none;z-index:2}
+.kv11-klabel{position:absolute;left:var(--dx,0px);top:var(--dy,0px);transform:translate(-50%,-50%);white-space:nowrap;line-height:1;display:block}
+.kv11-klabel.kv11-prov{font-family:'Gowun Dodum',sans-serif;font-size:calc(14px * var(--lz,1));font-weight:700;color:#788F80;letter-spacing:.05em;text-shadow:0 1px 0 rgba(255,253,251,.85),0 -1px 0 rgba(255,253,251,.85);pointer-events:none;z-index:2}
 .kv11-klabel.kv11-prov.on{color:#FFFDFB;text-shadow:0 1px 2px rgba(28,52,37,.65)}
-.kv11-klabel.kv11-city{font-family:'Gowun Dodum',sans-serif;font-size:12px;font-weight:700;color:#2C4A38;background:rgba(255,253,251,.95);border:1.5px solid #B3C8B7;border-radius:999px;padding:3px 8px 4px;box-shadow:0 2px 5px -2px rgba(46,58,50,.32);pointer-events:auto;cursor:pointer;z-index:3}
+.kv11-klabel.kv11-city{font-family:'Gowun Dodum',sans-serif;font-size:calc(12px * var(--lz,1));font-weight:700;color:#2C4A38;background:rgba(255,253,251,.95);border:calc(1.5px * var(--lz,1)) solid #B3C8B7;border-radius:999px;padding:calc(3px * var(--lz,1)) calc(8px * var(--lz,1)) calc(4px * var(--lz,1));box-shadow:0 2px 5px -2px rgba(46,58,50,.32);pointer-events:auto;cursor:pointer;z-index:3}
 .kv11-klabel.kv11-city:hover{border-color:#2F5A3E}
 .kv11-klabel.kv11-city.on{background:#2F5A3E;border-color:#234830;color:#FFFDFB}
-.kv11-map-view.is-zoomed .kv11-klabel.kv11-prov{font-size:15px}
-.kv11-map-view.is-zoomed .kv11-klabel.kv11-city{font-size:12.5px;border-width:2px}
 
 .kv11-zoombtns{position:absolute;right:10px;bottom:10px;z-index:8;display:flex;gap:6px;align-items:center}
 .kv11-zoombtns button{height:38px;min-width:38px;padding:0 11px;border-radius:13px;background:rgba(255,253,251,.96);border:1.5px solid var(--line);color:var(--deep);font-size:20px;font-weight:700;line-height:1;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 4px 10px -4px rgba(46,58,50,.4);font-family:'Gowun Dodum',sans-serif}
@@ -270,7 +281,12 @@
     if (!ta || !t) return;
     const day = ui().day;
     t.diaries = t.diaries || {};
-    if ((t.diaries[day] || '') !== ta.value) { t.diaries[day] = ta.value; S.saveQuiet(); }
+    if ((t.diaries[day] || '') !== ta.value) {
+      t.diaries[day] = ta.value;
+      t.diaryAt = (t.diaryAt && typeof t.diaryAt === 'object') ? t.diaryAt : {};
+      t.diaryAt[day] = Date.now();
+      S.saveQuiet();
+    }
   }
   function stepItem(delta) {
     const t = trip();
@@ -283,14 +299,21 @@
     FT.App.render();
   }
 
+  /** v1.1.9 — 일정 카드 좌측 하단 🧭 일정 버튼 (누르면 아이 모드 읽기 전용 🗺️ 일정 지도) */
+  function kidMapBtnHTML() {
+    return '<button class="kv11-schedmap" type="button" data-act="kid-map-open" aria-label="일정 지도 열기" title="일정 지도 열기"><span class="ti">🧭</span>일정</button>';
+  }
+
   /** 하루 일정 1장 — 시간 + 장소 이름만 (메모는 숨김), 대표 사진 크게 */
   function kidSlideCard(t, it) {
     const photos = (it.photoIds || []).map((id) => t.photos[id]).filter(Boolean);
     const rep = (it.repPhotoId && photos.find((p) => p.id === it.repPhotoId)) || photos[0] || null;
+    const repSrc = rep ? imgOf(rep) : '';
     let photoHTML;
     if (rep) {
-      photoHTML = '<button class="kc-photo" type="button" data-act="open-photo" data-item="' + it.id + '" data-photo="' + rep.id + '" aria-label="사진 크게 보기">' +
-        '<img src="' + esc(imgOf(rep)) + '" alt="' + esc(it.place) + '">' +
+      // v1.1.9 — 다른 기기에서 올린 사진은 드라이브에서 자동으로 받아 오는 동안(빈 회색 네모 대신) 불러오는 중 모양으로 보여 준다
+      photoHTML = '<button class="kc-photo' + (repSrc ? '' : ' loading') + '" type="button" data-act="open-photo" data-item="' + it.id + '" data-photo="' + rep.id + '" aria-label="사진 크게 보기">' +
+        (repSrc ? '<img src="' + esc(repSrc) + '" alt="' + esc(it.place) + '">' : '<span class="kc-loading">🖼 사진 불러오는 중…</span>') +
         '<span class="kc-rep">⭐ 대표 사진</span>' +
         '<span class="kc-count">🖼 사진 ' + photos.length + '장</span></button>';
     } else {
@@ -299,7 +322,8 @@
     const maxTh = 5;
     const thumbs = photos.slice(0, maxTh).map((p) => {
       const on = rep && p.id === rep.id;
-      return '<button class="kc-th' + (on ? ' on' : '') + '" type="button" data-act="kid-set-rep" data-item="' + it.id + '" data-photo="' + p.id + '" aria-label="대표 사진 고르기"><img src="' + esc(imgOf(p)) + '" alt=""></button>';
+      const thSrc = imgOf(p);
+      return '<button class="kc-th' + (on ? ' on' : '') + (thSrc ? '' : ' loading') + '" type="button" data-act="kid-set-rep" data-item="' + it.id + '" data-photo="' + p.id + '" aria-label="대표 사진 고르기">' + (thSrc ? '<img src="' + esc(thSrc) + '" alt="">' : '') + '</button>';
     }).join('');
     const pick = photos.length
       ? '<div class="kc-pick"><div class="kc-picklabel">대표 사진 고르기</div><div class="kc-thumbs">' + thumbs +
@@ -310,7 +334,7 @@
       '<div class="kc-head">' + (it.time ? '<span class="kc-time">' + esc(it.time) + '</span>' : '<span class="kc-time none">시간 미정</span>') +
         '<h3>' + esc(it.place) + '</h3></div>' +
       photoHTML +
-      '<div class="kv11-foot">' + pick +
+      '<div class="kv11-foot">' + kidMapBtnHTML() + pick +
         '<button class="' + btnCls + '" type="button" data-act="kid-add-photo" data-item="' + it.id + '">📷 사진 찍기/올리기</button>' +
       '</div>' +
       '</article>';
@@ -346,7 +370,8 @@
       '</div>';
     } else {
       main = '<div class="kv11-stagecol"><section class="kid-empty" aria-label="일정 없음">' +
-        '<img src="assets/postcards/plane.svg" alt=""><b>이 날은 일정이 없어요</b><span>어른 모드에서 일정을 추가해 주면 여기에 보여요!</span></section></div>';
+        '<img src="assets/postcards/plane.svg" alt=""><b>이 날은 일정이 없어요</b><span>어른 모드에서 일정을 추가해 주면 여기에 보여요!</span></section>' +
+        '<div class="kv11-pager empty-pager">' + kidMapBtnHTML() + '</div></div>';
     }
     const label = (t.dayLabels && t.dayLabels[day]) || S.dayLabel(t, day) || '';
     const diaryText = (t.diaries && t.diaries[day]) || '';
@@ -489,11 +514,11 @@
       '</div>';
   }
   function mapViewHTML(kind, svg, hint) {
+    // v1.1.9 — 확대되는 stage 에는 지도 SVG 만 넣고, 핀·라벨(overlay)은 stage 밖에 둔다 (화면 좌표 · 항상 선명)
     return '<div class="map-canvas kv11-mapcanvas">' +
       '<div class="kv11-map-view kv11-view-' + kind + '" id="kv11MapView" data-map="' + kind + '" aria-label="' + (kind === 'world' ? '세계 지도' : '우리나라 지도') + ' — 두 손가락으로 확대하고 끌어서 옮겨요">' +
-        '<div class="kv11-map-stage" id="kv11MapStage">' + (svg || '') +
-          '<div class="kv11-overlay"><svg class="kv11-lines" aria-hidden="true"></svg><div class="kv11-nodes"></div></div>' +
-        '</div>' +
+        '<div class="kv11-map-stage" id="kv11MapStage">' + (svg || '') + '</div>' +
+        '<div class="kv11-overlay"><svg class="kv11-lines" aria-hidden="true"></svg><div class="kv11-nodes"></div></div>' +
         '<span class="kv11-zoomhint">🤏 두 손가락으로 확대 · 끌어서 옮기기</span>' +
         zoomControlsHTML() +
         '<span class="canvas-hint">' + hint + '</span>' +
@@ -581,6 +606,7 @@
 
   /* ------------------------------------------------ 지도 확대/축소 + 핀 배치 */
   const mapViewState = { world: { s: 1, tx: 0, ty: 0 }, korea: { s: 1, tx: 0, ty: 0 } };
+  function labelScale(s) { return Math.max(1, Math.min(2.2, Math.pow(Math.max(1, s || 1), 0.42))); }
   let mctl = null;
   let mapRO = null;
   function resetMapViews() { mapViewState.world = { s: 1, tx: 0, ty: 0 }; mapViewState.korea = { s: 1, tx: 0, ty: 0 }; }
@@ -637,7 +663,7 @@
       nodesEl.innerHTML = nodeHTML;
       linesEl.innerHTML = lineHTML;
       layoutItems = items;
-      Array.from(nodesEl.children).forEach((nodeEl, i) => { layoutItems[i].el = nodeEl.querySelector('.kv11-tag'); });
+      Array.from(nodesEl.children).forEach((nodeEl, i) => { layoutItems[i].nodeEl = nodeEl; layoutItems[i].el = nodeEl.querySelector('.kv11-tag'); });
     }
 
     function buildKorea() {
@@ -667,7 +693,7 @@
       nodesEl.innerHTML = nodeHTML;
       linesEl.innerHTML = lineHTML;
       layoutItems = items;
-      Array.from(nodesEl.children).forEach((nodeEl, i) => { layoutItems[i].el = nodeEl.querySelector('.kv11-klabel'); });
+      Array.from(nodesEl.children).forEach((nodeEl, i) => { layoutItems[i].nodeEl = nodeEl; layoutItems[i].el = nodeEl.querySelector('.kv11-klabel'); });
     }
 
     function lineTag(it, idx) {
@@ -677,17 +703,24 @@
 
     function relayout() {
       if (!layoutItems.length) return;
-      // 화면 좌표(확대·이동 적용된 위치)에서 라벨 자리를 다시 잡는다 → 어떤 배율·이동에도 겹침 0, 틀 안 유지
+      // v1.1.9 — 라벨·핀이 stage 밖(화면 좌표)에 있으므로 매번 화면 좌표로 옮기고,
+      //   확대 배율만큼 글자를 키워(--lz) 어떤 배율에서도 칼같이 선명하고 크게 보여 준다.
+      const lz = labelScale(st.s);
       const anchors = layoutItems.map((it) => ({ x: it.x * st.s + st.tx, y: it.y * st.s + st.ty }));
       const work = layoutItems.map((it) => ({
-        x: it.x * st.s + st.tx, y: it.y * st.s + st.ty, w: it.w, h: it.h,
-        centerFirst: !!it.centerFirst, radii: it.radii, angles: it.angles, _it: it
+        x: it.x * st.s + st.tx, y: it.y * st.s + st.ty, w: it.w * lz, h: it.h * lz,
+        centerFirst: !!it.centerFirst, radii: (it.radii || [16, 30, 48, 68, 92, 120]).map((r) => r * lz),
+        angles: it.angles, _it: it
       }));
       placeLabels(work, anchors, dims.vw, dims.vh);
       const lines = linesEl.querySelectorAll('line');
       work.forEach((w, i) => {
         const it = w._it;
         it.dx = w.dx; it.dy = w.dy; it.leader = w.leader;
+        if (it.nodeEl) {
+          it.nodeEl.style.left = w.x.toFixed(1) + 'px';
+          it.nodeEl.style.top = w.y.toFixed(1) + 'px';
+        }
         if (it.el) {
           it.el.style.setProperty('--dx', w.dx.toFixed(1) + 'px');
           it.el.style.setProperty('--dy', w.dy.toFixed(1) + 'px');
@@ -696,8 +729,10 @@
         if (ln) {
           if (w.leader) {
             ln.style.display = '';
-            ln.setAttribute('x2', (it.x + w.dx / st.s).toFixed(2));
-            ln.setAttribute('y2', (it.y + w.dy / st.s).toFixed(2));
+            ln.setAttribute('x1', w.x.toFixed(1));
+            ln.setAttribute('y1', w.y.toFixed(1));
+            ln.setAttribute('x2', (w.x + w.dx).toFixed(1));
+            ln.setAttribute('y2', (w.y + w.dy).toFixed(1));
           } else {
             ln.style.display = 'none';
           }
@@ -712,7 +747,8 @@
     }
     function apply() {
       stage.style.transform = 'translate(' + st.tx.toFixed(2) + 'px,' + st.ty.toFixed(2) + 'px) scale(' + st.s.toFixed(4) + ')';
-      stage.style.setProperty('--inv', (1 / st.s).toFixed(4));
+      // 확대 배율이 커질수록 라벨 글자도 커진다 (s=1 → 1배, 최대 2.2배 · 글자는 화면 좌표라 선명)
+      view.style.setProperty('--lz', labelScale(st.s).toFixed(3));
       view.classList.toggle('is-zoomed', st.s > 1.35);
       relayout();
     }
@@ -930,6 +966,8 @@
         timer = setTimeout(() => {
           t.diaries = t.diaries || {};
           t.diaries[day] = ta.value;
+          t.diaryAt = (t.diaryAt && typeof t.diaryAt === 'object') ? t.diaryAt : {};
+          t.diaryAt[day] = Date.now();
           S.saveQuiet();
           if (saved) { saved.classList.remove('off'); saved.textContent = '✓ 저장됐어요'; }
         }, 450);

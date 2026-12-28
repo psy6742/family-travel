@@ -113,8 +113,8 @@
     const photos = (it.photoIds || []).map((id) => t.photos[id]).filter(Boolean);
     const thumbs = photos.slice(0, 3).map((p) => {
       const src = photoSrc(p);
-      return '<button class="thumb" type="button" data-act="open-photo" data-item="' + it.id + '" data-photo="' + p.id + '" aria-label="사진 크게 보기">' +
-        (src ? '<img src="' + esc(src) + '" alt="">' : '') + '</button>';
+      return '<button class="thumb' + (src ? '' : ' loading') + '" type="button" data-act="open-photo" data-item="' + it.id + '" data-photo="' + p.id + '" aria-label="사진 크게 보기">' +
+        (src ? '<img src="' + esc(src) + '" alt="">' : '<span class="thumb-wait" aria-hidden="true">🖼</span>') + '</button>';
     }).join('');
     const more = photos.length > 3
       ? '<button class="more-th" type="button" data-act="open-photo" data-item="' + it.id + '" data-photo="' + photos[3].id + '">+' + (photos.length - 3) + '</button>' : '';
@@ -144,11 +144,13 @@
       : '';
     return '<article class="icard' + (undecided ? ' undecided-card' : '') + '" data-act="edit-item" data-id="' + it.id + '">' +
       '<div class="icard-top">' + handle + time +
-        '<div class="icard-ttl"><h3>' + esc(it.place) + '</h3>' + ((it.memo && !undecided) ? '<p class="icard-sub">' + esc(it.memo) + '</p>' : '') + '</div>' +
+        '<div class="icard-ttl"><h3>' + esc(it.place) + '</h3></div>' +
         camBtn + moveBtn +
         // v1.1.7 — 숙소 바의 📍 버튼처럼 작은 아이콘 알약만 (글자 '구글맵' 없음 · 클릭 링크는 그대로)
         '<a class="mapbtn mapico" href="' + esc(link) + '" target="_blank" rel="noopener" aria-label="구글맵" title="구글맵">📍</a>' +
       '</div>' +
+      // v1.1.9 — 메모는 1행 좁은 칸(제목 옆)이 아니라 2행 전체 가로 폭(이모지 아래 ~ 오른쪽 끝까지)으로
+      ((it.memo && !undecided) ? '<p class="icard-memo">' + esc(it.memo) + '</p>' : '') +
       photoRow +
       '</article>';
   }
@@ -252,9 +254,9 @@
     const mine = S.sortExpenses(t.expenses.filter((e) => (catAll || e.cat === cat) && (dateAll || e.date === dateF)));
     const mineTotals = S.totalsByCur(t, mine);
     const rows = mine.map((e) => {
-      const idx = Math.max(0, t.expenseCats.indexOf(e.cat));
+      // v1.1.9 — 경비 세부내역 이모지 배경은 4색 순환 대신 일정 카드 이모지 알약과 같은 연한 단색 하나로 통일
       return '<li><button class="erow" type="button" data-act="edit-expense" data-id="' + e.id + '">' +
-        '<span class="eico c' + ((idx % 4) + 1) + '">' + expIconOf(e.cat, t, e.emoji) + '</span>' +
+        '<span class="eico">' + expIconOf(e.cat, t, e.emoji) + '</span>' +
         '<span class="etxt"><span class="etop"><b>' + esc(e.name) + '</b>' +
           (catAll ? '<em class="ecat">' + esc(e.cat) + '</em>' : '') + '</span>' +
         '<small>' + esc(S.expenseDateLabel(e.date)) + (e.memo ? ' · ' + esc(e.memo) : '') + '<em class="pay ' + (e.pay === 'card' ? 'card' : 'cash') + '">' + (e.pay === 'card' ? '카드' : '현금') + '</em></small>' +
@@ -983,9 +985,10 @@
       kicker: editing ? '✎ 경비 고치기' : '💰 ' + esc(base.cat) + ' 경비 추가',
       title: editing ? '경비 고치기' : '경비 추가하기',
       body: '' +
-        // v1.1.8 — '무엇에 썼나요?' 입력칸 바로 왼쪽에 일정과 똑같은 40×40 이모지 입력칸 (추가 줄 0줄 · 비워 두면 자동 이모지)
+        // v1.1.8 — '무엇에 썼나요?' 입력칸 바로 왼쪽에 일정과 똑같은 40×40 이모지 입력칸 (추가 줄 0줄)
+        // v1.1.9 — 분류별 자동 이모지 미리 채움(placeholder) 삭제 · 직접 넣은 expense.emoji 만 표시 (비면 일정처럼 흐릿한 ≡)
         '<div class="field"><span>무엇에 썼나요?</span><div class="place-row">' +
-          '<input class="input place-emoji exp-emoji" id="exEmoji" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="' + esc(expIconOf(base.cat, t, '')) + '" aria-label="경비 이모지 (선택 · 한 글자)" title="이모지 1개 (비워 두면 분류에 맞는 자동 이모지)" value="' + esc(base.emoji || '') + '">' +
+          '<input class="input place-emoji exp-emoji" id="exEmoji" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="≡" aria-label="경비 이모지 (선택 · 한 글자)" title="이모지 1개 (선택 · 비워 두면 분류에 맞는 이모지로 보여요)" value="' + esc(base.emoji || '') + '">' +
           '<input class="input place-name" id="exName" maxlength="40" placeholder="예: 도쿄역 라멘 저녁" aria-label="어디에 썼나요" value="' + esc(base.name) + '">' +
         '</div></div>' +
         '<div class="row2">' +
@@ -1022,9 +1025,7 @@
     exEmojiEl.addEventListener('input', (e) => { if (e.isComposing) return; tidyExEmoji(); });
     exEmojiEl.addEventListener('compositionend', tidyExEmoji);
     exEmojiEl.addEventListener('blur', tidyExEmoji);
-    $('#exCat').addEventListener('change', () => {
-      if (!S.firstGrapheme(exEmojiEl.value)) exEmojiEl.placeholder = expIconOf($('#exCat').value, t, '');
-    });
+    // v1.1.9 — 분류를 바꿔도 이모지 칸 placeholder 는 건드리지 않는다 (빈 칸은 흐릿한 ≡ 그대로)
     let pay = base.pay === 'card' ? 'card' : 'cash';
     $('#exPay').addEventListener('click', (e) => {
       const b = e.target.closest('[data-v]'); if (!b) return;
@@ -1053,7 +1054,6 @@
       } else {
         // 계속 추가 — 분류·통화·날짜·현금/카드는 그대로 두고 이름·금액·메모·이모지만 비운다
         $('#exName').value = ''; $('#exAmount').value = ''; $('#exMemo').value = ''; exEmojiEl.value = '';
-        exEmojiEl.placeholder = expIconOf($('#exCat').value, t, '');
         if ($('#exRate')) $('#exRate').value = '';
         FT.UI.toast('추가했어요!');
         try { $('#exName').focus(); } catch (e) { /* ignore */ }

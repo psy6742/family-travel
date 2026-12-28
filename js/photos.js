@@ -24,6 +24,8 @@
      · Apps Script 의 기존 photo_upload / photo_get 범용 action 을 그대로 재사용한다 (재배포 불필요)
      · 이 파일은 여전히 외부 분석 호출을 전혀 하지 않는다 */
   const restoreInFlight = new Map(); // driveFileId → Promise<captureId|false>
+  /* v1.1.9 — 일정 사진(원본이 내 드라이브에 있는 사진)도 다른 기기에서 자동 복원 (같은 photo_get 재사용 · AI 없음) */
+  const photoRestoreInFlight = new Map(); // driveFileId → Promise<photoId|false>
   const backupTried = new Set();     // tripId|captureId — 같은 실행에서 반복 업로드 방지
 
   /* ------------------------------------------------ IndexedDB */
@@ -381,6 +383,70 @@
     return uploaded;
   }
 
+  /** v1.1.9 — 이 기기(IndexedDB)에 없는 일정 사진을 내 드라이브(photo_get)에서 받아 가벼운 썸네일로 다시 만들어 캐시한다.
+      · 다른 기기(폰)에서 올린 사진이 패드에서 빈 회색 네모로 보이던 문제 해결
+      · 최대 4장 동시(워커 풀) · 1장 성공할 때마다 opts.onProgress(restored, total) 로 즉시 화면 갱신
+      · 원본은 메모리에서만 잠간 쓰고 빔에 남기지 않는다 (썸네일만 IndexedDB · AI 호출 0) */
+  async function restoreItemPhotos(trip, opts) {
+    if (!trip || !driveReady()) return 0;
+    const o = opts || {};
+    const concurrency = Math.max(1, Math.min(8, Number(o.concurrency) > 0 ? Number(o.concurrency) : 4));
+    const ids = Object.keys(trip.photos || {});
+    const jobs = [];
+    const seen = new Set();
+    for (let i = 0; i < ids.length; i++) {
+      const p = trip.photos[ids[i]];
+      if (!p || p.demo || !p.driveFileId) continue;
+      if (seen.has(p.driveFileId)) continue;
+      seen.add(p.driveFileId);
+      if (peekThumb(p.id)) continue;
+      const have = await getThumb(p.id);
+      if (have) continue;
+      jobs.push(p);
+    }
+    const total = jobs.length;
+    if (!total) return 0;
+    let restored = 0;
+    async function fetchOne(p) {
+      let promise = photoRestoreInFlight.get(p.driveFileId);
+      if (!promise) {
+        promise = (async () => {
+          try {
+            const data = await FT.Sync.getJson({ action: 'photo_get', fileId: p.driveFileId }, 60000);
+            if (!data || !data.dataBase64) return false;
+            const blob = b64ToBlob(data.dataBase64, data.mime || 'image/jpeg');
+            const thumb = await makeThumb(blob, 480, 0.72);
+            await putThumb(p.id, thumb.dataUrl, trip.id);
+            return p.id;
+          } catch (e) { return false; }
+        })();
+        photoRestoreInFlight.set(p.driveFileId, promise);
+      }
+      let gotId = false;
+      try { gotId = await promise; } finally { photoRestoreInFlight.delete(p.driveFileId); }
+      return !!gotId;
+    }
+    let cursor = 0;
+    async function worker() {
+      while (true) {
+        const idx = cursor++;
+        if (idx >= total) return;
+        const ok = await fetchOne(jobs[idx]);
+        if (ok) {
+          restored++;
+          if (typeof o.onProgress === 'function') {
+            try { o.onProgress(restored, total); } catch (e) { /* 콜백 오류로 복원이 멈추지 않게 */ }
+          }
+        }
+      }
+    }
+    const workers = [];
+    const n = Math.min(concurrency, total);
+    for (let k = 0; k < n; k++) workers.push(worker());
+    await Promise.all(workers);
+    return restored;
+  }
+
   async function preload(trip) {
     if (!trip) return;
     const ids = Object.keys(trip.photos || {});
@@ -389,8 +455,10 @@
     for (let i = 0; i < caps.length; i++) await getCapture(caps[i]);
     // v1.1.6 — 화면을 먼저 그린 뒤, 사라진 캡처를 드라이브에서 최대 4장 동시로 조용히 자동 복원하고
     //         1장 성공할 때마다 즉시 다시 그린다 (기존 탭·.chips-scroll 스크롤 위치는 app.js render() 가 지켜 준다)
+    // v1.1.9 — 일정 사진도 같은 방식으로 드라이브에서 자동 복원 (다른 기기에서 올린 사진 · 빈 네모 → 실제 사진)
     if (driveReady()) {
       const onRestored = () => { if (FT.App && typeof FT.App.render === 'function') { try { FT.App.render(); } catch (e) { /* ignore */ } } };
+      restoreItemPhotos(trip, { concurrency: 4, onProgress: onRestored }).catch(() => { /* 조용히 */ });
       restoreCaptures(trip, { concurrency: 4, onProgress: onRestored }).then(() => backupMissingCaptures(trip)).catch(() => { /* 조용히 */ });
     }
   }
@@ -460,6 +528,10 @@
         result.errors.push(e.message || String(e));
       }
     }
+    // v1.1.9 — 원본 올리기로 붙은 driveFileId 를 바로 드라이브에 반영 (3초 지연으로 빠지기 전에 한 번 밀어 둠)
+    if (result.uploaded > 0 && driveReady() && FT.Sync && FT.Sync.pushNow) {
+      try { Promise.resolve(FT.Sync.pushNow({ silent: true })).catch(() => {}); } catch (e) { /* ignore */ }
+    }
     return result;
   }
 
@@ -492,6 +564,7 @@
     putThumb: putThumb, getThumb: getThumb, putCapture: putCapture, getCapture: getCapture,
     deleteCapture: deleteCapture, preload: preload, purgeTrip: purgeTrip,
     uploadCapture: uploadCapture, restoreCaptures: restoreCaptures, backupMissingCaptures: backupMissingCaptures,
+    restoreItemPhotos: restoreItemPhotos,
     addPhotosToItem: addPhotosToItem, uploadOriginal: uploadOriginal, getOriginalUrl: getOriginalUrl,
     deletePhoto: deletePhoto, releaseUrl: releaseUrl, releaseAll: releaseAll, openUrlCount: openUrlCount
   };

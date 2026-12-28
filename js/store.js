@@ -190,6 +190,7 @@
         deviceId: String(o.deviceId || uid('dev')),
         lastSyncAt: Number(o.lastSyncAt || 0),
         lastRev: Number(o.lastRev || 0),
+        lastRemoteAt: Number(o.lastRemoteAt || 0),
         syncState: String(o.syncState || '')
       };
     }
@@ -238,6 +239,8 @@
       it.lat = numOrNull(it.lat);
       it.lng = numOrNull(it.lng);
       it.geoLabel = String(it.geoLabel || '').trim();
+      // v1.1.9 — 항목별 수정 시각 (동시 수정 병합에서 어느 쪽이 더 늦은지 가린다 · 없으면 0 = 부모 여행 시각으로 비교)
+      it.updatedAt = Number(it.updatedAt) || 0;
     });
     // v1.1 — 하루 안의 수동 순서(≡ 드래그)와 숙소 목록
     t.itineraryOrder = (t.itineraryOrder && typeof t.itineraryOrder === 'object' && !Array.isArray(t.itineraryOrder)) ? t.itineraryOrder : {};
@@ -252,9 +255,14 @@
       // v1.1.7 — 🗺️ 일정 지도에서 저장한 좌표·표시 이름
       lat: numOrNull(s.lat),
       lng: numOrNull(s.lng),
-      geoLabel: String(s.geoLabel || '').trim()
+      geoLabel: String(s.geoLabel || '').trim(),
+      updatedAt: Number(s.updatedAt) || 0
     })).filter((s) => s.name) : [];
     t.photos = t.photos || {}; 
+    // v1.1.9 — 동시 수정 병합용: 삭제 표시(tombstone) + 메모·날짜이름·일차별 시각 (없던 예전 데이터는 빈 객체로)
+    t.deleted = (t.deleted && typeof t.deleted === 'object' && !Array.isArray(t.deleted)) ? t.deleted : {};
+    t.diaryAt = (t.diaryAt && typeof t.diaryAt === 'object' && !Array.isArray(t.diaryAt)) ? t.diaryAt : {};
+    t.dayLabelAt = (t.dayLabelAt && typeof t.dayLabelAt === 'object' && !Array.isArray(t.dayLabelAt)) ? t.dayLabelAt : {};
     t.expenses = Array.isArray(t.expenses) ? t.expenses : [];
     // v1.1.8 — 경비 직접 이모지 (기존 데이터에는 없어도 빈 값으로 호환 · 비워 두면 화면이 자동 이모지)
     t.expenses.forEach((e) => { if (e && typeof e === 'object') e.emoji = firstGrapheme(e.emoji || ''); });
@@ -268,6 +276,10 @@
     t.visits.countries = Array.isArray(t.visits.countries) ? t.visits.countries : [];
     t.visits.regions = Array.isArray(t.visits.regions) ? t.visits.regions : [];
     t.customRegions = Array.isArray(t.customRegions) ? t.customRegions : [];
+    ['itinerary', 'stays', 'expenses', 'rates', 'packing', 'shopping', 'customRegions'].forEach((k) => {
+      (t[k] || []).forEach((x) => { if (x && typeof x === 'object') x.updatedAt = Number(x.updatedAt) || 0; });
+    });
+    Object.values(t.photos || {}).forEach((p) => { if (p && typeof p === 'object') p.updatedAt = Number(p.updatedAt) || Number(p.createdAt) || 0; });
     t.createdAt = Number(t.createdAt) || Date.now();
     t.updatedAt = Number(t.updatedAt) || t.createdAt;
     return t;
@@ -278,7 +290,211 @@
     st.trips = Array.isArray(st.trips) ? st.trips.map(ensureTrip) : [];
     if (!st.trips.some((t) => t.id === st.currentTripId)) st.currentTripId = st.trips.length ? st.trips[st.trips.length - 1].id : null;
     st.updatedAt = Number(st.updatedAt) || 0;
+    st.deletedTrips = (st.deletedTrips && typeof st.deletedTrips === 'object' && !Array.isArray(st.deletedTrips)) ? st.deletedTrips : {};
     return st;
+  }
+
+  /* ---------------------------------------------------------- v1.1.9 동시 수정 병합 helpers */
+  const TOMB_KEEP_MS = 45 * 24 * 60 * 60 * 1000;
+  function markTomb(trip, key) {
+    if (!trip || !key) return;
+    trip.deleted = (trip.deleted && typeof trip.deleted === 'object') ? trip.deleted : {};
+    trip.deleted[key] = Date.now();
+    const cut = Date.now() - TOMB_KEEP_MS;
+    Object.keys(trip.deleted).forEach((k) => { if (Number(trip.deleted[k]) < cut) delete trip.deleted[k]; });
+  }
+  function markTripTomb(st, tripId) {
+    if (!st || !tripId) return;
+    st.deletedTrips = (st.deletedTrips && typeof st.deletedTrips === 'object') ? st.deletedTrips : {};
+    st.deletedTrips[tripId] = Date.now();
+    const cut = Date.now() - TOMB_KEEP_MS;
+    Object.keys(st.deletedTrips).forEach((k) => { if (Number(st.deletedTrips[k]) < cut) delete st.deletedTrips[k]; });
+  }
+  function itemTs(x, fallback) {
+    const u = Number(x && x.updatedAt);
+    if (isFinite(u) && u > 0) return u;
+    const f = Number(fallback);
+    return isFinite(f) && f > 0 ? f : 0;
+  }
+  function mergeTombMaps(a, b) {
+    const out = {};
+    const cut = Date.now() - TOMB_KEEP_MS;
+    [a, b].forEach((m) => {
+      if (!m || typeof m !== 'object') return;
+      Object.keys(m).forEach((k) => {
+        const t = Number(m[k]) || 0;
+        if (t >= cut && t > (out[k] || 0)) out[k] = t;
+      });
+    });
+    return out;
+  }
+  /** id 가 있는 항목 배열 병합: 양쪽 추가 보존 · 같은 id 는 더 늦은 updatedAt 우선 · 더 늦은 tombstone 이면 삭제 유지 */
+  function mergeById(aList, bList, tombA, tombB, aFallback, bFallback) {
+    const a = Array.isArray(aList) ? aList : [];
+    const b = Array.isArray(bList) ? bList : [];
+    const aMap = new Map(), bMap = new Map();
+    a.forEach((x) => { if (x && x.id) aMap.set(x.id, x); });
+    b.forEach((x) => { if (x && x.id) bMap.set(x.id, x); });
+    const ids = [];
+    a.forEach((x) => { if (x && x.id && !ids.includes(x.id)) ids.push(x.id); });
+    b.forEach((x) => { if (x && x.id && !ids.includes(x.id)) ids.push(x.id); });
+    const out = [];
+    ids.forEach((id) => {
+      const xa = aMap.get(id), xb = bMap.get(id);
+      const tomb = Math.max(Number(tombA && tombA[id]) || 0, Number(tombB && tombB[id]) || 0);
+      if (xa && xb) {
+        const ta = itemTs(xa, aFallback), tb = itemTs(xb, bFallback);
+        const ea = Number(xa.updatedAt) || 0, eb = Number(xb.updatedAt) || 0;
+        // 항목 updatedAt 이 있는 쪼(새 앱에서 실제로 고쳤다)을 오지 않은 지저기 사본보다 우선
+        let winner;
+        if (ea && eb) winner = eb > ea ? xb : xa;
+        else if (ea && !eb) winner = xa;
+        else if (eb && !ea) winner = xb;
+        else winner = tb > ta ? xb : xa;
+        if (tomb && tomb >= Math.max(ta, tb)) return;
+        out.push(winner);
+      } else {
+        const x = xa || xb;
+        const ts = itemTs(x, xa ? aFallback : bFallback);
+        if (tomb && tomb >= ts) return;
+        out.push(x);
+      }
+    });
+    return out;
+  }
+  /** 문자열 맵(일기 diaries · 날짜이름 dayLabels) 병합: 같은 키는 기록 시각(at 맵 → 없으면 부모 시각)이 늦은 쪽 */
+  function mergeTextMap(aMap, bMap, atA, atB, aFallback, bFallback) {
+    const a = (aMap && typeof aMap === 'object') ? aMap : {};
+    const b = (bMap && typeof bMap === 'object') ? bMap : {};
+    const out = {};
+    const keys = [];
+    Object.keys(a).forEach((k) => { if (!keys.includes(k)) keys.push(k); });
+    Object.keys(b).forEach((k) => { if (!keys.includes(k)) keys.push(k); });
+    keys.forEach((k) => {
+      const hasA = Object.prototype.hasOwnProperty.call(a, k), hasB = Object.prototype.hasOwnProperty.call(b, k);
+      if (!hasB) { out[k] = a[k]; return; }
+      if (!hasA) { out[k] = b[k]; return; }
+      if (a[k] === b[k]) { out[k] = a[k]; return; }
+      const ta = Number(atA && atA[k]) || aFallback;
+      const tb = Number(atB && atB[k]) || bFallback;
+      out[k] = tb > ta ? b[k] : a[k];
+    });
+    return out;
+  }
+  /** 시각 맵(diaryAt · dayLabelAt) 병합: 키별로 더 늦은 시각 유지 */
+  function mergeNumMap(a, b) {
+    const out = {};
+    [a, b].forEach((m) => {
+      if (!m || typeof m !== 'object') return;
+      Object.keys(m).forEach((k) => { const v = Number(m[k]) || 0; if (v > (out[k] || 0)) out[k] = v; });
+    });
+    return out;
+  }
+  /** 이름 목록(분류·구매처·날짜) 합집합 — 삭제 tombstone('cat:key:name') 을 가진 쪽에 그 이름이 없으면 삭제 유지
+      (다시 추가할 때는 addCategory/renameCategory 가 tombstone 을 지운다) */
+  function mergeNames(aList, bList, tombA, tombB, aFallback, bFallback, prefix) {
+    const a = Array.isArray(aList) ? aList : [];
+    const b = Array.isArray(bList) ? bList : [];
+    const out = [];
+    a.forEach((n) => { if (n && out.indexOf(n) < 0) out.push(n); });
+    b.forEach((n) => { if (n && out.indexOf(n) < 0) out.push(n); });
+    return out.filter((n) => {
+      const key = prefix + n;
+      const ta = Number(tombA && tombA[key]) || 0, tb = Number(tombB && tombB[key]) || 0;
+      const tomb = Math.max(ta, tb);
+      if (!tomb) return true;
+      const aHas = a.indexOf(n) >= 0, bHas = b.indexOf(n) >= 0;
+      if (aHas && bHas) return true;
+      if (ta >= tb && !aHas) return false;   // A 가 지웠고 A 에 없다
+      if (tb > ta && !bHas) return false;    // B 가 지웠고 B 에 없다
+      return true;
+    });
+  }
+  function mergeTrip(a, b) {
+    if (!a) return b;
+    if (!b) return a;
+    const au = Number(a.updatedAt) || 0, bu = Number(b.updatedAt) || 0;
+    const newer = bu > au ? b : a;
+    const older = bu > au ? a : b;
+    const tombA = mergeTombMaps(a.deleted, b.deleted);
+    const out = Object.assign({}, newer);
+    // 단순 값은 더 늦게 고친 여행 쪽을 쓴다
+    ['title', 'kind', 'start', 'end', 'people'].forEach((k) => {
+      if (older[k] !== undefined && (newer[k] === undefined || newer[k] === '')) out[k] = older[k];
+    });
+    out.deleted = tombA;
+    out.itinerary = mergeById(a.itinerary, b.itinerary, a.deleted, b.deleted, au, bu);
+    out.stays = mergeById(a.stays, b.stays, a.deleted, b.deleted, au, bu);
+    out.expenses = mergeById(a.expenses, b.expenses, a.deleted, b.deleted, au, bu);
+    out.rates = mergeById(a.rates, b.rates, a.deleted, b.deleted, au, bu);
+    out.packing = mergeById(a.packing, b.packing, a.deleted, b.deleted, au, bu);
+    out.shopping = mergeById(a.shopping, b.shopping, a.deleted, b.deleted, au, bu);
+    out.customRegions = mergeById(a.customRegions, b.customRegions, a.deleted, b.deleted, au, bu);
+    // 사진 메타(id → 객체)
+    const photoList = mergeById(Object.values(a.photos || {}), Object.values(b.photos || {}), a.deleted, b.deleted, au, bu);
+    const photos = {};
+    photoList.forEach((p) => { if (p && p.id) photos[p.id] = p; });
+    out.photos = photos;
+    // 일기 · 날짜 이름
+    out.diaries = mergeTextMap(a.diaries, b.diaries, a.diaryAt, b.diaryAt, au, bu);
+    out.diaryAt = mergeNumMap(a.diaryAt, b.diaryAt);
+    out.dayLabels = mergeTextMap(a.dayLabels, b.dayLabels, a.dayLabelAt, b.dayLabelAt, au, bu);
+    out.dayLabelAt = mergeNumMap(a.dayLabelAt, b.dayLabelAt);
+    // 하루 순서(itineraryOrder)
+    const ord = {};
+    const ordKeys = [];
+    [a.itineraryOrder, b.itineraryOrder].forEach((m) => { if (m && typeof m === 'object') Object.keys(m).forEach((k) => { if (!ordKeys.includes(k)) ordKeys.push(k); }); });
+    const liveIds = new Set(out.itinerary.map((x) => x.id));
+    ordKeys.forEach((k) => {
+      const oa = a.itineraryOrder && Array.isArray(a.itineraryOrder[k]) ? a.itineraryOrder[k] : null;
+      const ob = b.itineraryOrder && Array.isArray(b.itineraryOrder[k]) ? b.itineraryOrder[k] : null;
+      let pick = null;
+      if (oa && ob) {
+        // 더 늦은 쪼의 순서를 기본으로, 다른 쪼에만 있는 id 는 뒤에 붙여 양쪽 일정을 다 보존
+        const pref = bu > au ? ob : oa;
+        const other = bu > au ? oa : ob;
+        pick = pref.slice();
+        other.forEach((id) => { if (pick.indexOf(id) < 0) pick.push(id); });
+      } else pick = oa || ob;
+      if (pick) ord[k] = pick.filter((id) => liveIds.has(id));
+    });
+    out.itineraryOrder = ord;
+    // 분류·구매처·날짜 목록
+    out.expenseCats = mergeNames(a.expenseCats, b.expenseCats, a.deleted, b.deleted, au, bu, 'cat:expenseCats:');
+    out.packingCats = mergeNames(a.packingCats, b.packingCats, a.deleted, b.deleted, au, bu, 'cat:packingCats:');
+    out.stores = mergeNames(a.stores, b.stores, a.deleted, b.deleted, au, bu, 'cat:stores:');
+    out.days = mergeNames(a.days, b.days, null, null, au, bu, 'none:').sort();
+    if (!out.days.length) out.days = newer.days || older.days || [newer.start || older.start];
+    // 다녀온 곳
+    const va = a.visits || {}, vb = b.visits || {};
+    const uniq = (x, y) => { const o = []; (Array.isArray(x) ? x : []).concat(Array.isArray(y) ? y : []).forEach((v) => { if (v && o.indexOf(v) < 0) o.push(v); }); return o; };
+    out.visits = { countries: uniq(va.countries, vb.countries), regions: uniq(va.regions, vb.regions) };
+    out.createdAt = Math.min(Number(a.createdAt) || 0, Number(b.createdAt) || 0) || newer.createdAt;
+    out.updatedAt = Math.max(au, bu);
+    return out;
+  }
+  /** 두 상태를 항목(id)별로 합친다 — 양쪽 추가·수정 보존, 삭제 tombstone 우선, 같은 id 는 더 늦은 updatedAt */
+  function mergeStates(localState, remoteState) {
+    const a = ensureState(localState || blankState());
+    const b = remoteState ? ensureState(remoteState) : blankState();
+    const tombA = a.deletedTrips || {}, tombB = b.deletedTrips || {};
+    const deletedTrips = mergeTombMaps(tombA, tombB);
+    const aMap = new Map(a.trips.map((t) => [t.id, t])), bMap = new Map(b.trips.map((t) => [t.id, t]));
+    const ids = [];
+    a.trips.forEach((t) => { if (!ids.includes(t.id)) ids.push(t.id); });
+    b.trips.forEach((t) => { if (!ids.includes(t.id)) ids.push(t.id); });
+    const trips = [];
+    ids.forEach((id) => {
+      const ta = aMap.get(id), tb = bMap.get(id);
+      const tomb = Math.max(Number(tombA[id]) || 0, Number(tombB[id]) || 0);
+      const t = mergeTrip(ta, tb);
+      if (!t) return;
+      if (tomb && tomb >= (Number(t.updatedAt) || 0)) return; // 삭제가 더 늦다
+      trips.push(t);
+    });
+    const out = { v: 1, trips: trips, currentTripId: a.currentTripId, updatedAt: Math.max(Number(a.updatedAt) || 0, Number(b.updatedAt) || 0), deletedTrips: deletedTrips };
+    if (!trips.some((t) => t.id === out.currentTripId)) out.currentTripId = (trips.some((t) => t.id === b.currentTripId) ? b.currentTripId : (trips[0] ? trips[0].id : null));
+    return out;
   }
   function loadKey(key) {
     try {
@@ -380,6 +596,7 @@
     const idx = st.trips.findIndex((t) => t.id === id);
     if (idx < 0) return null;
     const [removed] = st.trips.splice(idx, 1);
+    markTripTomb(st, id);
     if (st.currentTripId === id) st.currentTripId = st.trips.length ? st.trips[Math.max(0, idx - 1)].id : null;
     save('trip');
     return removed;
@@ -429,7 +646,7 @@
         memo: String(r.memo || '').trim(), mapUrl: String(r.mapUrl || '').trim(), photoIds: [], repPhotoId: null,
         // v1.1.7 — 일정 이모지 + 좌표 (있으면 함께 보관)
         emoji: firstGrapheme(r.emoji || ''), lat: numOrNull(r.lat), lng: numOrNull(r.lng),
-        geoLabel: String(r.geoLabel || '').trim()
+        geoLabel: String(r.geoLabel || '').trim(), updatedAt: Date.now()
       };
       if (!it.place) return;
       trip.itinerary.push(it);
@@ -464,6 +681,7 @@
     if (it.date !== oldDate) { sortDay(trip, oldDate); sortDay(trip, it.date); }
     // v1.1 — 메모·장소만 고쳤을 때는 시간 재정렬을 하지 않아 ≡ 로 바꾼 순서를 지킨다 (시간이 바뀐 경우에만 시간순)
     else if (patch && patch.time != null && it.time !== oldTime) sortDay(trip, it.date);
+    it.updatedAt = Date.now();
     trip.updatedAt = Date.now();
     save('itinerary');
     return it;
@@ -472,6 +690,7 @@
     const idx = trip.itinerary.findIndex((x) => x.id === itemId);
     if (idx < 0) return null;
     const [removed] = trip.itinerary.splice(idx, 1);
+    markTomb(trip, itemId);
     if (trip.itineraryOrder) {
       Object.keys(trip.itineraryOrder).forEach((d) => {
         if (Array.isArray(trip.itineraryOrder[d])) trip.itineraryOrder[d] = trip.itineraryOrder[d].filter((id) => id !== itemId);
@@ -571,7 +790,8 @@
       mapUrl: String((s && s.mapUrl) || '').trim(),
       startDate: startDate, endDate: endDate,
       memo: String((s && s.memo) || '').trim(),
-      lat: numOrNull(s && s.lat), lng: numOrNull(s && s.lng), geoLabel: String((s && s.geoLabel) || '').trim()
+      lat: numOrNull(s && s.lat), lng: numOrNull(s && s.lng), geoLabel: String((s && s.geoLabel) || '').trim(),
+      updatedAt: Date.now()
     };
     trip.stays = Array.isArray(trip.stays) ? trip.stays : [];
     trip.stays.push(item);
@@ -597,6 +817,7 @@
       it.endDate = String(it.endDate || it.startDate || '').slice(0, 10);
       if (parseIso(it.startDate) && parseIso(it.endDate) && daysBetween(it.startDate, it.endDate) < 0) { const x = it.startDate; it.startDate = it.endDate; it.endDate = x; }
     }
+    it.updatedAt = Date.now();
     trip.updatedAt = Date.now();
     save('stay');
     return it;
@@ -605,6 +826,7 @@
     const i = (trip.stays || []).findIndex((x) => x.id === id);
     if (i < 0) return null;
     const [removed] = trip.stays.splice(i, 1);
+    markTomb(trip, id);
     trip.updatedAt = Date.now();
     save('stay');
     return removed;
@@ -616,6 +838,7 @@
     const lat = numOrNull(geo.lat), lng = numOrNull(geo.lng);
     if (lat == null || lng == null) return null;
     it.lat = lat; it.lng = lng; it.geoLabel = String(geo.geoLabel || '').trim();
+    it.updatedAt = Date.now();
     trip.updatedAt = Date.now();
     saveQuiet();
     return it;
@@ -626,6 +849,7 @@
     const lat = numOrNull(geo.lat), lng = numOrNull(geo.lng);
     if (lat == null || lng == null) return null;
     st.lat = lat; st.lng = lng; st.geoLabel = String(geo.geoLabel || '').trim();
+    st.updatedAt = Date.now();
     trip.updatedAt = Date.now();
     saveQuiet();
     return st;
@@ -645,8 +869,10 @@
   }
   function setDayLabel(trip, date, label) {
     trip.dayLabels = trip.dayLabels || {};
+    trip.dayLabelAt = (trip.dayLabelAt && typeof trip.dayLabelAt === 'object') ? trip.dayLabelAt : {};
     const v = String(label || '').trim();
     if (v) trip.dayLabels[date] = v; else delete trip.dayLabels[date];
+    trip.dayLabelAt[date] = Date.now();
     trip.updatedAt = Date.now();
     save('day');
   }
@@ -659,7 +885,8 @@
       cur: e.cur || (trip.kind === 'domestic' ? 'KRW' : 'JPY'), pay: e.pay === 'card' ? 'card' : 'cash',
       memo: String(e.memo || '').trim(), rateMemo: String(e.rateMemo || '').trim(),
       // v1.1.8 — 직접 넣은 이모지 1개 (비워 두면 자동 이모지)
-      emoji: firstGrapheme(e.emoji || '')
+      emoji: firstGrapheme(e.emoji || ''),
+      updatedAt: Date.now()
     };
     trip.expenses.push(item);
     trip.updatedAt = Date.now();
@@ -674,6 +901,7 @@
     if (patch && patch.name != null) it.name = String(it.name || '').trim() || it.name;
     if (patch && patch.rateMemo != null) it.rateMemo = String(patch.rateMemo || '').trim();
     if (patch && 'emoji' in patch) it.emoji = firstGrapheme(patch.emoji);
+    it.updatedAt = Date.now();
     trip.updatedAt = Date.now();
     save('expense');
     return it;
@@ -682,6 +910,7 @@
     const i = trip.expenses.findIndex((x) => x.id === id);
     if (i < 0) return;
     trip.expenses.splice(i, 1);
+    markTomb(trip, id);
     trip.updatedAt = Date.now();
     save('expense');
   }
@@ -709,7 +938,7 @@
     return list.map((t) => money(t.cur, t.total)).join(sep || ' · ');
   }
   function addRate(trip, r) {
-    const item = { id: uid('rt'), date: r.date || trip.days[0], label: String(r.label || '').trim() || '환율 메모', text: String(r.text || '').trim(), pay: r.pay === 'card' ? 'card' : 'cash' };
+    const item = { id: uid('rt'), date: r.date || trip.days[0], label: String(r.label || '').trim() || '환율 메모', text: String(r.text || '').trim(), pay: r.pay === 'card' ? 'card' : 'cash', updatedAt: Date.now() };
     trip.rates.push(item);
     trip.updatedAt = Date.now();
     save('rate');
@@ -719,6 +948,7 @@
     const it = trip.rates.find((x) => x.id === id);
     if (!it) return null;
     Object.assign(it, patch || {});
+    it.updatedAt = Date.now();
     trip.updatedAt = Date.now();
     save('rate');
     return it;
@@ -727,6 +957,7 @@
     const i = trip.rates.findIndex((x) => x.id === id);
     if (i < 0) return;
     trip.rates.splice(i, 1);
+    markTomb(trip, id);
     trip.updatedAt = Date.now();
     save('rate');
   }
@@ -743,6 +974,8 @@
     if (!v) return false;
     if (trip[key].includes(v)) return false;
     trip[key].push(v);
+    // v1.1.9 — 전에 지운 같은 이름을 다시 추가하면 삭제 tombstone 도 지운다
+    if (trip.deleted && trip.deleted['cat:' + key + ':' + v]) delete trip.deleted['cat:' + key + ':' + v];
     trip.updatedAt = Date.now();
     save('cat');
     return true;
@@ -755,6 +988,8 @@
     if (i < 0) return false;
     if (trip[key].includes(v)) return false;
     trip[key][i] = v;
+    markTomb(trip, 'cat:' + key + ':' + oldName);
+    if (trip.deleted && trip.deleted['cat:' + key + ':' + v]) delete trip.deleted['cat:' + key + ':' + v];
     if (kind === 'expense') trip.expenses.forEach((e) => { if (e.cat === oldName) e.cat = v; });
     else if (kind === 'packing') trip.packing.forEach((p) => { if (p.cat === oldName) p.cat = v; });
     else trip.shopping.forEach((s) => { if (s.store === oldName) s.store = v; });
@@ -803,6 +1038,7 @@
     const i = trip[key].indexOf(name);
     if (i < 0) return false;
     trip[key].splice(i, 1);
+    markTomb(trip, 'cat:' + key + ':' + name);
     const fallback = trip[key][0];
     if (kind === 'expense') trip.expenses.forEach((e) => { if (e.cat === name) e.cat = fallback; });
     else if (kind === 'packing') trip.packing.forEach((p) => { if (p.cat === name) p.cat = fallback; });
@@ -814,7 +1050,7 @@
 
   /* ---------------------------------------------------------- packing */
   function addPacking(trip, p) {
-    const item = { id: uid('pk'), cat: p.cat || trip.packingCats[0], text: String(p.text || '').trim(), note: String(p.note || '').trim(), done: !!p.done };
+    const item = { id: uid('pk'), cat: p.cat || trip.packingCats[0], text: String(p.text || '').trim(), note: String(p.note || '').trim(), done: !!p.done, updatedAt: Date.now() };
     if (!item.text) return null;
     trip.packing.push(item);
     trip.updatedAt = Date.now();
@@ -826,6 +1062,7 @@
     if (!it) return null;
     Object.assign(it, patch || {});
     if (patch && patch.text != null) it.text = String(it.text || '').trim() || it.text;
+    it.updatedAt = Date.now();
     trip.updatedAt = Date.now();
     save('packing');
     return it;
@@ -834,6 +1071,7 @@
     const it = trip.packing.find((x) => x.id === id);
     if (!it) return;
     it.done = !it.done;
+    it.updatedAt = Date.now();
     trip.updatedAt = Date.now();
     save('packing');
   }
@@ -841,6 +1079,7 @@
     const i = trip.packing.findIndex((x) => x.id === id);
     if (i < 0) return;
     trip.packing.splice(i, 1);
+    markTomb(trip, id);
     trip.updatedAt = Date.now();
     save('packing');
   }
@@ -854,7 +1093,7 @@
       if (existing.has(k)) return;
       existing.add(k);
       if (!trip.packingCats.includes(p.cat)) trip.packingCats.push(p.cat);
-      trip.packing.push({ id: uid('pk'), cat: p.cat, text: p.text, note: p.note || '', done: false });
+      trip.packing.push({ id: uid('pk'), cat: p.cat, text: p.text, note: p.note || '', done: false, updatedAt: Date.now() });
       added++;
     });
     trip.updatedAt = Date.now();
@@ -872,7 +1111,7 @@
       cur: s.cur || (trip.kind === 'domestic' ? 'KRW' : 'JPY'),
       bought: !!s.bought, vote: s.vote || null,
       captureId: s.captureId || null, captureSrc: s.captureSrc || null, captureDriveId: s.captureDriveId || null,
-      memo: String(s.memo || '').trim()
+      memo: String(s.memo || '').trim(), updatedAt: Date.now()
     };
     if (!item.nameKo) return null;
     trip.shopping.push(item);
@@ -885,6 +1124,7 @@
     if (!it) return null;
     Object.assign(it, patch || {});
     if (patch && patch.price !== undefined) it.price = (patch.price === '' || patch.price == null || isNaN(Number(patch.price))) ? null : Number(patch.price);
+    it.updatedAt = Date.now();
     trip.updatedAt = Date.now();
     save('shopping');
     return it;
@@ -893,6 +1133,7 @@
     const i = trip.shopping.findIndex((x) => x.id === id);
     if (i < 0) return null;
     const [removed] = trip.shopping.splice(i, 1);
+    markTomb(trip, id);
     trip.updatedAt = Date.now();
     save('shopping');
     return removed;
@@ -902,6 +1143,7 @@
   function addPhotoMeta(trip, itemId, meta) {
     const it = trip.itinerary.find((x) => x.id === itemId);
     if (!it) return null;
+    meta.updatedAt = Number(meta.updatedAt) || Number(meta.createdAt) || Date.now();
     trip.photos[meta.id] = meta;
     if (!it.photoIds.includes(meta.id)) it.photoIds.push(meta.id);
     if (!it.repPhotoId) it.repPhotoId = meta.id;
@@ -912,6 +1154,7 @@
   function updatePhotoMeta(trip, photoId, patch) {
     if (!trip.photos[photoId]) return;
     Object.assign(trip.photos[photoId], patch || {});
+    trip.photos[photoId].updatedAt = Date.now();
     trip.updatedAt = Date.now();
     save('photo');
   }
@@ -922,6 +1165,7 @@
       if (it.repPhotoId === photoId) it.repPhotoId = it.photoIds[0] || null;
     }
     delete trip.photos[photoId];
+    markTomb(trip, photoId);
     trip.updatedAt = Date.now();
     save('photo');
   }
@@ -972,7 +1216,7 @@
     const existing = (trip.customRegions || []).find((r) => r.c === c && r.name === clean);
     if (existing) return existing;
     const co = countryByCode(c);
-    const reg = { id: 'r:' + c + ':x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), c: c, name: clean, lon: lon != null ? lon : co.lon, lat: lat != null ? lat : co.lat };
+    const reg = { id: 'r:' + c + ':x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), c: c, name: clean, lon: lon != null ? lon : co.lon, lat: lat != null ? lat : co.lat, updatedAt: Date.now() };
     trip.customRegions = trip.customRegions || [];
     trip.customRegions.push(reg);
     return reg;
@@ -1010,6 +1254,27 @@
     try { localStorage.setItem(REAL_KEY, JSON.stringify(real)); } catch (e) { /* ignore */ }
     emit('sync');
   }
+  /** v1.1.9 — 드라이브 최신 상태와 이 기기 기록을 항목(id)별로 자동 합치기
+      · 양쪽 추가·수정을 모두 보존 · 같은 id 는 더 늦은 updatedAt 우선 · 삭제는 tombstone 우선
+      · 바뀐 게 있으면 저장하고 'sync' 로 화면을 다시 그린다 */
+  function mergeFromSync(remoteState, opts) {
+    if (!real) real = blankState();
+    const remoteClean = remoteState ? ensureState(JSON.parse(JSON.stringify(remoteState))) : blankState();
+    const beforeLocal = JSON.stringify({ trips: real.trips, currentTripId: real.currentTripId });
+    const beforeRemote = JSON.stringify({ trips: remoteClean.trips, currentTripId: remoteClean.currentTripId });
+    const merged = mergeStates(real, remoteClean);
+    const after = JSON.stringify({ trips: merged.trips, currentTripId: merged.currentTripId });
+    const changed = beforeLocal !== after;
+    const localExtra = beforeRemote !== after; // 이 기기에만 있던 내용이 원격에 없는 경우
+    real = ensureState(merged);
+    if (changed) real.updatedAt = Date.now();
+    try { localStorage.setItem(REAL_KEY, JSON.stringify(real)); } catch (e) { /* ignore */ }
+    if (changed) {
+      if (!(opts && opts.noSchedule) && FT.Sync && FT.Sync.schedulePush) FT.Sync.schedulePush();
+      emit('sync');
+    }
+    return { changed: changed, localExtra: localExtra };
+  }
 
   FT.Store = {
     CURRENCIES: CURRENCIES, WEEK: WEEK,
@@ -1042,6 +1307,7 @@
     countryByCode: countryByCode, regionById: regionById, visitedRegions: visitedRegions,
     visitedCountries: visitedCountries, toggleRegion: toggleRegion, toggleCountry: toggleCountry,
     addCustomRegion: addCustomRegion,
-    exportJson: exportJson, importJson: importJson, replaceRealFromSync: replaceRealFromSync
+    exportJson: exportJson, importJson: importJson, replaceRealFromSync: replaceRealFromSync,
+    mergeStates: mergeStates, mergeFromSync: mergeFromSync
   };
 })(window.FT = window.FT || {});

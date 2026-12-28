@@ -242,7 +242,7 @@
   function kidShellHTML(trip) {
     if (!trip) {
       return '<div class="pad"><header class="pad-head">' +
-        '<div class="pad-brand"><div class="logo">' + logoSvg(23) + '</div><div><div class="pad-brand-t">우리 가족 여행 기록</div><div class="pad-brand-s"><span class="kid-dot"></span>아이 모드 · 우리 아이 화면</div></div></div>' +
+        '<div class="pad-brand"><div class="logo">' + logoSvg(23) + '</div><div><div class="pad-brand-t">우리 가족 여행 기록</div></div></div>' +
         '<div class="pad-tabs"></div>' +
         '<div class="pad-right"><button class="pad-mode" type="button" data-act="mode-adult">← 어른 모드로</button><button class="pad-gear" type="button" data-act="open-settings" aria-label="설정">⚙️</button></div>' +
         '</header>' +
@@ -252,12 +252,12 @@
     return '<div class="pad">' +
       '<header class="pad-head">' +
         '<div class="pad-brand"><div class="logo">' + logoSvg(23) + '</div>' +
-          '<div><div class="pad-brand-t">우리 가족 여행 기록</div><div class="pad-brand-s"><span class="kid-dot"></span>아이 모드 · 우리 아이 화면' + (S.isDemo() ? ' · 예시' : '') + '</div></div></div>' +
+          // v1.1.9 — 부제('아이 모드 · 우리 아이 화면') 삭제: 로고 옆 '우리 가족 여행 기록'만
+          '<div><div class="pad-brand-t">우리 가족 여행 기록' + (S.isDemo() ? '<span class="pad-brand-demo">예시</span>' : '') + '</div></div></div>' +
         '<nav class="pad-tabs" aria-label="아이 모드 탭">' +
           '<button class="pad-tab' + (App.ui.kidTab === 'schedule' ? ' on' : '') + '" type="button" data-act="kid-tab" data-tab="schedule"><span class="ti">📅</span>일정</button>' +
           '<button class="pad-tab' + (App.ui.kidTab === 'map' ? ' on' : '') + '" type="button" data-act="kid-tab" data-tab="map"><span class="ti">🗺️</span>추억 지도</button>' +
-          // v1.1.7 — 아이도 같은 🗺️ 일정 지도를 읽기 전용으로 볼 수 있는 버튼
-          '<button class="pad-tab maptab" type="button" data-act="kid-map-open" aria-label="일정 지도 열기" title="일정 지도 열기"><span class="ti">🗺️</span>지도</button>' +
+          // v1.1.9 — 상단 🗺️ 지도 버튼 삭제 → 일정 카드 좌측 하단 🧭 일정 버튼으로 이동
         '</nav>' +
         '<div class="pad-right">' +
           '<span class="pad-privacy"><span class="lk">🔒</span>우리 가족만 보는 사진이에요</span>' +
@@ -348,14 +348,16 @@
         if (!remote) return;
         const ok = await confirmDlg({
           kicker: '☁️ 가족 공유',
-          title: '다른 기기에서 더 최근에 고친 기록이 있어요',
-          message: '드라이브에 저장된 최신 기록을 이 기기로 불러올까요?<br>불러오면 이 기기의 기록이 드라이브 기록으로 바뀌어요.',
-          okLabel: '불러오기', cancelLabel: '이 기기 기록 그대로 두기'
+          title: '다른 기기에서 고친 기록이 있어요',
+          message: '드라이브의 최신 기록과 이 기기의 기록을 항목별로 합쳐서 불러올까요?<br>양쪽에서 추가·수정한 내용이 함께 지켜져요.',
+          okLabel: '합쳐서 불러오기', cancelLabel: '이 기기 기록 그대로 두기'
         });
         if (ok) {
-          S.replaceRealFromSync(remote.state);
-          S.emit('sync');
-          toast('드라이브의 최신 기록을 불러왔어요');
+          // v1.1.9 — 통째로 바꾸지 않고 id 별로 합친다 (이 기기에서 고친 내용도 지켜짐)
+          const mres = S.mergeFromSync(remote.state, { noSchedule: true });
+          S.setSettings({ lastRev: Number(remote.rev || 0), lastRemoteAt: Number(remote.updatedAt || 0) });
+          if (mres && mres.localExtra) FT.Sync.schedulePush(); // 이 기기에만 있던 내용도 다른 기기로 보낸다
+          toast('드라이브의 최신 기록을 합쳐서 불러왔어요');
         } else if (!S.isDemo()) {
           S.saveQuiet();
           FT.Sync.schedulePush();
@@ -714,6 +716,7 @@
         const ok = await confirmDlg({ title: '드라이브 기록으로 바꿀까요?', message: '이 기기의 기록이 드라이브의 최신 기록으로 바뀌어요 (' + new Date(r.updatedAt || r.state.updatedAt).toLocaleString('ko-KR') + ').', okLabel: '불러오기' });
         if (!ok) { st.className = 'note-box'; st.textContent = '그대로 두었어요'; return; }
         S.replaceRealFromSync(r.state);
+        S.setSettings({ lastRev: Number(r.rev || 0), lastRemoteAt: Number(r.updatedAt || 0), lastSyncAt: Date.now() });
         S.emit('sync');
         st.className = 'note-box'; st.textContent = '드라이브 기록을 불러왔어요';
         toast('드라이브 기록을 불러왔어요');
