@@ -743,3 +743,105 @@ body.dragging-order .drag-handle{cursor:grabbing}
 .swap-row small{flex:none;font-size:10.5px;color:var(--muted);white-space:nowrap}
 .swap-row em{flex:none;font-style:normal;font-size:15px;color:var(--deep)}
 .sheet-foot.split .btn.primary{border:1.5px solid transparent}
+
+/* ============================================================
+   v1.1.5 — ✨ 추천 일정 · 캡처 다시 붙이기 · 일정 탭 3칸 빠른 바
+   ============================================================ */
+
+/* ---------- 일정 탭 상단: ＋ 일정 추가 | 붙여 넣기 | ✨ 추천 일정 (3칸 슬림 바) ---------- */
+.quickbar.three{grid-template-columns:1.12fr .9fr 1.04fr}
+.quickbar.three .qbtn{font-size:13px;padding:0 5px;gap:3px}
+.qbtn.rec{background:var(--soft);border:1.5px dashed var(--main);color:var(--deep)}
+@media (max-width:360px){.quickbar.three .qbtn{font-size:11.5px;padding:0 3px;gap:2px}}
+
+/* ---------- 쇼핑 상품 수정: 캡처 다시 붙이기 ---------- */
+.cap-slot{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.cap-slot:empty{display:none}
+.cap-empty{display:flex;align-items:center;gap:10px;padding:10px;border-radius:16px;background:var(--sand-soft);border:1.5px dashed var(--line)}
+.cap-empty-ico{flex:none;width:46px;height:46px;border-radius:12px;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;font-size:20px;line-height:1}
+.cap-empty-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.cap-empty-txt b{font-size:12.5px;color:var(--ink);line-height:1.3}
+.cap-empty-txt span{font-size:10.5px;color:var(--muted);line-height:1.35}
+.cap-pick{width:100%;margin-top:0}
+.cap-file{position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
+
+/* ---------- ✨ 추천 일정: 조건 입력 시트 ---------- */
+.rc-sub{font-size:12px;color:var(--muted);margin:-2px 2px 11px}
+.rc-sec{margin-top:12px}
+.rc-sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 2px 6px}
+.rc-sec-head b{font-family:'Gowun Dodum',sans-serif;font-weight:700;font-size:14.5px;color:var(--ink);letter-spacing:-.01em}
+.rc-sec-head span{font-size:10.5px;color:var(--muted);font-weight:400;white-space:nowrap}
+.rc-fields{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.rc-field{position:relative;display:flex;flex-direction:column;gap:2px;padding:7px 26px 8px 11px;border-radius:15px;border:1.5px solid var(--line);background:#FCFEFC;min-width:0}
+.rc-field.wide{grid-column:1 / -1}
+.rc-field .rc-lab{display:flex;align-items:center;gap:3px;font-size:10.5px;color:var(--muted);font-weight:700;line-height:1.2}
+.rc-in{width:100%;border:0;background:transparent;padding:0;margin:0;height:24px;font-family:'Gowun Dodum',sans-serif;font-size:15.5px;color:var(--ink);outline:none;min-width:0;text-overflow:ellipsis}
+.rc-field:focus-within{border-color:var(--main);box-shadow:0 0 0 3px rgba(132,168,142,.16)}
+.rc-pen{position:absolute;right:9px;top:50%;transform:translateY(-50%);font-size:12px;color:var(--muted);pointer-events:none;opacity:.72;font-style:normal}
+
+.rc-themes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.rc-theme{display:flex;align-items:center;justify-content:center;gap:3px;height:42px;border-radius:13px;background:var(--card);border:1.5px solid var(--line);font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap;min-width:0;padding:0 4px;box-shadow:0 1px 2px rgba(46,58,50,.04)}
+.rc-theme i{font-style:normal;font-size:13px;line-height:1;font-family:'Noto Color Emoji',sans-serif}
+.rc-theme.on{background:var(--soft);border-color:var(--main);color:var(--deep);box-shadow:inset 0 0 0 1px rgba(110,148,122,.12)}
+
+/* 이미 넣은 일정 참고하기 — ON/OFF 스위치 카드 */
+.rc-ref{margin-top:12px;padding:11px 12px;border-radius:18px;border:1.5px solid #C9DDCE;background:linear-gradient(135deg,#F4F9F2 0%,#E6F0E7 100%);box-shadow:var(--shadow);transition:background .15s,border-color .15s}
+.rc-ref:not(.on){background:#F6F6F3;border-color:var(--line)}
+.rc-ref-head{display:flex;align-items:center;gap:8px}
+.rc-ref-ico{flex:none;width:32px;height:32px;border-radius:11px;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;font-size:15px;line-height:1}
+.rc-ref-t{flex:1;min-width:0}
+.rc-ref-t b{font-family:'Gowun Dodum',sans-serif;font-weight:700;font-size:14px;color:var(--ink);line-height:1.3;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rc-switch{flex:none;position:relative;width:48px;height:28px;border-radius:999px;background:#CBD8CE;border:1.5px solid #B7C8BC;transition:background .18s,border-color .18s;box-shadow:inset 0 1px 2px rgba(46,58,50,.12);padding:0}
+.rc-switch .knob{position:absolute;top:50%;left:3px;width:20px;height:20px;border-radius:50%;background:#FFFDFB;box-shadow:0 2px 5px rgba(30,45,35,.28);transform:translate(0,-50%);transition:transform .18s ease,background .18s}
+.rc-switch.on{background:linear-gradient(160deg,#7FA48A 0%,#446650 100%);border-color:#3A5845;box-shadow:inset 0 1px 2px rgba(20,40,28,.25),0 3px 8px -4px rgba(78,112,89,.7)}
+.rc-switch.on .knob{transform:translate(20px,-50%);background:#FFFFFF}
+.rc-switch:disabled{opacity:.5}
+.rc-switch:focus-visible{outline:3px solid rgba(132,168,142,.4);outline-offset:2px}
+.rc-ref-sub{font-size:11.5px;color:#405647;line-height:1.45;margin:7px 2px 0}
+.rc-ref:not(.on) .rc-ref-sub{color:var(--muted)}
+.rc-ref-sub b{font-weight:700;color:var(--deep)}
+.rc-ref-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.rc-ex-chip{display:inline-flex;align-items:center;height:27px;padding:0 9px;border-radius:999px;background:var(--card);border:1.5px solid var(--line);font-size:11px;font-weight:700;color:var(--deep);white-space:nowrap;max-width:134px;overflow:hidden;text-overflow:ellipsis}
+.rc-ex-more{display:inline-flex;align-items:center;justify-content:center;height:27px;padding:0 8px;border-radius:999px;background:transparent;border:1.5px dashed var(--dash);font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap}
+
+.rc-memo{min-height:58px;height:58px;resize:none;line-height:1.45;font-size:13.5px}
+.rc-err{margin-top:10px}
+.rc-go-wrap{margin-top:14px;padding-bottom:2px}
+.rc-go{height:50px;border-radius:16px;font-size:15px;background:linear-gradient(160deg,#8CB096 0%,#53765F 100%)}
+
+/* ---------- ✨ 추천 일정: 결과 & 선택 담기 시트 ---------- */
+.rc-sum{margin-top:2px;padding:10px 12px;border-radius:18px;background:linear-gradient(135deg,#F4F9F2 0%,#E4EFE5 100%);border:1.5px solid #C9DDCE;box-shadow:var(--shadow)}
+.rc-sum-line{font-size:13.5px;font-weight:700;color:var(--ink);line-height:1.4;word-break:keep-all}
+.rc-sum-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px}
+.rc-badge{display:inline-flex;align-items:center;height:30px;padding:0 11px;border-radius:999px;background:var(--card);border:1.5px solid #C9DDCE;font-size:11.5px;font-weight:700;color:var(--deep);white-space:nowrap}
+.rc-badge.off{color:var(--muted);border-color:var(--line)}
+.rc-again{flex:none;height:32px;padding:0 11px;border-radius:12px;background:var(--card);border:1.5px dashed var(--dash);font-size:11.5px;font-weight:700;color:var(--deep);white-space:nowrap}
+.rc-day{margin-top:12px}
+.rc-day-head{display:flex;align-items:center;gap:6px;padding:0 2px 6px;min-width:0}
+.rc-day-head b{font-family:'Gowun Dodum',sans-serif;font-weight:400;font-size:15.5px;color:var(--ink);white-space:nowrap;line-height:1.25}
+.rc-slot{flex:none;display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:8px;background:var(--soft);border:1px solid #C9DDCE;font-size:10.5px;font-weight:700;color:var(--deep);white-space:nowrap}
+.rc-n{margin-left:auto;flex:none;font-size:10.5px;color:var(--muted);white-space:nowrap}
+.rc-card{display:grid;grid-template-columns:26px minmax(0,1fr) auto;column-gap:8px;align-items:start;margin-top:7px;padding:10px 10px 9px;border-radius:17px;background:var(--card);border:1.5px solid var(--line);box-shadow:var(--shadow);transition:background .12s,border-color .12s;cursor:pointer}
+.rc-card.on{background:#F1F8F2;border-color:#6E947A}
+.rc-check{grid-column:1;width:26px;height:26px;border-radius:9px;background:var(--card);border:2px solid #C7D6C9;display:grid;place-items:center;margin-top:2px;color:transparent;font-size:13px;font-weight:700;line-height:1}
+.rc-card.on .rc-check{background:var(--main);border-color:var(--main);color:#FFFDFB;box-shadow:0 3px 7px -4px rgba(110,148,122,.8)}
+.rc-body{grid-column:2;min-width:0}
+.rc-line1{display:flex;align-items:flex-start;gap:6px;min-width:0}
+.rc-time{flex:none;display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:9px;background:var(--soft);color:var(--deep);font-family:'Gowun Dodum',sans-serif;font-size:13px;white-space:nowrap;line-height:1}
+.rc-place{font-family:'Gowun Dodum',sans-serif;font-size:15px;line-height:1.32;color:var(--ink);word-break:keep-all;overflow-wrap:anywhere}
+.rc-line2{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;margin-top:6px}
+.rc-cat{display:inline-flex;align-items:center;height:22px;padding:0 7px;border-radius:7px;background:var(--sand-soft);border:1px solid var(--line);font-size:10.5px;font-weight:700;color:#4F6255;white-space:nowrap}
+.rc-tip{font-size:10.5px;color:var(--muted);line-height:1.35;word-break:keep-all}
+.rc-map{grid-column:3;align-self:end;display:inline-flex;align-items:center;gap:2px;height:30px;padding:0 9px;border-radius:10px;background:var(--sky-soft);border:1px solid var(--sky-border);color:var(--sky-deep);font-size:11.5px;font-weight:700;white-space:nowrap}
+.rc-note{margin:11px 0 2px;text-align:center;font-size:11px;color:var(--muted);line-height:1.4}
+.rc-note b{font-weight:700;color:var(--sky-deep)}
+.rc-foot{position:sticky;bottom:-16px;z-index:5;display:flex;gap:8px;align-items:stretch;margin:10px -16px -16px;padding:10px 16px calc(12px + env(safe-area-inset-bottom));background:var(--card);border-top:1.5px dashed var(--line);box-shadow:0 -8px 14px -12px rgba(46,58,50,.25)}
+.rc-foot .btn{height:46px;border-radius:15px;font-size:13.5px;white-space:nowrap}
+.rc-foot .rc-all{flex:0 0 auto;width:auto;padding:0 12px;font-size:12.5px}
+.rc-foot .rc-add{flex:1 1 auto;min-width:0;padding:0 10px}
+@media (max-width:360px){
+  .rc-theme{font-size:11px;gap:2px;padding:0 2px}
+  .rc-place{font-size:14px}
+  .rc-map{font-size:10.5px;padding:0 7px}
+  .rc-foot .rc-all{padding:0 9px;font-size:11.5px}
+}

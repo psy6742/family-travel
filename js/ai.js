@@ -1,9 +1,10 @@
 /* ============================================================
-   ai.js — 사용자가 직접 누르는 두 버튼에서만 쓰는 Gemini 호출
+   ai.js — 사용자가 직접 누르는 버튼에서만 쓰는 Gemini 호출
 
      ① 📷 쇼핑 캡쳐 올리기 (Gemini 분석 → extractShopping)
      ② 📷 영수증 인식 (Gemini → parseReceipt)
-     ③ ⚙️ 설정 → 🔍 Gemini 연결 테스트 (짧은 텍스트 1회 — ping)
+     ③ ✨ 추천 일정 (글자 조건만 → recommendItinerary, v1.1.5 — 사진 0장)
+     ④ ⚙️ 설정 → 🔍 Gemini 연결 테스트 (짧은 텍스트 1회 — ping)
 
    · 가족 여행 사진은 이 파일을 절대 거치지 않는다 (호출 경로 없음)
    · 사용자가 그 자리에서 고른 이미지 1장만, 버튼을 누른 그 순간에 보낸다
@@ -37,6 +38,9 @@
               (최대 guard < 3) ① thinkingConfig 제거 → ② responseSchema 제거(responseMimeType 유지)
               → ③ responseMimeType 까지 제거(순수 텍스트 응답 → extractJson() 파싱) 순으로 1회씩 재시도
             · 죽은 모델 400(is no longer available · not found · not supported)은 재시도 없이 다음 모델 폴백
+   · v1.1.5 — ✨ 추천 일정(recommendItinerary): 지역·시기·기간·테마·요청 메모 + (켜면) 이미 넣은 일정 '날짜 · 시간 · 제목'과 숙소 글자만 전송
+            · text part 하나뿐 — 가족 사진·이미지(inlineData) 절대 0장 · callGemini(v1.1.4 고속 호환 호출) 그대로 재사용
+            · 클라이언트에서도 기존 일정과 같은 장소·비슷한 이름을 다시 걸러 중복 제외
    ============================================================ */
 (function (FT) {
   'use strict';
@@ -839,10 +843,166 @@
     };
   }
 
+  /* ---------------------------------------------------------- ③ 추천 일정 → recommendItinerary (v1.1.5)
+     · 글자 정보만 보낸다 — parts 는 text 하나뿐, 가족 사진·이미지(inlineData)는 절대 보내지 않는다
+     · 조건: 지역·시기·기간·테마·추가 요청 + (켜면) 이미 넣은 일정 목록 '날짜 · 시간 · 제목' 텍스트와 숙소 텍스트
+     · v1.1.4 고속 호환 호출(callGemini) 그대로 재사용 — 400 자동 호환 재시도 · 18초/36초 타임아웃 · flash-lite 우선 */
+  function recNormPlace(v) {
+    return String(v || '').replace(/\([^)]*\)/g, '').replace(/[\s·・.,'"~!?\-_/\\()\[\]:;]/g, '').toLowerCase();
+  }
+  function recSamePlace(a, b) {
+    if (!a || !b) return false;
+    if (a === b) return true;
+    if (a.length >= 2 && b.length >= 2 && (a.indexOf(b) >= 0 || b.indexOf(a) >= 0)) return true;
+    return false;
+  }
+  function recNormTime(v) {
+    const s = String(v || '').trim();
+    if (!s) return '';
+    const m = /^(\d{1,2})\s*(?::|시|\.|,)?\s*(\d{0,2})\s*(?:분)?$/.exec(s);
+    if (m) {
+      const h = +m[1], mi = (m[2] === '' || m[2] === undefined) ? 0 : +m[2];
+      if (h >= 0 && h <= 23 && mi >= 0 && mi <= 59) return String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
+    }
+    return s.slice(0, 8);
+  }
+
+  async function recommendItinerary(opts) {
+    const o = opts || {};
+    const started = Date.now();
+    const region = String(o.region || '').trim();
+    const when = String(o.when || '').trim();
+    const period = String(o.period || '').trim();
+    const themes = Array.isArray(o.themes) ? o.themes.map((x) => String(x || '').trim()).filter(Boolean) : [];
+    const memo = String(o.memo || '').trim();
+    const domestic = o.tripKind === 'domestic';
+    const days = Array.isArray(o.days) ? o.days.slice() : [];
+    const existing = (Array.isArray(o.existing) ? o.existing : []).filter((x) => x && String(x.place || '').trim());
+    const stays = (Array.isArray(o.stays) ? o.stays : []).filter((x) => x && String(x.name || '').trim());
+
+    const lines = [
+      '너는 가족 여행 일정을 짜 주는 도우미야. 아래 조건에 맞는 추천 일정을 JSON만 답해.',
+      '여행 정보:',
+      '- 지역: ' + (region || '미정'),
+      '- 시기: ' + (when || '미정'),
+      '- 기간: ' + (period || (days.length ? days.length + '일' : '미정')) + (days.length ? ' · 실제 날짜: ' + days[0] + ' ~ ' + days[days.length - 1] + ' (' + days.length + '일)' : ''),
+      '- 테마: ' + (themes.length ? themes.join(', ') : '자유'),
+      '- 여행 종류: ' + (domestic ? '국내' : '해외'),
+      '- 추가 요청: ' + (memo || '없음'),
+      o.today ? '- 오늘 날짜: ' + o.today : '',
+      '',
+      '꼭 지켜야 할 규칙:',
+      '1. 날짜는 실제 날짜(YYYY-MM-DD) 중에서만 고르고, 하루에 최대 2곳만 추천해.',
+      '2. part 는 "오전"·"오후"·"저녁" 중 하나, slot 은 "빈 시간"으로 적어.',
+      '3. 실제로 있는 장소만 추천해. 확실하지 않은 곳은 넣지 마.',
+      '4. place 는 한국어로 짧고 알아보기 쉬운 장소 이름, category 는 "실내"·"맛집"·"자연"·"체험"·"쇼핑"·"카페"·"인생샷" 중 알맞은 짧은 말로 적어.',
+      '5. tip 은 이동 시간·예약 필요 여부·아이 체력·메뉴 같은 짧은 한 줄 팁.',
+      '6. time 은 24시간 "HH:MM" 형식.'
+    ];
+    if (existing.length) {
+      lines.push('');
+      lines.push('이미 일정표에 넣은 일정 (이 장소들은 절대 다시 추천하지 마 · 같은 곳·비슷한 이름·품은 장소도 금지):');
+      existing.forEach((x) => {
+        lines.push('- ' + String(x.date || '').trim() + ' · ' + (String(x.time || '').trim() || '시간 미정') + ' · ' + String(x.place || '').trim());
+      });
+      if (stays.length) {
+        lines.push('');
+        lines.push('숙소 (이동 동선의 기준으로 써):');
+        stays.forEach((s) => {
+          const addr = String(s.address || '').trim();
+          const range = [s.startDate, s.endDate].filter(Boolean).join('~');
+          lines.push('- ' + String(s.name || '').trim() + (addr ? ' (' + addr + ')' : '') + (range ? ' · ' + range : ''));
+        });
+      }
+      lines.push('위 일정이 있는 날은 그 시간대를 피해서 빈 시간대에만 넣고, 숙소에서 이동하기 편한 동선으로 골라.');
+    } else {
+      lines.push('');
+      lines.push('아직 넣은 일정이 없어. 날짜마다 오전·오후·저녁 흐름을 살려 하루 2곳씩 알차게 골라.');
+    }
+    if (domestic) lines.push('국내 여행이야. 이동 시간과 주차·대중교통 팁을 tip 에 살려 줘.');
+
+    const schema = {
+      type: 'OBJECT',
+      properties: {
+        days: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              date: { type: 'STRING' },
+              part: { type: 'STRING' },
+              slot: { type: 'STRING' },
+              items: {
+                type: 'ARRAY',
+                items: {
+                  type: 'OBJECT',
+                  properties: {
+                    time: { type: 'STRING' },
+                    place: { type: 'STRING' },
+                    category: { type: 'STRING' },
+                    tip: { type: 'STRING' }
+                  },
+                  required: ['time', 'place', 'category', 'tip']
+                }
+              }
+            },
+            required: ['date', 'part', 'items']
+          }
+        }
+      },
+      required: ['days']
+    };
+    // 글자(text)만 보낸다 — 사진 파트 절대 없음
+    const out = await callGemini([{ text: lines.join('\n') }], schema, { signal: o.signal, onProgress: o.onProgress, startedAt: started });
+
+    const rawDays = Array.isArray(out && out.days) ? out.days : [];
+    const exNorms = existing.map((x) => recNormPlace(x.place)).filter(Boolean);
+    const seen = [];
+    const groups = [];
+    let removed = 0;
+    rawDays.forEach((d) => {
+      if (!d) return;
+      const date = String(d.date || '').slice(0, 10);
+      if (!date) return;
+      if (days.length && days.indexOf(date) < 0) return;
+      const partRaw = String(d.part || '').trim();
+      const part = (partRaw === '오전' || partRaw === '오후' || partRaw === '저녁') ? partRaw : (partRaw || '추천');
+      const slot = String(d.slot || '').trim() || '빈 시간';
+      const rawItems = Array.isArray(d.items) ? d.items : [];
+      const items = [];
+      rawItems.forEach((it) => {
+        if (!it) return;
+        const place = String(it.place || '').trim();
+        if (!place) return;
+        const np = recNormPlace(place);
+        if (!np) return;
+        if (exNorms.some((e) => recSamePlace(e, np))) { removed++; return; }
+        if (seen.some((s) => s.date === date && recSamePlace(s.np, np))) return;
+        seen.push({ date: date, np: np });
+        items.push({
+          time: recNormTime(it.time),
+          place: place,
+          category: String(it.category || '').trim() || '추천',
+          tip: String(it.tip || '').trim()
+        });
+      });
+      if (items.length) groups.push({ date: date, part: part, slot: slot, items: items });
+    });
+    const partRank = { '오전': 0, '오후': 1, '저녁': 2 };
+    groups.sort((a, b) => {
+      if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+      return (partRank[a.part] === undefined ? 9 : partRank[a.part]) - (partRank[b.part] === undefined ? 9 : partRank[b.part]);
+    });
+    groups.forEach((g) => g.items.sort((a, b) => String(a.time || '99:99').localeCompare(String(b.time || '99:99'))));
+    emitProgress(o, started, { phase: 'done', message: '추천 일정을 다 찾았어요!', model: lastModel || lastAttemptModel });
+    return { groups: groups, removed: removed, excluded: existing.length, model: lastModel || lastAttemptModel };
+  }
+
   FT.AI = {
     hasKey: hasKey,
     extractShopping: extractShopping,
     parseReceipt: parseReceipt,
+    recommendItinerary: recommendItinerary,
     ping: ping,
     listModels: listModels,
     getModelChoice: getModelChoice,

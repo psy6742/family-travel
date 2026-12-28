@@ -782,7 +782,7 @@
       price: (s.price === '' || s.price == null || isNaN(Number(s.price))) ? null : Number(s.price),
       cur: s.cur || (trip.kind === 'domestic' ? 'KRW' : 'JPY'),
       bought: !!s.bought, vote: s.vote || null,
-      captureId: s.captureId || null, captureSrc: s.captureSrc || null,
+      captureId: s.captureId || null, captureSrc: s.captureSrc || null, captureDriveId: s.captureDriveId || null,
       memo: String(s.memo || '').trim()
     };
     if (!item.nameKo) return null;

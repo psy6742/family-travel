@@ -18,6 +18,12 @@
   const thumbCache = new Map();   // id → dataUrl
   const captureCache = new Map(); // id → dataUrl
   const openUrls = new Set();
+  /* v1.1.5 — 쇼핑 캡처 구글 드라이브 자동 백업 · 자동 복원 (가족 사진과 같은 내 드라이브 「피클_가족여행_백업/사진」 폴더)
+     · 캡처가 IndexedDB 에서 사라져도 상품 객체의 captureDriveId 로 조용히 다시 받아 온다
+     · Apps Script 의 기존 photo_upload / photo_get 범용 action 을 그대로 재사용한다 (재배포 불필요)
+     · 이 파일은 여전히 외부 분석 호출을 전혀 하지 않는다 */
+  const restoreInFlight = new Map(); // driveFileId → Promise<captureId|false>
+  const backupTried = new Set();     // tripId|captureId — 같은 실행에서 반복 업로드 방지
 
   /* ------------------------------------------------ IndexedDB */
   function openDb() {
@@ -206,9 +212,62 @@
     if (rec && rec.dataUrl) { thumbCache.set(id, rec.dataUrl); return rec.dataUrl; }
     return null;
   }
-  async function putCapture(id, dataUrl, tripId) {
+  function dataUrlParts(dataUrl) {
+    const s = String(dataUrl || '');
+    const m = /^data:([^;,]+)[^,]*,/.exec(s);
+    const i = s.indexOf(',');
+    return { mime: m ? m[1] : 'image/jpeg', base64: i >= 0 ? s.slice(i + 1) : s };
+  }
+  function driveReady() {
+    return !!(FT.Sync && typeof FT.Sync.isConfigured === 'function' && FT.Sync.isConfigured()
+      && !(FT.Store && FT.Store.isDemo && FT.Store.isDemo()));
+  }
+
+  /** 캡처 1장을 내 구글 드라이브에 백업 (Apps Script photo_upload 재사용 · 실패는 조용히 null) */
+  async function uploadCapture(trip, capId, dataUrl, opts) {
+    const o = opts || {};
+    if (!trip || !capId || !dataUrl) return { ok: false, error: 'missing' };
+    if (!driveReady()) return { ok: false, error: 'not_configured' };
+    const sp = dataUrlParts(dataUrl);
+    if (!sp.base64) return { ok: false, error: 'missing_image' };
+    try {
+      const res = await FT.Sync.postJson({
+        action: 'photo_upload',
+        tripId: trip.id, tripTitle: trip.title || '',
+        date: String(trip.start || '').slice(0, 10), photoId: capId,
+        name: 'capture.jpg', mime: sp.mime || 'image/jpeg', dataBase64: sp.base64
+      }, Number(o.timeoutMs) > 0 ? Number(o.timeoutMs) : 45000);
+      if (!res || !res.fileId) return { ok: false, error: 'no_file_id' };
+      return { ok: true, driveFileId: res.fileId, name: res.name || '', kb: kbOfDataUrl(dataUrl) };
+    } catch (e) {
+      return { ok: false, error: (e && e.message) || String(e) };
+    }
+  }
+
+  /** 캡처 저장: 이 기기(IndexedDB)에 먼저 저장하고, 드라이브가 설정돼 있으면 자동으로 백업한다.
+      · 드라이브 실패·오프라인은 로컬 저장을 절대 막지 않는다 (조용히 넘어감)
+      · opts.skipUpload=true 이면 드라이브에서 받아 온 사본을 저장만 한다 (되올리기 방지) */
+  async function putCapture(id, dataUrl, tripId, opts) {
+    const o = opts || {};
     captureCache.set(id, dataUrl);
-    await idbPut('captures', { id: id, dataUrl: dataUrl, tripId: tripId || '', at: Date.now() });
+    let driveFileId = o.driveFileId || '';
+    let uploaded = false;
+    try { await idbPut('captures', { id: id, dataUrl: dataUrl, tripId: tripId || '', at: Date.now(), driveFileId: driveFileId }); } catch (e) { /* 메모리 캐시는 유지 */ }
+    if (!o.skipUpload && driveReady()) {
+      let t = o.trip || null;
+      if (!t && tripId && FT.Store && FT.Store.getTrip) { try { t = FT.Store.getTrip(tripId); } catch (e) { t = null; } }
+      if (t) {
+        try {
+          const up = await uploadCapture(t, id, dataUrl, o);
+          if (up && up.ok && up.driveFileId) {
+            driveFileId = up.driveFileId;
+            uploaded = true;
+            try { await idbPut('captures', { id: id, dataUrl: dataUrl, tripId: tripId || t.id || '', at: Date.now(), driveFileId: driveFileId }); } catch (e2) { /* ignore */ }
+          }
+        } catch (e) { /* 드라이브 백업 실패는 조용히 — 로컬 저장은 이미 끝났다 */ }
+      }
+    }
+    return { ok: true, driveFileId: driveFileId || null, uploaded: uploaded };
   }
   async function getCapture(id) {
     if (captureCache.has(id)) return captureCache.get(id);
@@ -216,16 +275,93 @@
     if (rec && rec.dataUrl) { captureCache.set(id, rec.dataUrl); return rec.dataUrl; }
     return null;
   }
-  async function deleteCapture(id) {
+  async function deleteCapture(id, driveFileId) {
     captureCache.delete(id);
     await idbDel('captures', id);
+    if (driveFileId && driveReady()) {
+      try { await FT.Sync.postJson({ action: 'photo_delete', fileId: driveFileId }, 15000); } catch (e) { /* 원본 정리는 다음에 */ }
+    }
   }
+
+  /** IndexedDB 가 비어 사라진 캡처를 개인 드라이브(captureDriveId)에서 조용히 다시 받아 온다 */
+  async function restoreCaptures(trip) {
+    if (!trip || !driveReady()) return 0;
+    let restored = 0;
+    const list = (trip.shopping || []).slice();
+    for (let i = 0; i < list.length; i++) {
+      const s = list[i];
+      if (!s) continue;
+      const capId0 = s.captureId || '';
+      if (capId0) {
+        const local = await getCapture(capId0);
+        if (local) continue; // 이 기기에 이미 있다
+      }
+      const driveId = s.captureDriveId || '';
+      if (!driveId) continue; // 드라이브 사본도 없다 (다시 붙이기 필요)
+      let job = restoreInFlight.get(driveId);
+      if (!job) {
+        job = (async () => {
+          try {
+            const data = await FT.Sync.getJson({ action: 'photo_get', fileId: driveId }, 60000);
+            if (!data || !data.dataBase64) return false;
+            const mime = data.mime || 'image/jpeg';
+            const dataUrl = 'data:' + mime + ';base64,' + data.dataBase64;
+            const id = capId0 || ('cap_drive_' + String(driveId).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24));
+            await putCapture(id, dataUrl, trip.id, { skipUpload: true, trip: trip, driveFileId: driveId });
+            return id;
+          } catch (e) { return false; }
+        })();
+        restoreInFlight.set(driveId, job);
+      }
+      const gotId = await job;
+      restoreInFlight.delete(driveId);
+      if (gotId) {
+        restored++;
+        if (!capId0 && FT.Store && FT.Store.updateShopping) {
+          try { FT.Store.updateShopping(trip, s.id, { captureId: gotId, captureSrc: null }); } catch (e) { /* ignore */ }
+        }
+      }
+    }
+    return restored;
+  }
+
+  /** 드라이브 백업이 아직 없는 예전 캡처(captureId 만 있는 상품)를 기기에 남아 있는 동안 조용히 한 번 올려 준다 */
+  async function backupMissingCaptures(trip) {
+    if (!trip || !driveReady()) return 0;
+    let uploaded = 0;
+    const list = (trip.shopping || []).slice();
+    for (let i = 0; i < list.length; i++) {
+      const s = list[i];
+      if (!s || !s.captureId || s.captureDriveId) continue;
+      const key = trip.id + '|' + s.captureId;
+      if (backupTried.has(key)) continue;
+      const dataUrl = await getCapture(s.captureId);
+      if (!dataUrl) continue;
+      backupTried.add(key);
+      const up = await uploadCapture(trip, s.captureId, dataUrl, {});
+      if (up && up.ok && up.driveFileId) {
+        uploaded++;
+        if (FT.Store && FT.Store.updateShopping) {
+          try { FT.Store.updateShopping(trip, s.id, { captureDriveId: up.driveFileId }); } catch (e) { /* ignore */ }
+        }
+      }
+    }
+    return uploaded;
+  }
+
   async function preload(trip) {
     if (!trip) return;
     const ids = Object.keys(trip.photos || {});
     for (let i = 0; i < ids.length; i++) await getThumb(ids[i]);
     const caps = (trip.shopping || []).map((s) => s.captureId).filter(Boolean);
     for (let i = 0; i < caps.length; i++) await getCapture(caps[i]);
+    // v1.1.5 — 화면을 먼저 그린 뒤, 사라진 캡처를 드라이브에서 조용히 자동 복원하고 복원되는 대로 다시 그린다
+    if (driveReady()) {
+      restoreCaptures(trip).then((n) => {
+        if (n > 0 && FT.App && FT.App.render) FT.App.render();
+        return backupMissingCaptures(trip);
+      }).catch(() => { /* 조용히 */ });
+    }
   }
   /** 이 여행에 남아 있는 사진·캡쳐(IndexedDB) 전부 지우기 (여행 삭제용) */
   async function purgeTrip(trip) {
@@ -324,6 +460,7 @@
     peekThumb: peekThumb, peekCapture: peekCapture,
     putThumb: putThumb, getThumb: getThumb, putCapture: putCapture, getCapture: getCapture,
     deleteCapture: deleteCapture, preload: preload, purgeTrip: purgeTrip,
+    uploadCapture: uploadCapture, restoreCaptures: restoreCaptures, backupMissingCaptures: backupMissingCaptures,
     addPhotosToItem: addPhotosToItem, uploadOriginal: uploadOriginal, getOriginalUrl: getOriginalUrl,
     deletePhoto: deletePhoto, releaseUrl: releaseUrl, releaseAll: releaseAll, openUrlCount: openUrlCount
   };

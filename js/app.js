@@ -267,12 +267,19 @@
     return FT.Adult.tabRoute(trip);
   }
 
+  let lastRendered = { mode: '', tab: '', tripId: '' };
   function render() {
     const shell = document.getElementById('shell');
     if (!shell) return;
     const m = mode();
     const trip = currentTrip();
     syncUi(trip);
+    // v1.1.5 — 같은 탭·같은 여행 안에서 다시 그릴 때(칩 선택·체크·정렬 등) 가로 칩 줄(.chips-scroll)의
+    //          scrollLeft 를 누르기 전 위치 그대로 유지한다. 탭 전환·여행 전환 때만 기본(0) 위치.
+    const prev = lastRendered;
+    const curChip = shell.querySelector('.chips-scroll');
+    const sameView = m === 'adult' && prev.mode === 'adult' && prev.tab === App.ui.tab && prev.tripId === (trip ? trip.id : '');
+    const keepChipScroll = (sameView && curChip) ? curChip.scrollLeft : null;
     document.body.setAttribute('data-mode', m);
     if (m === 'kid') {
       shell.innerHTML = kidShellHTML(trip);
@@ -281,6 +288,11 @@
       shell.innerHTML = adultShellHTML(trip);
       if (trip && FT.Adult.afterRender) FT.Adult.afterRender(trip);
     }
+    if (keepChipScroll != null) {
+      const el = shell.querySelector('.chips-scroll');
+      if (el) el.scrollLeft = keepChipScroll;
+    }
+    lastRendered = { mode: m, tab: App.ui.tab, tripId: trip ? trip.id : '' };
   }
   App.render = render;
   App.rerender = render;

@@ -1,4 +1,4 @@
-/* 우리 가족 여행 기록 — 오프라인에서도 열리는 PWA 서비스 워커 (v1.1.4)
+/* 우리 가족 여행 기록 — 오프라인에서도 열리는 PWA 서비스 워커 (v1.1.5)
    · 글꼴(Gowun Dodum) · 아이콘 · 지도 SVG(대한민국 중심 세계지도 · 시·군·구 우리나라 지도) · 엽서/캡쳐 · 모든 CSS/JS 를 한 번에 캐시한다
    · 페이지는 네트워크 우선(오프라인이면 캐시), 정적 파일은 캐시 우선
    · activate 는 family-travel- 접두사의 옛 캐시만 지운다 (다른 앱 캐시 보호)
@@ -11,8 +11,11 @@
      · 캐시 키 ft_gemini_model_v3(옛 ft_gemini_model · ft_gemini_model_v2 자동 삭제) · 모델당 18초/총 36초
      · 설정에 실시간 모델 선택 드롭다운(ft_gemini_model_choice) — 연결 테스트가 v1beta/models 목록을 채운다
    · v1.1.4: gemini-flash-lite-latest 의 generic 'HTTP 400 Request contains an invalid argument.' 자동 호환 재시도
-     · API 키 오류가 아닌 HTTP 400 에서 thinkingConfig → responseSchema → responseMimeType 순으로 빼며 최대 3회 재시도 */
-const CACHE = 'family-travel-v1.1.4';
+     · API 키 오류가 아닌 HTTP 400 에서 thinkingConfig → responseSchema → responseMimeType 순으로 빼며 최대 3회 재시도
+   · v1.1.5: 쇼핑 캡처 구글 드라이브 자동 백업·자동 복원(기존 photo_upload/photo_get 재사용 · Apps Script 재배포 불필요)
+     · 경비·짐·쇼핑 가로 칩 줄(.chips-scroll) scrollLeft 유지(같은 탭 안 재렌더) · ✨ 추천 일정(조건 시트 → 결과 → 선택 추가)
+     · 쇼핑 상품 수정 창의 📷 캡처 다시 붙이기 */
+const CACHE = 'family-travel-v1.1.5';
 const CORE = [
   './',
   './index.html',

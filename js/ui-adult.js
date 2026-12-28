@@ -163,9 +163,10 @@
     const cards = items.length
       ? '<section class="icards" aria-label="' + esc(S.dateWithWeek(day)) + ' 일정">' + items.map((it) => itemCard(t, it)).join('') + '</section>'
       : '<div class="empty-day"><div class="ed-ico">🗺️</div><b>이 날 일정이 아직 없어요</b><span>위의 ＋ 일정 추가로 하나씩 넣거나,<br>붙여 넣기로 한 번에 넣어 보세요.</span></div>';
-    const quick = '<div class="quickbar">' +
+    const quick = '<div class="quickbar three">' +
       '<button class="qbtn main" type="button" data-act="add-item">＋ 일정 추가</button>' +
       '<button class="qbtn alt" type="button" data-act="paste-schedule">붙여 넣기</button>' +
+      '<button class="qbtn rec" type="button" data-act="recommend-open">✨ 추천 일정</button>' +
       '</div>';
     return '<div class="' + cls + '" role="tablist" aria-label="날짜">' + chips + '</div>' + quick + head + stayBar + cards;
   }
@@ -859,6 +860,7 @@
       const v = el.getAttribute('data-v');
       S.updateShopping(t, s.id, { vote: s.vote === v ? null : v });
     },
+    'recommend-open': function () { openRecommendConditions(trip(), null, ''); },
     'receipt-capture': function () { receiptCapture(); },
     'shopping-capture': function () { shoppingCapture(); }
   });
@@ -1141,17 +1143,36 @@
     const banner = (!editing && o.banner)
       ? '<div class="note-box ' + (o.banner.type === 'err' ? 'err' : 'warn') + ' cap-banner" id="shBanner" role="alert">' + (o.banner.type === 'err' ? '⚠️ ' : '💡 ') + esc(o.banner.text) + '</div>'
       : '';
-    const capBlock = (!editing && pendingCapture)
-      ? '<div class="cap-preview" id="shCapPreview"><div class="cap-preview-img"><img id="shCapImg" src="' + esc(pendingCapture.dataUrl) + '" alt="올린 캡처"></div>' +
-          '<div class="cap-preview-txt"><b>' + (fromAi ? '✨ Gemini가 읽은 캡처' : '📷 캡처를 그대로 붙여 두었어요') + '</b><span>' +
-          (pendingCapture.kb ? '앱에 가볍게 보관해요 (' + pendingCapture.kb + 'KB) · 저장하면 사진첩에서 지워도 여기 남아요' : '저장하면 앱에 보관해요 · 사진첩에서 지워도 여기 남아요') +
-          '</span></div></div>'
-      : '';
+    const capBlock = (function () {
+      return function () {
+        const src = (pendingCapture && pendingCapture.dataUrl) ? pendingCapture.dataUrl : (editing ? capSrc(s0) : '');
+        const hasPending = !!(pendingCapture && pendingCapture.dataUrl);
+        const pickLabel = editing ? '📷 캡처 다시 붙이기' : (hasPending ? '📷 다른 캡처로 바꾸기' : '📷 캡처 붙이기 (선택)');
+        let inner = '';
+        if (hasPending) {
+          const title = editing ? '📷 새 캡처를 붙여 두었어요' : (fromAi ? '✨ Gemini가 읽은 캡처' : '📷 캡처를 그대로 붙여 두었어요');
+          const sub = editing
+            ? '저장하면 이 캡처로 바꾸고 드라이브에도 백업해요'
+            : (pendingCapture.kb ? '앱에 가볍게 보관하고 드라이브에도 백업해요 (' + pendingCapture.kb + 'KB) · 저장하면 사진첩에서 지워도 남아요' : '저장하면 앱과 드라이브에 보관해요 · 사진첩에서 지워도 남아요');
+          inner = '<div class="cap-preview" id="shCapPreview"><div class="cap-preview-img"><img id="shCapImg" src="' + esc(src) + '" alt="올린 캡처"></div>' +
+            '<div class="cap-preview-txt"><b>' + title + '</b><span>' + esc(sub) + '</span></div></div>';
+        } else if (src) {
+          inner = '<div class="cap-preview" id="shCapPreview"><div class="cap-preview-img"><img id="shCapImg" src="' + esc(src) + '" alt="보관한 캡처"></div>' +
+            '<div class="cap-preview-txt"><b>📷 보관한 캡처</b><span>저장하면 그대로 두고, 다시 붙이면 새 캡처로 바뀌어요</span></div></div>';
+        } else if (editing) {
+          inner = '<div class="cap-empty" id="shCapPreview"><span class="cap-empty-ico">📷</span>' +
+            '<div class="cap-empty-txt"><b>보관한 캡처가 없어요</b><span>사진첩에서 같은 캡처를 다시 붙이면 앱과 드라이브에 다시 보관해요</span></div></div>';
+        }
+        return inner +
+          '<button class="btn dash sm cap-pick" type="button" id="shCapPick">' + pickLabel + '</button>' +
+          '<input type="file" accept="image/*" id="shCapFile" class="cap-file" aria-hidden="true" tabindex="-1">';
+      };
+    })();
     const sh = FT.UI.openSheet({
       kicker: editing ? '✎ 상품 고치기' : (fromAi ? '🛍️ 캡처에서 읽은 상품 추가' : '🛍️ 상품 추가'),
       title: editing ? '상품 고치기' : (fromAi ? '이 상품이 맞나요? 확인하고 추가하세요' : '살 것을 직접 넣어요'),
       body: '' +
-        banner + capBlock +
+        banner + '<div class="cap-slot" id="shCapSlot">' + capBlock() + '</div>' +
         (!domestic ? '<label class="field"><span>원문 상품명 (해외 상품 그대로 · 선택)</span><input class="input" id="shOrig" maxlength="60" placeholder="예: ピカチュウ キーホルダー" value="' + esc(base.nameOrig) + '"></label>' : '') +
         '<label class="field"><span>' + (domestic ? '상품명' : '우리말 상품명') + ' (필수)</span><input class="input" id="shKo" maxlength="40" placeholder="예: 피카츄 키링" value="' + esc(base.nameKo) + '"></label>' +
         '<div class="row2">' +
@@ -1182,57 +1203,99 @@
       }
     }
     if (editing) $('#shCancel').addEventListener('click', () => sh.close());
+    function bindCap() {
+      const pick = sh.body.querySelector('#shCapPick');
+      const file = sh.body.querySelector('#shCapFile');
+      if (pick && file) pick.addEventListener('click', () => { try { file.click(); } catch (e) { /* ignore */ } });
+      if (file) file.addEventListener('change', async () => {
+        const f = (file.files || [])[0];
+        if (!f) return;
+        try {
+          const th = await FT.Photos.makeThumb(f, 800, 0.72);
+          pendingCapture = { dataUrl: th.dataUrl, kb: th.kb };
+          const slot = sh.body.querySelector('#shCapSlot');
+          if (slot) slot.innerHTML = capBlock();
+          bindCap();
+        } catch (e) { FT.UI.toast('이미지를 열지 못했어요. 다른 캡처로 해 보세요.'); }
+      });
+    }
+    bindCap();
     async function saveShop(closeAfter) {
-      const nameKo = $('#shKo').value.trim();
-      if (!nameKo) { FT.UI.toast(domestic ? '상품명을 넣어 주세요' : '우리말 상품명을 넣어 주세요'); return; }
-      const priceRaw = $('#shPrice').value.replace(/[,\s₩¥$€₫]/g, '');
-      const price = priceRaw === '' ? null : Number(priceRaw);
-      if (price !== null && (isNaN(price) || price < 0)) { FT.UI.toast('가격은 숫자로 넣어 주세요'); return; }
-      let storeVal = $('#shStore').value;
-      if (storeVal === '__new') {
-        const newName = (pendingNewStore || '').trim() || '새 구매처';
-        if (t.stores.indexOf(newName) < 0) S.addCategory(t, 'store', newName);
-        storeVal = newName;
-      }
-      const localName = domestic ? '' : ($('#shOrig') ? $('#shOrig').value.trim() : '');
-      const data = { store: storeVal, nameOrig: localName, nameLocal: localName, nameKo: nameKo, price: price, cur: $('#shCur').value, memo: $('#shMemo').value.trim() };
-      if (ui().store !== ALL) ui().store = storeVal;
-      ui().lastCur = data.cur;
-      if (editing) {
-        S.updateShopping(t, s0.id, data);
-        if (o.onClose) o.onClose(true);
-        sh.close();
-        FT.UI.toast('상품 정보를 고쳤어요');
-        return;
-      }
-      let capId = null;
-      if (pendingCapture && pendingCapture.dataUrl) {
-        capId = S.uid('cap');
-        try { await FT.Photos.putCapture(capId, pendingCapture.dataUrl, t.id); } catch (e) { /* 보관 실패해도 상품은 저장 */ }
-      }
-      const saved = S.addShopping(t, Object.assign({ captureId: capId, captureSrc: null }, data));
-      if (closeAfter) {
-        if (o.onClose) o.onClose(true);
-        sh.close();
-        FT.UI.toast(capId ? '상품을 저장했어요 · 캡처도 앱에 보관했어요' : '상품을 추가했어요', { ms: capId ? 3000 : 2600 });
-      } else {
-        // 계속 추가 — 구매처·통화는 유지하고 이름·가격·메모·캡처만 비운다
-        $('#shKo').value = ''; if ($('#shOrig')) $('#shOrig').value = ''; $('#shPrice').value = ''; $('#shMemo').value = '';
-        pendingCapture = null;
-        const prev = $('#shCapPreview'); if (prev && prev.parentNode) prev.parentNode.removeChild(prev);
-        const bn = $('#shBanner'); if (bn && bn.parentNode) bn.parentNode.removeChild(bn);
-        const sel = $('#shStore');
-        if (sel && sel.value === '__new') {
-          const nw = sel.querySelector('option[value="__new"]');
-          if (nw) { nw.value = storeVal; nw.textContent = storeVal; }
-          if (!Array.from(sel.options).some((op) => op.value === storeVal)) {
-            const op = document.createElement('option'); op.value = storeVal; op.textContent = storeVal; sel.appendChild(op);
-          }
-          sel.value = storeVal;
+      const btnMain = $('#shSave');
+      if (btnMain && btnMain.disabled) return;
+      if (btnMain) btnMain.disabled = true;
+      try {
+        const nameKo = $('#shKo').value.trim();
+        if (!nameKo) { FT.UI.toast(domestic ? '상품명을 넣어 주세요' : '우리말 상품명을 넣어 주세요'); return; }
+        const priceRaw = $('#shPrice').value.replace(/[,\s₩¥$€₫]/g, '');
+        const price = priceRaw === '' ? null : Number(priceRaw);
+        if (price !== null && (isNaN(price) || price < 0)) { FT.UI.toast('가격은 숫자로 넣어 주세요'); return; }
+        let storeVal = $('#shStore').value;
+        if (storeVal === '__new') {
+          const newName = (pendingNewStore || '').trim() || '새 구매처';
+          if (t.stores.indexOf(newName) < 0) S.addCategory(t, 'store', newName);
+          storeVal = newName;
         }
-        pendingNewStore = '';
-        FT.UI.toast(saved ? '추가했어요!' : '추가하지 못했어요');
-        try { $('#shKo').focus(); } catch (e) { /* ignore */ }
+        const localName = domestic ? '' : ($('#shOrig') ? $('#shOrig').value.trim() : '');
+        const data = { store: storeVal, nameOrig: localName, nameLocal: localName, nameKo: nameKo, price: price, cur: $('#shCur').value, memo: $('#shMemo').value.trim() };
+        if (ui().store !== ALL) ui().store = storeVal;
+        ui().lastCur = data.cur;
+        const newCap = (pendingCapture && pendingCapture.dataUrl) ? pendingCapture : null;
+        if (editing) {
+          let capSaved = false;
+          if (newCap) {
+            // v1.1.5 — 수정 창에서 캡처를 다시 붙이면 같은 captureId 로 교체 + 드라이브에도 자동 백업
+            const capId = s0.captureId || S.uid('cap');
+            let up = null;
+            try { up = await FT.Photos.putCapture(capId, newCap.dataUrl, t.id, { trip: t }); } catch (e) { up = null; }
+            data.captureId = capId;
+            data.captureSrc = null;
+            data.captureDriveId = up && up.driveFileId ? up.driveFileId : null;
+            capSaved = true;
+          }
+          S.updateShopping(t, s0.id, data);
+          if (o.onClose) o.onClose(true);
+          sh.close();
+          FT.UI.toast(capSaved ? '상품 정보와 캡처를 저장했어요' : '상품 정보를 고쳤어요');
+          return;
+        }
+        let capId = null, capDriveId = null;
+        if (newCap) {
+          // v1.1.5 — putCapture 가 로컬(IndexedDB) 저장 후 드라이브에도 자동 업로드 → captureDriveId 기록
+          capId = S.uid('cap');
+          let up = null;
+          try { up = await FT.Photos.putCapture(capId, newCap.dataUrl, t.id, { trip: t }); } catch (e) { up = null; }
+          capDriveId = up && up.driveFileId ? up.driveFileId : null;
+        }
+        const saved = S.addShopping(t, Object.assign({ captureId: capId, captureSrc: null, captureDriveId: capDriveId }, data));
+        if (closeAfter) {
+          if (o.onClose) o.onClose(true);
+          sh.close();
+          let msg = '상품을 추가했어요';
+          if (capId) msg = capDriveId ? '상품을 저장했어요 · 캡처를 앱과 드라이브에 보관했어요' : '상품을 저장했어요 · 캡처도 앱에 보관했어요';
+          FT.UI.toast(msg, { ms: capId ? 3000 : 2600 });
+        } else {
+          // 계속 추가 — 구매처·통화는 유지하고 이름·가격·메모·캡처만 비운다
+          $('#shKo').value = ''; if ($('#shOrig')) $('#shOrig').value = ''; $('#shPrice').value = ''; $('#shMemo').value = '';
+          pendingCapture = null;
+          const slot = $('#shCapSlot'); if (slot) slot.innerHTML = capBlock();
+          bindCap();
+          const bn = $('#shBanner'); if (bn && bn.parentNode) bn.parentNode.removeChild(bn);
+          const sel = $('#shStore');
+          if (sel && sel.value === '__new') {
+            const nw = sel.querySelector('option[value="__new"]');
+            if (nw) { nw.value = storeVal; nw.textContent = storeVal; }
+            if (!Array.from(sel.options).some((op) => op.value === storeVal)) {
+              const op = document.createElement('option'); op.value = storeVal; op.textContent = storeVal; sel.appendChild(op);
+            }
+            sel.value = storeVal;
+          }
+          pendingNewStore = '';
+          FT.UI.toast(saved ? '추가했어요!' : '추가하지 못했어요');
+          try { $('#shKo').focus(); } catch (e) { /* ignore */ }
+        }
+      } finally {
+        if (btnMain && document.body.contains(btnMain)) btnMain.disabled = false;
       }
     }
     $('#shSave').addEventListener('click', () => saveShop(true));
@@ -1241,7 +1304,7 @@
       $('#shDel').addEventListener('click', async () => {
         const ok = await FT.UI.confirm({ title: '상품을 지울까요?', message: '「' + s0.nameKo + '」' + (s0.captureId ? ' · 보관한 캡처도 함께 지워져요' : ''), okLabel: '지우기', danger: true });
         if (!ok) return;
-        if (s0.captureId) { try { await FT.Photos.deleteCapture(s0.captureId); } catch (e) { /* ignore */ } }
+        if (s0.captureId) { try { await FT.Photos.deleteCapture(s0.captureId, s0.captureDriveId); } catch (e) { /* ignore */ } }
         S.deleteShopping(t, s0.id); sh.close(); FT.UI.toast('상품을 지웠어요');
       });
     }
@@ -1489,6 +1552,380 @@
     const ok = window.confirm ? true : true;
     // 설정 창을 바로 열어 키를 넣을 수 있게
     FT.Actions['open-settings']();
+  }
+
+  /* ========================================================== ✨ 추천 일정 (v1.1.5)
+     조건 입력 시트 → Gemini(글자만 · 사진 0장) → 일차별 추천 결과 → 체크한 것만 기존 일정에 '추가' 저장
+     · 이미 넣은 일정 참고하기 ON 이면 '날짜 · 시간 · 제목' 글자와 숙소 글자만 보낸다 (가족 사진 절대 0장)
+     · 결과에서 기존 일정은 절대 덮어쓰지 않는다 (S.addItinerary = 해당 날짜에 추가) */
+  const REC_THEMES = [
+    { key: '아이 동반', ico: '👨‍👩‍👧' },
+    { key: '맛집', ico: '🍜' },
+    { key: '쇼핑', ico: '🛍️' },
+    { key: '자연/공원', ico: '🌿' },
+    { key: '실내', ico: '☔' },
+    { key: '체험/전시', ico: '🎡' },
+    { key: '인생샷', ico: '📸' },
+    { key: '카페', ico: '☕' }
+  ];
+  function recShortRegion(region) {
+    return String(region || '').split(',')[0].trim();
+  }
+  function recShortWhen(when) {
+    const s = String(when || '');
+    const m = s.match(/(\d{1,2})\s*월/);
+    if (m) return m[1] + '월';
+    const y = s.match(/(\d{4})\s*년/);
+    return y ? y[1] + '년' : s.trim();
+  }
+  function recAutoRegion(t) {
+    try {
+      const regs = S.visitedRegions(t) || [];
+      const title = String(t.title || '');
+      let pick = regs.find((r) => r && r.name && r.c && title.indexOf(r.name) >= 0) || regs.find((r) => r && r.name && r.c);
+      if (pick) {
+        const co = S.countryByCode(pick.c);
+        const cn = co && co.n ? co.n : '';
+        return cn && cn !== pick.name ? pick.name + ', ' + cn : pick.name;
+      }
+    } catch (e) { /* ignore */ }
+    const title = String(t.title || '');
+    try {
+      const geo = window.FT_GEO || {};
+      const cats = geo.catalog || [];
+      for (let i = 0; i < cats.length; i++) {
+        const r = cats[i];
+        if (r && r.name && title.indexOf(r.name) >= 0) {
+          const co = S.countryByCode(r.c);
+          return r.name + (co && co.n && co.n !== r.name ? ', ' + co.n : '');
+        }
+      }
+      const countries = geo.countries || [];
+      for (let i = 0; i < countries.length; i++) {
+        const c = countries[i];
+        if (c && c.n && title.indexOf(c.n) >= 0) return c.n;
+      }
+    } catch (e) { /* ignore */ }
+    const guess = title.replace(/^\d{4}\s*[.\-/]?\s*\d{0,2}\s*[.\-/]?\s*/, '').replace(/가족\s*여행$/, '').replace(/여행$/, '').trim();
+    return guess || title;
+  }
+  function recAutoWhen(t) {
+    const d = S.parseIso(t.start || '');
+    if (!d) return '';
+    return d.getUTCFullYear() + '년 ' + (d.getUTCMonth() + 1) + '월';
+  }
+  function recAutoPeriod(t) {
+    const nights = S.daysBetween(t.start, t.end);
+    if (nights <= 0) return '당일 (' + S.shortDate(t.start) + ')';
+    return nights + '박 ' + (nights + 1) + '일 (' + S.shortDate(t.start) + '~' + S.shortDate(t.end) + ')';
+  }
+  function recExistingLines(t) {
+    const out = [];
+    (t.days || []).forEach((d) => {
+      S.dayItems(t, d).forEach((it) => {
+        const place = String(it.place || '').trim();
+        if (place) out.push({ date: d, time: it.time || '', place: place });
+      });
+    });
+    (t.itinerary || []).forEach((it) => {
+      const place = String(it.place || '').trim();
+      if (place && (t.days || []).indexOf(it.date) < 0) out.push({ date: it.date || '', time: it.time || '', place: place });
+    });
+    return out;
+  }
+  function recStayLines(t) {
+    return (t.stays || []).filter((s) => s && s.name).map((s) => ({
+      name: s.name, address: s.address || '', startDate: s.startDate || '', endDate: s.endDate || ''
+    }));
+  }
+  function recShortPlace(place) {
+    let s = String(place || '').replace(/\([^)]*\)/g, ' ').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, ' ').replace(/\s+/g, ' ').trim();
+    const suf = [' 입장', ' 구경', ' 산책', ' 들르기', ' 관람', ' 체험', ' 방문', ' 먹기', ' 하기', ' 장보기', ' 체크인', ' 출발', ' 도착', ' 쇼핑'];
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (let i = 0; i < suf.length; i++) {
+        const w = suf[i].trim();
+        if (s.length > w.length + 1 && s.slice(-suf[i].length) === suf[i]) { s = s.slice(0, -suf[i].length).trim(); changed = true; break; }
+      }
+    }
+    if (s.length > 10) s = s.slice(0, 10).trim();
+    return s || String(place || '').trim();
+  }
+  function recExChips(t) {
+    const lines = recExistingLines(t);
+    const names = [];
+    const seen = {};
+    lines.forEach((l) => {
+      const n = recShortPlace(l.place);
+      if (!n || seen[n]) return;
+      seen[n] = 1; names.push(n);
+    });
+    const shown = names.slice(0, 3);
+    return { total: lines.length, shown: shown, more: Math.max(0, lines.length - shown.length) };
+  }
+
+  function recommendErrText(e) {
+    const code = e && e.code;
+    const status = e && e.status;
+    if (code === 'TIMEOUT') return '빠른 모델로 자동 전환했지만 ' + totalTimeoutSec() + '초 안에 응답이 없어 멈췄어요. 잠시 뒤 다시 해 보거나 조건을 바꿔 주세요.';
+    if (code === 'EMPTY') return '추천 결과가 비어 있어요. 조건을 바꿔 다시 해 보세요.';
+    if (code === 'NO_KEY') return 'Gemini API 키가 없어요. 설정(⚙️)에서 키를 넣어 주세요.';
+    if (status === 404) return '지금 쓸 수 있는 Gemini 모델을 찾지 못했어요. 잠시 뒤 다시 해 보세요.';
+    if (status === 429) return 'Gemini 무료 한도를 잠시 넘었어요. 조금 뒤 다시 해 보세요.';
+    if (status === 400 || status === 403) return (e && e.message) || 'Gemini API 키를 확인해 주세요.';
+    if (code === 'NETWORK') return '인터넷에 연결하지 못했어요. 연결을 확인해 주세요.';
+    return (e && e.message) ? e.message : '추천 일정을 받지 못했어요. 잠시 뒤 다시 해 보세요.';
+  }
+
+  function openRecommendConditions(t, preset, bannerText) {
+    if (!t) return;
+    let st = preset;
+    if (!st) {
+      const people = String(t.people || '');
+      st = {
+        region: recAutoRegion(t), when: recAutoWhen(t), period: recAutoPeriod(t),
+        themes: people.indexOf('아이') >= 0 ? ['아이 동반'] : [],
+        includeExisting: true, memo: '', tripId: t.id
+      };
+    }
+    const ex = recExChips(t);
+    const exCount = ex.total;
+    if (exCount === 0) st.includeExisting = false;
+    const chipsHTML = ex.shown.map((n) => '<span class="rc-ex-chip">' + esc(n) + ' 제외</span>').join('') +
+      (ex.more > 0 ? '<span class="rc-ex-more">+' + ex.more + '</span>' : '');
+    const subOn = exCount > 0
+      ? '이미 넣은 일정 <b>' + exCount + '개</b>는 빼고, 빈 시간대·숙소 동선에 맞춰 추천해요'
+      : '아직 넣은 일정이 없어요 · 빈 시간대 위주로 추천해요';
+    const subOff = '이미 넣은 일정은 빼지 않고 새로 추천해요 · 겹치는 곳이 나올 수 있어요';
+    const themesHTML = REC_THEMES.map((x) => {
+      const on = st.themes.indexOf(x.key) >= 0;
+      return '<button type="button" class="rc-theme' + (on ? ' on' : '') + '" data-theme="' + esc(x.key) + '" aria-pressed="' + (on ? 'true' : 'false') + '"><i>' + x.ico + '</i>' + esc(x.key) + '</button>';
+    }).join('');
+    const body = '' +
+      '<p class="rc-sub">현재 여행 정보를 자동으로 채웠어요</p>' +
+      '<div class="rc-sec">' +
+        '<div class="rc-sec-head"><b>지역 · 시기 · 기간</b><span>눌러서 바꿀 수 있어요</span></div>' +
+        '<div class="rc-fields">' +
+          '<label class="rc-field"><span class="rc-lab">📍 지역</span><input class="rc-in" id="rcRegion" type="text" maxlength="40" autocomplete="off" spellcheck="false" value="' + esc(st.region) + '"><i class="rc-pen" aria-hidden="true">✎</i></label>' +
+          '<label class="rc-field"><span class="rc-lab">🗓️ 시기</span><input class="rc-in" id="rcWhen" type="text" maxlength="30" autocomplete="off" spellcheck="false" value="' + esc(st.when) + '"><i class="rc-pen" aria-hidden="true">✎</i></label>' +
+          '<label class="rc-field wide"><span class="rc-lab">📅 기간</span><input class="rc-in" id="rcPeriod" type="text" maxlength="40" autocomplete="off" spellcheck="false" value="' + esc(st.period) + '"><i class="rc-pen" aria-hidden="true">✎</i></label>' +
+        '</div>' +
+      '</div>' +
+      '<div class="rc-sec">' +
+        '<div class="rc-sec-head"><b>테마</b><span>여러 개 선택</span></div>' +
+        '<div class="rc-themes" id="rcThemes">' + themesHTML + '</div>' +
+      '</div>' +
+      '<div class="rc-ref' + (st.includeExisting && exCount > 0 ? ' on' : '') + '" id="rcRefCard">' +
+        '<div class="rc-ref-head"><span class="rc-ref-ico" aria-hidden="true">📌</span>' +
+          '<div class="rc-ref-t"><b>이미 넣은 일정 참고하기</b></div>' +
+          '<button type="button" class="rc-switch' + (st.includeExisting && exCount > 0 ? ' on' : '') + '" id="rcRefSwitch" role="switch" aria-checked="' + (st.includeExisting && exCount > 0 ? 'true' : 'false') + '" aria-label="이미 넣은 일정 참고하기"' + (exCount === 0 ? ' disabled' : '') + '><span class="knob"></span></button>' +
+        '</div>' +
+        '<p class="rc-ref-sub" id="rcRefSub">' + (st.includeExisting && exCount > 0 ? subOn : (exCount > 0 ? subOff : subOn)) + '</p>' +
+        '<div class="rc-ref-chips" id="rcRefChips"' + (st.includeExisting && exCount > 0 ? '' : ' style="display:none"') + '>' + chipsHTML + '</div>' +
+      '</div>' +
+      '<div class="rc-sec">' +
+        '<div class="rc-sec-head"><b>추가 요청</b><span>선택</span></div>' +
+        '<textarea class="input rc-memo" id="rcMemo" maxlength="200" rows="2" placeholder="예: 6살 아이 체력 아끼기, 매운 음식 빼기">' + esc(st.memo || '') + '</textarea>' +
+      '</div>' +
+      '<div class="note-box err rc-err" id="rcErr"' + (bannerText ? '' : ' style="display:none"') + ' role="alert">' + esc(bannerText || '') + '</div>' +
+      '<div class="rc-go-wrap"><button class="btn primary rc-go" type="button" id="rcGo">✨ 추천 일정 찾아보기</button></div>';
+
+    const sh = FT.UI.openSheet({ kicker: '', title: '✨ 추천 일정', body: body });
+    const $ = (q) => sh.body.querySelector(q);
+    const sw = $('#rcRefSwitch');
+    const refCard = $('#rcRefCard');
+    const refSub = $('#rcRefSub');
+    const refChips = $('#rcRefChips');
+    function applyRef() {
+      const on = !!st.includeExisting && exCount > 0;
+      sw.classList.toggle('on', on);
+      sw.setAttribute('aria-checked', on ? 'true' : 'false');
+      refCard.classList.toggle('on', on);
+      refSub.innerHTML = on ? subOn : subOff;
+      refChips.style.display = on ? '' : 'none';
+    }
+    sw.addEventListener('click', () => {
+      if (exCount === 0) return;
+      st.includeExisting = !st.includeExisting;
+      applyRef();
+    });
+    $('#rcThemes').addEventListener('click', (e) => {
+      const b = e.target.closest('.rc-theme');
+      if (!b) return;
+      const key = b.getAttribute('data-theme');
+      const i = st.themes.indexOf(key);
+      if (i >= 0) st.themes.splice(i, 1); else st.themes.push(key);
+      const on = st.themes.indexOf(key) >= 0;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    $('#rcGo').addEventListener('click', () => {
+      st.region = $('#rcRegion').value.trim();
+      st.when = $('#rcWhen').value.trim();
+      st.period = $('#rcPeriod').value.trim();
+      st.memo = $('#rcMemo').value.trim();
+      if (!st.region) { FT.UI.toast('지역을 넣어 주세요'); try { $('#rcRegion').focus(); } catch (e) { /* ignore */ } return; }
+      runRecommend(t, st, sh);
+    });
+  }
+
+  async function runRecommend(t, st, condSheet) {
+    if (!FT.AI.hasKey()) {
+      const err = condSheet ? condSheet.body.querySelector('#rcErr') : null;
+      if (err) { err.style.display = ''; err.textContent = 'Gemini API 키가 없어요. 설정(⚙️)에서 키를 넣으면 추천 일정을 받아 볼 수 있어요.'; }
+      FT.UI.toast('먼저 설정(⚙️)에서 Gemini API 키를 넣어 주세요');
+      return;
+    }
+    if (condSheet) condSheet.close();
+    const started = Date.now();
+    const ctrl = new AbortController();
+    let done = false, cancelled = false, userClosed = false;
+    const wait = FT.UI.openSheet({
+      kicker: '✨ 추천 일정',
+      title: '추천 일정을 찾고 있어요',
+      body: '' +
+        '<div class="ai-wait"><div class="ai-spin" aria-hidden="true"></div>' +
+          '<div class="ai-wait-main"><b>찾는 중… <span id="rcSec">0</span>초</b><span id="rcPhase">여행 조건을 정리하는 중…</span></div></div>' +
+        '<div class="ai-model" id="rcModel">모델: ' + esc(FT.AI.currentModel ? FT.AI.currentModel() : '') + '</div>' +
+        '<div class="note-box">이미 넣은 일정은 글로만 참고하고, 가족 사진은 보내지 않아요.</div>' +
+        '<div class="sheet-foot"><button class="btn ghost" type="button" id="rcCancel">취소하고 조건 고르기</button></div>',
+      onClose: () => { if (!done) { userClosed = true; try { ctrl.abort(); } catch (e) { /* ignore */ } } }
+    });
+    const tick = setInterval(() => {
+      const el = wait.body.querySelector('#rcSec');
+      if (el) el.textContent = String(Math.floor((Date.now() - started) / 1000));
+    }, 250);
+    wait.body.querySelector('#rcCancel').addEventListener('click', () => {
+      if (done) return;
+      cancelled = true; done = true;
+      try { ctrl.abort(); } catch (e) { /* ignore */ }
+      clearInterval(tick);
+      wait.close();
+      FT.UI.toast('추천을 취소했어요');
+      openRecommendConditions(t, st, '');
+    });
+    let res = null, error = null;
+    try {
+      const existing = st.includeExisting ? recExistingLines(t) : [];
+      const stays = st.includeExisting ? recStayLines(t) : [];
+      res = await FT.AI.recommendItinerary({
+        region: st.region, when: st.when, period: st.period,
+        themes: st.themes.slice(), memo: st.memo, tripKind: t.kind,
+        days: (t.days || []).slice(), today: S.todayIso(),
+        existing: existing, stays: stays, signal: ctrl.signal,
+        onProgress: (p) => {
+          const ph = wait.body.querySelector('#rcPhase'); if (ph && p && p.message) ph.textContent = p.message;
+          const md = wait.body.querySelector('#rcModel'); if (md && p && p.model) md.textContent = '모델: ' + p.model;
+        }
+      });
+    } catch (e) { error = e; }
+    clearInterval(tick);
+    if (cancelled || userClosed || done) return;
+    done = true;
+    wait.close();
+    if (res && res.groups && res.groups.length) {
+      openRecommendResults(t, res, st, st.includeExisting ? recExistingLines(t).length : 0);
+      return;
+    }
+    let msg;
+    if (error) { const d = captureDiag(error, started); msg = '[' + d.prefix + '] ' + recommendErrText(error); }
+    else msg = '추천 일정을 찾지 못했어요. 조건을 조금 바꿔 다시 해 보세요.';
+    FT.UI.toast(error ? '추천 일정을 받지 못했어요' : '추천 일정을 찾지 못했어요', { ms: 2800 });
+    openRecommendConditions(t, st, msg);
+  }
+
+  function openRecommendResults(t, res, st, excludedCount) {
+    const items = [];
+    const groups = res.groups.map((g) => {
+      const gi = { date: g.date, part: g.part, slot: g.slot, items: [] };
+      (g.items || []).forEach((it) => {
+        const rec = { date: g.date, part: g.part, time: it.time || '', place: it.place, category: it.category || '추천', tip: it.tip || '', selected: true, idx: items.length };
+        gi.items.push(rec); items.push(rec);
+      });
+      return gi;
+    });
+    const themeOrdered = REC_THEMES.filter((x) => st.themes.indexOf(x.key) >= 0).map((x) => x.key);
+    const sumLine = [recShortRegion(st.region), recShortWhen(st.when), themeOrdered.length ? themeOrdered.join('·') : '테마 자유'].filter(Boolean).join(' · ');
+    const groupsHTML = groups.map((g) => {
+      const head = '<div class="rc-day-head"><b>' + esc(S.dateWithWeek(g.date) + ' ' + g.part) + '</b>' +
+        '<span class="rc-slot">' + esc(g.slot || '빈 시간') + '</span><span class="rc-n">추천 ' + g.items.length + '곳</span></div>';
+      const cards = g.items.map((it) => {
+        const href = S.mapsSearchLink([it.place, recShortRegion(st.region)].filter(Boolean).join(' '));
+        return '<article class="rc-card on" data-i="' + it.idx + '">' +
+          '<button class="rc-check" type="button" role="checkbox" aria-checked="true" aria-label="' + esc(it.place + ' 선택') + '"><span>✓</span></button>' +
+          '<div class="rc-body">' +
+            '<div class="rc-line1">' + (it.time ? '<span class="rc-time">' + esc(it.time) + '</span>' : '') + '<span class="rc-place">' + esc(it.place) + '</span></div>' +
+            '<div class="rc-line2"><span class="rc-cat">' + esc(it.category) + '</span>' + (it.tip ? '<span class="rc-tip">' + esc(it.tip) + '</span>' : '') + '</div>' +
+          '</div>' +
+          '<a class="rc-map" href="' + esc(href) + '" target="_blank" rel="noopener">📍 구글맵</a>' +
+        '</article>';
+      }).join('');
+      return '<section class="rc-day">' + head + cards + '</section>';
+    }).join('');
+    const badgeText = excludedCount > 0 ? '기존 ' + excludedCount + '개 제외됨' : '기존 일정 미참고';
+    const body = '' +
+      '<div class="rc-sum">' +
+        '<div class="rc-sum-line">' + esc(sumLine) + '</div>' +
+        '<div class="rc-sum-row">' +
+          '<span class="rc-badge' + (excludedCount > 0 ? '' : ' off') + '" id="rcBadge">' + esc(badgeText) + '</span>' +
+          '<button type="button" class="rc-again" id="rcAgain">↺ 조건 다시 고르기</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="rc-groups" id="rcGroups">' + groupsHTML + '</div>' +
+      '<p class="rc-note">영업시간·휴무일은 <b>📍 구글맵</b>에서 한 번 확인해 주세요</p>' +
+      '<div class="rc-foot">' +
+        '<button type="button" class="btn ghost rc-all" id="rcAll">전체 선택/해제</button>' +
+        '<button type="button" class="btn primary rc-add" id="rcAdd">선택한 ' + items.length + '개 일정에 넣기</button>' +
+      '</div>';
+    const sh = FT.UI.openSheet({ kicker: '', title: '✨ 추천 일정', body: body });
+    const $ = (q) => sh.body.querySelector(q);
+    function selectedCount() { let n = 0; items.forEach((x) => { if (x.selected) n++; }); return n; }
+    function syncCard(it) {
+      const el = sh.body.querySelector('.rc-card[data-i="' + it.idx + '"]');
+      if (!el) return;
+      el.classList.toggle('on', it.selected);
+      const cb = el.querySelector('.rc-check');
+      if (cb) cb.setAttribute('aria-checked', it.selected ? 'true' : 'false');
+    }
+    function syncFoot() {
+      const n = selectedCount();
+      const btn = $('#rcAdd');
+      if (!btn) return;
+      btn.textContent = '선택한 ' + n + '개 일정에 넣기';
+      btn.disabled = n === 0;
+    }
+    $('#rcGroups').addEventListener('click', (e) => {
+      if (e.target.closest('a')) return;
+      const card = e.target.closest('.rc-card');
+      if (!card) return;
+      const it = items[Number(card.getAttribute('data-i'))];
+      if (!it) return;
+      it.selected = !it.selected;
+      syncCard(it); syncFoot();
+    });
+    $('#rcAgain').addEventListener('click', () => { sh.close(); openRecommendConditions(t, st, ''); });
+    $('#rcAll').addEventListener('click', () => {
+      const allOn = items.every((x) => x.selected);
+      items.forEach((x) => { x.selected = !allOn; syncCard(x); });
+      syncFoot();
+    });
+    $('#rcAdd').addEventListener('click', () => {
+      const chosen = items.filter((x) => x.selected);
+      if (!chosen.length) { FT.UI.toast('넣을 일정을 하나 이상 골라 주세요'); return; }
+      const regionShort = recShortRegion(st.region);
+      const rows = chosen.map((x) => ({
+        date: x.date, time: x.time || '', place: x.place, memo: x.tip || '',
+        mapUrl: S.mapsSearchLink([x.place, regionShort].filter(Boolean).join(' '))
+      }));
+      const added = S.addItinerary(t, rows);
+      sh.close();
+      if (!added.length) { FT.UI.toast('일정을 넣지 못했어요'); return; }
+      ui().tab = 'route';
+      ui().day = added[0].date;
+      FT.App.render();
+      FT.UI.toast('선택한 ' + added.length + '개 일정을 일정표에 넣었어요', { ms: 3200 });
+    });
   }
 
   /* ========================================================== ≡ 드래그 순서 변경 (v1.1)
