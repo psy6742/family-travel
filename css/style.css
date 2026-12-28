@@ -895,13 +895,15 @@ body.dragging-order .drag-handle{cursor:grabbing}
 .mapbtn.mapico{min-width:30px;width:30px;height:28px;padding:0;justify-content:center;gap:0;font-size:13px;line-height:1;border-radius:10px}
 /* ---------- ② ≡ 자리 이모지 + 일정 추가/수정 모달 장소명 왼쪽 정사각형 이모지 입력칸 ---------- */
 .drag-handle.has-emoji{font-family:'Noto Color Emoji','Gowun Dodum',sans-serif;font-size:18px;font-weight:400;letter-spacing:0;color:var(--ink)}
-.dh-emoji{display:block;font-size:18px;line-height:1;font-family:'Noto Color Emoji',sans-serif}
+/* v1.1.8 — 이모지 알약은 34×34 정사각형으로 넓혀 이모지가 밖으로 삐져나오지 않게 */
+.drag-handle.has-emoji.is-emoji{width:34px;height:34px;margin:-4px 0;border-radius:11px;padding:0;overflow:visible}
+.dh-emoji{display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:18px;line-height:1;font-family:'Noto Color Emoji',sans-serif;overflow:visible}
 .place-row{display:flex;align-items:center;gap:6px}
 .input.place-emoji{flex:none;width:40px;height:40px;padding:0;text-align:center;font-size:18px;line-height:1;background:var(--sand-soft);font-family:'Noto Color Emoji','Gowun Dodum',sans-serif}
 .input.place-emoji::placeholder{font-family:'Gowun Dodum',sans-serif;font-size:15px;font-weight:700;color:#9AABA0}
 .input.place-name{flex:1;min-width:0;width:auto}
 /* ---------- 일정 탭 상단 버튼 4칸 (390px 가로 넘침 0) ---------- */
-.quickbar.four{grid-template-columns:1.16fr .86fr 1.04fr .8fr;gap:6px}
+.quickbar.four{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .quickbar.four .qbtn{font-size:12.3px;padding:0 3px;gap:2px}
 .qbtn.map{background:var(--sky-soft);border:1.5px solid var(--sky-border);color:var(--sky-deep)}
 @media (max-width:360px){.quickbar.four .qbtn{font-size:11px;padding:0 2px;gap:1px}}
@@ -1133,3 +1135,31 @@ body.ftm-open{overflow:hidden}
 .pad-tabs{gap:8px}
 .pad-tab.maptab{min-width:136px;padding:0 16px}
 @media (max-width:999px){.pad-tab.maptab{min-width:0;padding:0 10px}}
+
+/* ============================================================
+   v1.1.8 — 📌 미정 초슬림 1줄 카드 · 수정 모달 [삭제]│[저장] · 경비 이모지 칸 · 짐 체크박스 드래그
+   ============================================================ */
+
+/* ---------- 📌 미정 카드: [≡/이모지] [장소명] [📅] [📍] 초슬림 1줄 ---------- */
+.icard.undecided-card{padding:7px 10px}
+.icard.undecided-card .icard-top{align-items:center;gap:7px}
+.icard.undecided-card .icard-ttl h3{line-height:26px}
+/* 📅 날짜로 옮기기 아이콘 알약 (투명 <select> 가 덮여 있어 누르면 날짜 목록이 열린다) */
+.mapbtn.mapico.movebtn{position:relative;overflow:hidden;cursor:pointer;background:var(--soft);border-color:#C9DDCE;color:var(--deep)}
+.mapbtn.mapico.movebtn .mb-ico{font-size:13px;line-height:1;pointer-events:none;display:block}
+.movebtn select.move-date-sel{position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0;padding:0;margin:0;font-size:16px;cursor:pointer}
+.movebtn:focus-within{border-color:var(--main);box-shadow:0 0 0 3px rgba(132,168,142,.16)}
+
+/* ---------- 수정 모달 버튼 통일: [삭제] │ [저장] 한 줄 50:50 ---------- */
+.sheet-foot.split.edit-foot{display:flex;flex-direction:row;gap:7px;margin-top:12px}
+.sheet-foot.split.edit-foot .btn{flex:1 1 0;min-width:0;width:auto;height:44px;font-size:14px;padding:0 8px}
+.sheet-foot.split.edit-foot .btn.primary{border:1.5px solid transparent}
+.sheet-foot.split.edit-foot .btn.danger{border:1.5px solid #E4BEB8}
+
+/* ---------- 경비 모달 '무엇에 썼나요?' 왼쪽 40×40 이모지 칸 ---------- */
+.input.exp-emoji::placeholder{font-family:'Noto Color Emoji','Gowun Dodum',sans-serif;font-size:17px;font-weight:400;color:#9AABA0}
+
+/* ---------- 짐 체크박스: 톡=체크 · 누른 채 위아래 끌기=순서 변경 ---------- */
+.chk{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer}
+.chk:active{background:var(--soft);border-color:var(--main)}
+.prow.done .chk:active{background:var(--main);border-color:var(--main)}

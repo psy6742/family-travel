@@ -256,6 +256,8 @@
     })).filter((s) => s.name) : [];
     t.photos = t.photos || {}; 
     t.expenses = Array.isArray(t.expenses) ? t.expenses : [];
+    // v1.1.8 — 경비 직접 이모지 (기존 데이터에는 없어도 빈 값으로 호환 · 비워 두면 화면이 자동 이모지)
+    t.expenses.forEach((e) => { if (e && typeof e === 'object') e.emoji = firstGrapheme(e.emoji || ''); });
     t.expenseCats = (Array.isArray(t.expenseCats) && t.expenseCats.length) ? t.expenseCats : ['식비', '교통', '숙소', '입장료'];
     t.rates = Array.isArray(t.rates) ? t.rates : [];
     t.packing = Array.isArray(t.packing) ? t.packing : [];
@@ -655,7 +657,9 @@
       id: uid('ex'), cat: e.cat || trip.expenseCats[0], date: e.date || trip.days[0],
       name: String(e.name || '').trim() || '경비', amount: Number(e.amount) || 0,
       cur: e.cur || (trip.kind === 'domestic' ? 'KRW' : 'JPY'), pay: e.pay === 'card' ? 'card' : 'cash',
-      memo: String(e.memo || '').trim(), rateMemo: String(e.rateMemo || '').trim()
+      memo: String(e.memo || '').trim(), rateMemo: String(e.rateMemo || '').trim(),
+      // v1.1.8 — 직접 넣은 이모지 1개 (비워 두면 자동 이모지)
+      emoji: firstGrapheme(e.emoji || '')
     };
     trip.expenses.push(item);
     trip.updatedAt = Date.now();
@@ -669,6 +673,7 @@
     if (patch && patch.amount != null) it.amount = Number(it.amount) || 0;
     if (patch && patch.name != null) it.name = String(it.name || '').trim() || it.name;
     if (patch && patch.rateMemo != null) it.rateMemo = String(patch.rateMemo || '').trim();
+    if (patch && 'emoji' in patch) it.emoji = firstGrapheme(patch.emoji);
     trip.updatedAt = Date.now();
     save('expense');
     return it;

@@ -138,13 +138,17 @@
   function syncUi(trip) {
     const ui = App.ui;
     if (!trip) return;
-    // v1.1.6 — 어른 모드 '일정' 탭에서만 📌 미정(날짜 미정)을 날짜 칩처럼 선택할 수 있다.
-    //          아이 모드·다른 탭에서는 절대 'undecided' 를 유지하지 않고 오늘/첫날로 되돌린다 (아이 모드에 미정 항목이 섞이지 않게)
-    const undecidedOk = mode() === 'adult' && ui.tab === 'route' && ui.day === S.UNDECIDED;
-    if (!undecidedOk && (!ui.day || !trip.days.includes(ui.day))) {
-      // 오늘이 여행 기간 안이면 오늘, 아니면 첫날
-      const t = S.todayIso();
-      ui.day = trip.days.includes(t) ? t : trip.days[0];
+    // v1.1.8 — 어른 모드 '일정' 탭 기본 선택 날짜:
+    //   여행 기간 중(start <= 오늘 <= end) → 오늘 날짜 · 여행 전·여행 후 → 📌 미정(undecided)
+    //   아이 모드에는 📌 미정이 없으므로 기존대로 여행 중 오늘이면 오늘, 아니면 1일차
+    const today = S.todayIso();
+    const inTripToday = trip.start <= today && today <= trip.end && trip.days.includes(today);
+    if (mode() === 'kid') {
+      if (!ui.day || ui.day === S.UNDECIDED || !trip.days.includes(ui.day)) {
+        ui.day = inTripToday ? today : trip.days[0];
+      }
+    } else if (!ui.day || (ui.day !== S.UNDECIDED && !trip.days.includes(ui.day))) {
+      ui.day = inTripToday ? today : S.UNDECIDED;
     }
     // v1.1.1 — 기본은 '전체'(__all). 세부 분류·날짜가 여행에 없으면 '전체'로 되돌린다
     const ALL = '__all';
@@ -369,6 +373,8 @@
 
   App.setMode = function (m) {
     S.setSettings({ mode: m === 'kid' ? 'kid' : 'adult', modeChosen: true });
+    // v1.1.8 — 모드를 바꿔 들어올 때는 일정 탭 기본 날짜 규칙으로 다시 고른다 (아이 모드에는 📌 미정 없음)
+    App.ui.day = null;
     render();
     window.scrollTo(0, 0);
   };

@@ -31,6 +31,13 @@
     if (v === S.EXP_BEFORE || v === S.EXP_AFTER) return v;
     return t.days.indexOf(v) >= 0 ? v : ALL;
   }
+  /* v1.1.8 — 어른 모드 일정 탭 기본 날짜가 📌 미정일 때도 경비·숙소 추가 열의 날짜 기본값은 유효한 날짜여야 한다 */
+  function formDay(t) {
+    const d = ui().day;
+    if (d && d !== S.UNDECIDED && t.days.indexOf(d) >= 0) return d;
+    const today = S.todayIso();
+    return t.days.indexOf(today) >= 0 ? today : t.days[0];
+  }
 
   /* ---------------------------------------------------------- helpers */
   function photoSrc(p) {
@@ -90,7 +97,10 @@
     if (t.kind === 'domestic') return 'KRW';
     return ui().lastCur || 'JPY';
   }
-  function expIconOf(cat, t) {
+  /* v1.1.8 — 경비 이모지: 직접 넣은 emoji 가 있으면 그것, 비어 있으면 분류에 어울리는 자동 이모지 */
+  function expIconOf(cat, t, emoji) {
+    const custom = S.firstGrapheme(emoji || '');
+    if (custom) return custom;
     const map = { '식비': '🍙', '교통': '🚃', '숙소': '🏨', '입장료': '🎟️', '쇼핑': '🛍️', '기타': '🧾' };
     if (map[cat]) return map[cat];
     const i = Math.max(0, t.expenseCats.indexOf(cat));
@@ -108,12 +118,12 @@
     }).join('');
     const more = photos.length > 3
       ? '<button class="more-th" type="button" data-act="open-photo" data-item="' + it.id + '" data-photo="' + photos[3].id + '">+' + (photos.length - 3) + '</button>' : '';
-    // v1.1.6 — 📌 미정 카드에서는 시간이 비어 있으면 '시간 미정' 알약을 생략해 장소 이름을 더 넓게 보여 준다
-    const time = it.time ? '<span class="time">' + esc(it.time) + '</span>' : (undecided ? '' : '<span class="time none">시간 미정</span>');
+    // v1.1.8 — 📌 미정 카드는 [≡/이모지] [장소명] [📅] [📍] 초슬림 1줄이라 시간 알약을 넣지 않는다
+    const time = undecided ? '' : (it.time ? '<span class="time">' + esc(it.time) + '</span>' : '<span class="time none">시간 미정</span>');
     const link = S.mapLinkFor(it);
     const hasPhotos = photos.length > 0;
-    // v1.0.2 — 사진이 0장이면 썸네일 줄을 통째로 숨기고, 구글맵 왼쪽에 작은 📷 알약 버튼만 둔다
-    const camBtn = hasPhotos ? '' : '<button class="photobtn" type="button" data-act="add-photo" data-item="' + it.id + '" aria-label="사진 추가">📷</button>';
+    // v1.1.8 — 📌 미정 카드는 사진 버튼(📷) 대신 📅(날짜로 옮기기) 아이콘만 두고, 카드 전체를 초슬림 1줄로
+    const camBtn = (hasPhotos || undecided) ? '' : '<button class="photobtn" type="button" data-act="add-photo" data-item="' + it.id + '" aria-label="사진 추가">📷</button>';
     const photoRow = hasPhotos
       ? '<div class="icard-thumbs">' + thumbs + more +
           '<button class="add-photo" type="button" data-act="add-photo" data-item="' + it.id + '">＋ 사진</button>' +
@@ -121,25 +131,25 @@
         '</div>'
       : '';
     // v1.1.7 — 아이템에 이모지가 있으면 ≡ 자리에 이모지를 (없으면 기존 ≡), 드래그 기능은 그대로
-    const handle = '<span class="drag-handle' + (it.emoji ? ' has-emoji' : '') + '" data-act="drag-handle" data-drag="items" data-id="' + it.id + '" role="button" aria-label="드래그해서 순서 바꾸기" title="드래그해서 순서 바꾸기">' + (it.emoji ? '<span class="dh-emoji" aria-hidden="true">' + esc(it.emoji) + '</span>' : '≡') + '</span>';
-    // v1.1.6 — 📌 미정 카드: 원하는 날짜로 한 번에 옮기기 (네이티브 <select> 가 덮인 버튼 · 카드 클릭=일정 고치기와 겹치지 않게 data-native)
-    const moveRow = undecided
-      ? '<div class="move-row"><label class="move-date" data-native="1">' +
-          '<span class="move-ico" aria-hidden="true">📅</span><span class="move-label">날짜로 옮기기</span><span class="move-chev" aria-hidden="true">▾</span>' +
+    // v1.1.8 — 이모지 알약은 34×34 정사각형(is-emoji)으로 넓혀 이모지가 밖으로 삐져나오지 않게
+    const handle = '<span class="drag-handle' + (it.emoji ? ' has-emoji is-emoji' : '') + '" data-act="drag-handle" data-drag="items" data-id="' + it.id + '" role="button" aria-label="드래그해서 순서 바꾸기" title="드래그해서 순서 바꾸기">' + (it.emoji ? '<span class="dh-emoji" aria-hidden="true">' + esc(it.emoji) + '</span>' : '≡') + '</span>';
+    // v1.1.8 — 📌 미정 카드의 📅 버튼: 누르면(투명 <select>) 원하는 날짜를 골라 즉시 그 날짜로 이동 + 토스트 (별도 '날짜로 옮기기' 줄 삭제)
+    const moveBtn = undecided
+      ? '<label class="mapbtn mapico movebtn" data-native="1" aria-label="날짜로 옮기기" title="날짜로 옮기기">' +
+          '<span class="mb-ico" aria-hidden="true">📅</span>' +
           '<select class="move-date-sel" data-item="' + esc(it.id) + '" aria-label="' + esc(it.place + ' 날짜로 옮기기') + '">' +
             '<option value="" selected disabled>날짜 고르기</option>' +
             t.days.map((d) => '<option value="' + d + '">' + S.dateWithWeek(d) + '</option>').join('') +
-          '</select></label></div>'
+          '</select></label>'
       : '';
     return '<article class="icard' + (undecided ? ' undecided-card' : '') + '" data-act="edit-item" data-id="' + it.id + '">' +
       '<div class="icard-top">' + handle + time +
-        '<div class="icard-ttl"><h3>' + esc(it.place) + '</h3>' + (it.memo ? '<p class="icard-sub">' + esc(it.memo) + '</p>' : '') + '</div>' +
-        camBtn +
+        '<div class="icard-ttl"><h3>' + esc(it.place) + '</h3>' + ((it.memo && !undecided) ? '<p class="icard-sub">' + esc(it.memo) + '</p>' : '') + '</div>' +
+        camBtn + moveBtn +
         // v1.1.7 — 숙소 바의 📍 버튼처럼 작은 아이콘 알약만 (글자 '구글맵' 없음 · 클릭 링크는 그대로)
         '<a class="mapbtn mapico" href="' + esc(link) + '" target="_blank" rel="noopener" aria-label="구글맵" title="구글맵">📍</a>' +
       '</div>' +
       photoRow +
-      moveRow +
       '</article>';
   }
 
@@ -179,7 +189,8 @@
       '<div class="chips-scroll dates-scroll" role="presentation">' + chips + '</div></div>';
     let head;
     if (undecided) {
-      head = '<div class="day-head"><h2>📌 미정 <span class="day-note">가고 싶은 곳 · 식당 · 카페</span></h2>' +
+      // v1.1.8 — 머리줄 부제('가고 싶은 곳 · 식당 · 카페') 삭제 → 📌 미정 + N곳만
+      head = '<div class="day-head"><h2>📌 미정</h2>' +
         '<div class="day-tools"><span class="day-sum">' + items.length + '곳</span></div></div>';
     } else {
       const label = (t.dayLabels && t.dayLabels[day]) || '';
@@ -243,7 +254,7 @@
     const rows = mine.map((e) => {
       const idx = Math.max(0, t.expenseCats.indexOf(e.cat));
       return '<li><button class="erow" type="button" data-act="edit-expense" data-id="' + e.id + '">' +
-        '<span class="eico c' + ((idx % 4) + 1) + '">' + expIconOf(e.cat, t) + '</span>' +
+        '<span class="eico c' + ((idx % 4) + 1) + '">' + expIconOf(e.cat, t, e.emoji) + '</span>' +
         '<span class="etxt"><span class="etop"><b>' + esc(e.name) + '</b>' +
           (catAll ? '<em class="ecat">' + esc(e.cat) + '</em>' : '') + '</span>' +
         '<small>' + esc(S.expenseDateLabel(e.date)) + (e.memo ? ' · ' + esc(e.memo) : '') + '<em class="pay ' + (e.pay === 'card' ? 'card' : 'cash') + '">' + (e.pay === 'card' ? '카드' : '현금') + '</em></small>' +
@@ -277,10 +288,10 @@
     const done = mine.filter((p) => p.done).length;
     const pct = mine.length ? Math.round(done / mine.length * 100) : 0;
     const sorted = mine.slice().sort((a, b) => (b.done ? 1 : 0) - (a.done ? 1 : 0));
+    // v1.1.8 — 짐 카드의 ≡ 버튼 삭제: 체크박스를 톡 누르면 체크/체크 해제, 누른 채 위아래로 끌면 순서 바꾸기
     const rows = sorted.map((p) =>
       '<li class="prow' + (p.done ? ' done' : '') + '" data-id="' + p.id + '">' +
-        '<span class="drag-handle" data-act="drag-handle" data-drag="packing" data-id="' + p.id + '" role="button" aria-label="드래그해서 순서 바꾸기" title="드래그해서 순서 바꾸기">≡</span>' +
-        '<button class="chk" type="button" data-act="toggle-pack" data-id="' + p.id + '" aria-label="' + (p.done ? '체크 풀기' : '챙김 체크') + '">✓</button>' +
+        '<button class="chk" type="button" data-act="toggle-pack" data-drag="packing" data-id="' + p.id + '" aria-label="' + (p.done ? '체크 풀기' : '챙김 체크') + '" title="톡 누르면 체크 · 누른 채 위아래로 끌면 순서 바꾸기">✓</button>' +
         '<button class="ptxt" type="button" data-act="edit-pack" data-id="' + p.id + '">' + esc(p.text) + '</button>' +
         (catAll ? '<span class="pcat">' + esc(p.cat) + '</span>' : '') +
         (p.note ? '<span class="pnote">' + esc(p.note) + '</span>' : '') +
@@ -556,8 +567,8 @@
     },
     'paste-schedule': function () { openPasteSheet(); },
     // v1.1 — 숙소 바 · 하루 맞바꾸기 · ≡ 드래그 핸들(클릭은 아무것도 안 함)
-    'add-stay': function (el) { openStayForm(null, el.getAttribute('data-date') || ui().day); },
-    'edit-stay': function (el) { openStayForm(el.getAttribute('data-id'), el.getAttribute('data-date') || ui().day); },
+    'add-stay': function (el) { openStayForm(null, el.getAttribute('data-date') || formDay(trip())); },
+    'edit-stay': function (el) { openStayForm(el.getAttribute('data-id'), el.getAttribute('data-date') || formDay(trip())); },
     'swap-day': function () { openSwapSheet(); },
     'open-map': function () { if (FT.TravelMap) FT.TravelMap.open({ mode: 'adult', day: ui().day }); },
     'drag-handle': function () { /* 드래그는 pointer 이벤트로 처리 */ }
@@ -585,12 +596,11 @@
         '</div></div>' +
         '<label class="field"><span>짧은 메모 (선택)</span><input class="input" id="itMemo" maxlength="80" placeholder="예: 제2터미널 · 스카이라이너" value="' + esc(base.memo || '') + '"></label>' +
         '<label class="field"><span>구글맵 링크 (선택)</span><input class="input" id="itMap" inputmode="url" placeholder="비워 두면 장소 이름으로 자동 검색해요" value="' + esc(base.mapUrl || '') + '"></label>' +
-        (editing ? '<div class="btn-row" style="margin-top:8px">' +
-          '<button class="btn danger sm" type="button" id="itDel">삭제</button></div>' : '') +
         (editing
-          ? '<div class="sheet-foot">' +
+          // v1.1.8 — 수정 모달 버튼 통일: [삭제] │ [저장] 50:50 한 줄 · 취소는 우상단 ×
+          ? '<div class="sheet-foot split edit-foot">' +
+              '<button class="btn danger" type="button" id="itDel">삭제</button>' +
               '<button class="btn primary" type="button" id="itSave">저장</button>' +
-              '<button class="btn ghost" type="button" id="itCancel">취소</button>' +
             '</div>'
           : '<div class="sheet-foot split" id="itFoot">' +
               '<button class="btn soft" type="button" id="itSaveMore">계속 추가</button>' +
@@ -612,9 +622,26 @@
       const g = S.firstGrapheme(emojiEl.value);
       if (emojiEl.value !== g) emojiEl.value = g;
     };
-    emojiEl.addEventListener('input', (e) => { if (e.isComposing) return; tidyEmoji(); });
-    emojiEl.addEventListener('compositionend', tidyEmoji);
+    // v1.1.8 — 🏨 이모지를 넣었는데 장소명이 비어 있으면 그날 숙소 이름·구글맵 링크·좌표를 자동으로 채운다 (이미 적은 글자는 덮어쓰지 않음)
+    let autoStayGeo = null;
+    function fillFromStayIfHotel() {
+      const em = S.firstGrapheme(emojiEl.value);
+      if (em.indexOf('🏨') < 0) return;
+      const dv = $('#itDate').value;
+      if (!dv || dv === S.UNDECIDED) return;
+      const stay = S.stayForDate(t, dv);
+      if (!stay) return;
+      const placeEl = $('#itPlace');
+      if (placeEl.value.trim()) return;
+      placeEl.value = stay.name || '';
+      const mapEl = $('#itMap');
+      if (mapEl && !mapEl.value.trim() && stay.mapUrl) mapEl.value = stay.mapUrl;
+      autoStayGeo = { name: placeEl.value.trim(), lat: stay.lat, lng: stay.lng, geoLabel: stay.geoLabel || stay.address || '' };
+    }
+    emojiEl.addEventListener('input', (e) => { if (e.isComposing) return; tidyEmoji(); fillFromStayIfHotel(); });
+    emojiEl.addEventListener('compositionend', () => { tidyEmoji(); fillFromStayIfHotel(); });
     emojiEl.addEventListener('blur', tidyEmoji);
+    $('#itDate').addEventListener('change', fillFromStayIfHotel);
     function saveItem(closeAfter) {
       const place = $('#itPlace').value.trim();
       if (!place) { FT.UI.toast('장소 이름은 꼭 넣어 주세요'); return; }
@@ -626,6 +653,9 @@
         memo: $('#itMemo').value.trim(), mapUrl: $('#itMap').value.trim(),
         emoji: S.firstGrapheme(emojiEl.value)
       };
+      if (autoStayGeo && place === autoStayGeo.name && autoStayGeo.lat != null && autoStayGeo.lng != null) {
+        data.lat = autoStayGeo.lat; data.lng = autoStayGeo.lng; data.geoLabel = autoStayGeo.geoLabel || '';
+      }
       if (editing) {
         ui().day = data.date;
         S.updateItineraryItem(t, it.id, data);
@@ -641,6 +671,7 @@
       } else {
         // 계속 추가 — 날짜는 유지하고 입력 칸만 비워 바로 다음 일정을 적을 수 있게
         $('#itPlace').value = ''; $('#itTime').value = ''; $('#itMemo').value = ''; $('#itMap').value = ''; emojiEl.value = '';
+        autoStayGeo = null;
         FT.UI.toast(data.date === S.UNDECIDED ? '📌 미정에 담았어요!' : '추가했어요!');
         try { $('#itPlace').focus(); } catch (e) { /* ignore */ }
       }
@@ -648,7 +679,6 @@
     $('#itSave').addEventListener('click', () => saveItem(true));
     if (!editing) $('#itSaveMore').addEventListener('click', () => saveItem(false));
     if (editing) {
-      $('#itCancel').addEventListener('click', () => sh.close());
       $('#itDel').addEventListener('click', async () => {
         const ok = await FT.UI.confirm({ title: '일정을 지울까요?', message: '「' + it.place + '」 일정을 지워요. 사진 썸네일도 함께 지워져요.', okLabel: '지우기', danger: true });
         if (!ok) return;
@@ -807,11 +837,16 @@
         '<button class="btn dash sm" type="button" id="stAllDays" style="margin-top:8px">🗓 여행 기간 전체 한 번에 적용 (' + S.shortDate(firstDay) + '~' + S.shortDate(lastDay) + ')</button>' +
         '<label class="field"><span>구글맵 링크 (선택)</span><input class="input" id="stMap" inputmode="url" placeholder="비워 두면 숙소 이름·주소로 구글맵 검색" value="' + esc(base.mapUrl) + '"></label>' +
         '<label class="field"><span>메모 (선택)</span><input class="input" id="stMemo" maxlength="80" placeholder="예: 7박 · 조식 포함 · 체크인 15시" value="' + esc(base.memo) + '"></label>' +
-        (editing ? '<button class="btn danger sm" type="button" id="stDel" style="margin-top:9px">이 숙소 지우기</button>' : '') +
-        '<div class="sheet-foot">' +
-          '<button class="btn primary" type="button" id="stSave">' + (editing ? '저장' : '이 숙소 등록') + '</button>' +
-          '<button class="btn ghost" type="button" id="stCancel">취소</button>' +
-        '</div>' +
+        (editing
+          // v1.1.8 — 수정 모달 버튼 통일: [삭제] │ [저장] 50:50 · 취소 없음
+          ? '<div class="sheet-foot split edit-foot">' +
+              '<button class="btn danger" type="button" id="stDel">삭제</button>' +
+              '<button class="btn primary" type="button" id="stSave">저장</button>' +
+            '</div>'
+          : '<div class="sheet-foot">' +
+              '<button class="btn primary" type="button" id="stSave">이 숙소 등록</button>' +
+              '<button class="btn ghost" type="button" id="stCancel">취소</button>' +
+            '</div>') +
         '<p class="m-foot">숙소 바의 이름·📍 를 누르면 구글맵으로 열려요 · 기간 중 숙소가 바뀌면 각각 등록하세요</p>'
     });
     const $ = (q) => sh.body.querySelector(q);
@@ -820,7 +855,8 @@
       $('#stEnd').value = lastDay;
       FT.UI.toast('여행 기간 전체로 날짜를 맞췄어요');
     });
-    $('#stCancel').addEventListener('click', () => sh.close());
+    const stCancelBtn = $('#stCancel');
+    if (stCancelBtn) stCancelBtn.addEventListener('click', () => sh.close());
     sh.body.addEventListener('click', (e) => {
       const chip = e.target.closest('[data-stay-pick]');
       if (chip) { const id = chip.getAttribute('data-stay-pick'); sh.close(); openStayForm(id, day); return; }
@@ -941,13 +977,17 @@
     const abroad = t.kind !== 'domestic';
     const ex = expId ? t.expenses.find((x) => x.id === expId) : null;
     const editing = !!ex;
-    const base = ex || { cat: activeExpCat(t), date: ui().day, name: '', amount: '', cur: defaultCur(t), pay: 'cash', memo: '', rateMemo: '' };
+    const base = ex || { cat: activeExpCat(t), date: formDay(t), name: '', amount: '', cur: defaultCur(t), pay: 'cash', memo: '', rateMemo: '', emoji: '' };
     const catOpts = t.expenseCats.map((c) => '<option value="' + esc(c) + '"' + (c === base.cat ? ' selected' : '') + '>' + esc(c) + '</option>').join('');
     const sh = FT.UI.openSheet({
       kicker: editing ? '✎ 경비 고치기' : '💰 ' + esc(base.cat) + ' 경비 추가',
       title: editing ? '경비 고치기' : '경비 추가하기',
       body: '' +
-        '<label class="field"><span>무엇에 썼나요?</span><input class="input" id="exName" maxlength="40" placeholder="예: 도쿄역 라멘 저녁" value="' + esc(base.name) + '"></label>' +
+        // v1.1.8 — '무엇에 썼나요?' 입력칸 바로 왼쪽에 일정과 똑같은 40×40 이모지 입력칸 (추가 줄 0줄 · 비워 두면 자동 이모지)
+        '<div class="field"><span>무엇에 썼나요?</span><div class="place-row">' +
+          '<input class="input place-emoji exp-emoji" id="exEmoji" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="' + esc(expIconOf(base.cat, t, '')) + '" aria-label="경비 이모지 (선택 · 한 글자)" title="이모지 1개 (비워 두면 분류에 맞는 자동 이모지)" value="' + esc(base.emoji || '') + '">' +
+          '<input class="input place-name" id="exName" maxlength="40" placeholder="예: 도쿄역 라멘 저녁" aria-label="어디에 썼나요" value="' + esc(base.name) + '">' +
+        '</div></div>' +
         '<div class="row2">' +
           '<label class="field"><span>금액</span><input class="input" id="exAmount" inputmode="decimal" placeholder="예: 3150" value="' + (base.amount === '' ? '' : esc(String(base.amount))) + '"></label>' +
           '<label class="field"><span>통화</span><select class="input" id="exCur">' + currencyOptions(base.cur) + '</select></label>' +
@@ -961,11 +1001,11 @@
         '</div>' +
         '<label class="field"><span>짧은 메모 (선택)</span><input class="input" id="exMemo" maxlength="40" placeholder="예: 마이하마" value="' + esc(base.memo) + '"></label>' +
         (abroad ? '<label class="field"><span>환율 메모 (선택)</span><input class="input" id="exRate" maxlength="30" placeholder="' + esc(rateMemoPlaceholder(base.cur)) + '" value="' + esc(base.rateMemo || '') + '"><small class="hint">직접 적는 메모예요 · 수수료 때문에 자동으로 환산하지 않아요</small></label>' : '') +
-        (editing ? '<button class="btn danger sm" type="button" id="exDel" style="margin-top:9px">이 경비 지우기</button>' : '') +
         (editing
-          ? '<div class="sheet-foot">' +
+          // v1.1.8 — 수정 모달 버튼 통일: [삭제] │ [저장] 50:50 한 줄 · 취소 없음
+          ? '<div class="sheet-foot split edit-foot">' +
+              '<button class="btn danger" type="button" id="exDel">삭제</button>' +
               '<button class="btn primary" type="button" id="exSave">저장</button>' +
-              '<button class="btn ghost" type="button" id="exCancel">취소</button>' +
             '</div>'
           : '<div class="sheet-foot split" id="exFoot">' +
               '<button class="btn soft" type="button" id="exSaveMore">계속 추가</button>' +
@@ -973,6 +1013,18 @@
             '</div>')
     });
     const $ = (s) => sh.body.querySelector(s);
+    // v1.1.8 — 경비 이모지: 일정 이모지 칸과 같은 규칙 (첫 grapheme cluster 1개만 · 비워 두면 자동 이모지)
+    const exEmojiEl = $('#exEmoji');
+    const tidyExEmoji = () => {
+      const g = S.firstGrapheme(exEmojiEl.value);
+      if (exEmojiEl.value !== g) exEmojiEl.value = g;
+    };
+    exEmojiEl.addEventListener('input', (e) => { if (e.isComposing) return; tidyExEmoji(); });
+    exEmojiEl.addEventListener('compositionend', tidyExEmoji);
+    exEmojiEl.addEventListener('blur', tidyExEmoji);
+    $('#exCat').addEventListener('change', () => {
+      if (!S.firstGrapheme(exEmojiEl.value)) exEmojiEl.placeholder = expIconOf($('#exCat').value, t, '');
+    });
     let pay = base.pay === 'card' ? 'card' : 'cash';
     $('#exPay').addEventListener('click', (e) => {
       const b = e.target.closest('[data-v]'); if (!b) return;
@@ -985,7 +1037,7 @@
       const amount = Number(amtRaw);
       if (!name) { FT.UI.toast('어디에 썼는지 이름을 넣어 주세요'); return; }
       if (amtRaw === '' || isNaN(amount) || amount < 0) { FT.UI.toast('금액을 숫자로 넣어 주세요'); return; }
-      const data = { name: name, amount: amount, cur: $('#exCur').value, pay: pay, cat: $('#exCat').value, date: $('#exDate').value, memo: $('#exMemo').value.trim() };
+      const data = { name: name, amount: amount, cur: $('#exCur').value, pay: pay, cat: $('#exCat').value, date: $('#exDate').value, memo: $('#exMemo').value.trim(), emoji: S.firstGrapheme(exEmojiEl.value) };
       if (abroad && $('#exRate')) data.rateMemo = $('#exRate').value.trim();
       if (ui().expCat !== ALL) ui().expCat = data.cat; ui().lastCur = data.cur; ui().lastCat = data.cat;
       if (editing) {
@@ -999,8 +1051,9 @@
         sh.close();
         FT.UI.toast('경비를 추가했어요');
       } else {
-        // 계속 추가 — 분류·통화·날짜·현금/카드는 그대로 두고 이름·금액·메모만 비운다
-        $('#exName').value = ''; $('#exAmount').value = ''; $('#exMemo').value = '';
+        // 계속 추가 — 분류·통화·날짜·현금/카드는 그대로 두고 이름·금액·메모·이모지만 비운다
+        $('#exName').value = ''; $('#exAmount').value = ''; $('#exMemo').value = ''; exEmojiEl.value = '';
+        exEmojiEl.placeholder = expIconOf($('#exCat').value, t, '');
         if ($('#exRate')) $('#exRate').value = '';
         FT.UI.toast('추가했어요!');
         try { $('#exName').focus(); } catch (e) { /* ignore */ }
@@ -1009,7 +1062,6 @@
     $('#exSave').addEventListener('click', () => saveExpense(true));
     if (!editing) $('#exSaveMore').addEventListener('click', () => saveExpense(false));
     if (editing) {
-      $('#exCancel').addEventListener('click', () => sh.close());
       $('#exDel').addEventListener('click', async () => {
         const ok = await FT.UI.confirm({ title: '경비를 지울까요?', message: '「' + ex.name + '」 ' + S.money(ex.cur, ex.amount), okLabel: '지우기', danger: true });
         if (!ok) return;
@@ -1107,9 +1159,10 @@
           '<label class="field"><span>짧은 메모 (선택)</span><input class="input" id="pkNote" maxlength="16" placeholder="예: 필수 · 입고 가요" value="' + esc(base.note) + '"></label>' +
         '</div>' +
         (editing
-          ? '<div class="sheet-foot">' +
+          // v1.1.8 — 수정 모달 버튼 통일: [삭제] │ [저장] 50:50 한 줄 · 취소 없음
+          ? '<div class="sheet-foot split edit-foot">' +
+              '<button class="btn danger" type="button" id="pkDel">삭제</button>' +
               '<button class="btn primary" type="button" id="pkSave">저장</button>' +
-              '<button class="btn ghost" type="button" id="pkCancel">취소</button>' +
             '</div>'
           : '<div class="sheet-foot split" id="pkFoot">' +
               '<button class="btn soft" type="button" id="pkSaveMore">계속 추가</button>' +
@@ -1143,15 +1196,11 @@
     $('#pkSave').addEventListener('click', () => savePacking(true));
     if (!editing) $('#pkSaveMore').addEventListener('click', () => savePacking(false));
     if (editing) {
-      $('#pkCancel').addEventListener('click', () => sh.close());
-      const delBtn = document.createElement('button');
-      delBtn.className = 'btn danger sm'; delBtn.type = 'button'; delBtn.textContent = '이 항목 지우기'; delBtn.style.marginTop = '9px';
-      delBtn.addEventListener('click', async () => {
+      $('#pkDel').addEventListener('click', async () => {
         const ok = await FT.UI.confirm({ title: '짐 항목을 지울까요?', message: '「' + p.text + '」', okLabel: '지우기', danger: true });
         if (!ok) return;
         S.deletePacking(t, p.id); sh.close(); FT.UI.toast('짐 항목을 지웠어요');
       });
-      sh.body.querySelector('.sheet-foot').parentNode.insertBefore(delBtn, sh.body.querySelector('.sheet-foot'));
     }
   }
 
@@ -1246,11 +1295,11 @@
         '</div>' +
         '<label class="field"><span>구매처</span><select class="input" id="shStore">' + storeOpts + '</select></label>' +
         '<label class="field"><span>짧은 메모 (선택)</span><input class="input" id="shMemo" maxlength="60" placeholder="예: 3층 캐릭터 코너" value="' + esc(base.memo) + '"></label>' +
-        (editing ? '<button class="btn danger sm" type="button" id="shDel" style="margin-top:9px">이 상품 지우기</button>' : '') +
         (editing
-          ? '<div class="sheet-foot">' +
+          // v1.1.8 — 수정 모달 버튼 통일: [삭제] │ [저장] 50:50 한 줄 · 취소 없음
+          ? '<div class="sheet-foot split edit-foot">' +
+              '<button class="btn danger" type="button" id="shDel">삭제</button>' +
               '<button class="btn primary" type="button" id="shSave">저장</button>' +
-              '<button class="btn ghost" type="button" id="shCancel">취소</button>' +
             '</div>'
           : '<div class="sheet-foot split" id="shFoot">' +
               '<button class="btn soft" type="button" id="shSaveMore">계속 추가</button>' +
@@ -1267,7 +1316,6 @@
         catch (e) { try { bn.scrollIntoView(); } catch (e2) { /* ignore */ } }
       }
     }
-    if (editing) $('#shCancel').addEventListener('click', () => sh.close());
     function bindCap() {
       const pick = sh.body.querySelector('#shCapPick');
       const file = sh.body.querySelector('#shCapFile');
@@ -1559,7 +1607,7 @@
     const abroad = t.kind !== 'domestic';
     const cats = t.expenseCats.concat(['쇼핑', '기타'].filter((c) => !t.expenseCats.includes(c)));
     const cat = cats.includes(r.category) ? r.category : (cats.includes(ui().expCat) ? ui().expCat : cats[0]);
-    const dateVal = /^\d{4}-\d{2}-\d{2}$/.test(r.date || '') ? r.date : ui().day;
+    const dateVal = /^\d{4}-\d{2}-\d{2}$/.test(r.date || '') ? r.date : formDay(t);
     const cur = r.currency || defaultCur(t);
     const catOpts = cats.map((c) => '<option value="' + esc(c) + '"' + (c === cat ? ' selected' : '') + '>' + esc(c) + '</option>').join('');
     const sh = FT.UI.openSheet({
@@ -1602,7 +1650,7 @@
       if (amtRaw === '' || isNaN(amount) || amount < 0) { FT.UI.toast('금액을 숫자로 넣어 주세요'); return; }
       const data = {
         name: name, amount: amount, cur: $('#rcCur').value, pay: pay,
-        cat: $('#rcCat').value, date: $('#rcDate').value || ui().day, memo: $('#rcMemo').value.trim()
+        cat: $('#rcCat').value, date: $('#rcDate').value || formDay(t), memo: $('#rcMemo').value.trim()
       };
       if (abroad && $('#rcRate')) data.rateMemo = $('#rcRate').value.trim();
       S.addExpense(t, data);
@@ -2109,8 +2157,17 @@
     }
     return null;
   }
+  /* v1.1.8 — 짐 체크박스는 톡(이동 거리 < 6px)=체크 토글 · 누른 채 위아래 끌기(>= 6px)=순서 변경
+     드래그 뒤에 따라오는 click 이 체크를 한 번 더 토글하지 않도록 아주 잠깐 click 을 막아 둔다 */
+  let packSuppressClickUntil = 0;
+  function dragHandleFrom(target) {
+    if (!target || !target.closest) return null;
+    const h = target.closest('.drag-handle');
+    if (h) return h;
+    return target.closest('.chk[data-drag="packing"]');
+  }
   function onDragPointerDown(e) {
-    const handle = e.target && e.target.closest ? e.target.closest('.drag-handle') : null;
+    const handle = dragHandleFrom(e.target);
     if (!handle || dragCtx) return;
     if (e.pointerType === 'mouse' && e.button !== undefined && e.button !== 0) return;
     const kind = handle.getAttribute('data-drag');
@@ -2119,12 +2176,13 @@
     const item = handle.closest(itemSel);
     if (!container || !item || item.parentNode !== container) return;
     e.preventDefault();
+    const fromChk = !!(handle.classList && handle.classList.contains('chk'));
     dragCtx = {
       kind: kind, container: container, itemSel: itemSel, keyAttr: dragKeyAttr(kind),
-      item: item, pid: e.pointerId, startY: e.clientY, moved: false,
-      scroller: closestScroller(container)
+      item: item, pid: e.pointerId, startX: e.clientX, startY: e.clientY, moved: false,
+      fromChk: fromChk, scroller: closestScroller(container)
     };
-    item.classList.add('dragging');
+    if (!fromChk) item.classList.add('dragging');
     document.body.classList.add('dragging-order');
     window.addEventListener('pointermove', onDragPointerMove, { passive: false });
     window.addEventListener('pointerup', onDragPointerUp);
@@ -2136,7 +2194,11 @@
     if (c.pid !== undefined && e.pointerId !== undefined && e.pointerId !== c.pid) return;
     if (e.cancelable) e.preventDefault();
     const y = e.clientY;
-    if (Math.abs(y - c.startY) > 5) c.moved = true;
+    if (!c.moved && Math.hypot(e.clientX - c.startX, y - c.startY) >= 6) {
+      c.moved = true;
+      if (c.fromChk) c.item.classList.add('dragging');
+    }
+    if (!c.moved) return;
     if (c.scroller) {
       const sr = c.scroller.getBoundingClientRect();
       if (y < sr.top + 36) c.scroller.scrollTop -= 12;
@@ -2165,6 +2227,15 @@
     window.removeEventListener('pointercancel', onDragPointerUp);
     if (c.item && c.item.classList) c.item.classList.remove('dragging');
     document.body.classList.remove('dragging-order');
+    if (c.fromChk) {
+      // 끌었든 톡 눌렀든 뒤따르는 click 이 중복 동작하지 않게 막는다
+      packSuppressClickUntil = Date.now() + 700;
+      if (!c.moved) {
+        const t = trip();
+        if (t) S.togglePacking(t, c.item.getAttribute('data-id'));
+        return;
+      }
+    }
     if (!c.moved) return;
     const nodes = Array.from(c.container.children).filter((n) => n.matches && n.matches(c.itemSel));
     const keys = nodes.map((n) => n.getAttribute(c.keyAttr)).filter(Boolean);
@@ -2189,6 +2260,16 @@
     if (dragBound) return;
     dragBound = true;
     document.addEventListener('pointerdown', onDragPointerDown, { passive: false });
+    // 짐 체크박스: 포인터 업에서 토글/순서를 직접 처리하므로 그 뒤에 오는 click 은 잠깐 무시한다 (키보드 click 은 통과)
+    document.addEventListener('click', (e) => {
+      if (Date.now() > packSuppressClickUntil) return;
+      const chk = e.target && e.target.closest ? e.target.closest('.chk[data-drag="packing"]') : null;
+      if (!chk) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+      packSuppressClickUntil = 0;
+    }, true);
   }
 
   /* v1.1.1 — 경비 날짜 교차 필터(칩 안의 투명 <select> 를 고르면 바로 다시 그린다)

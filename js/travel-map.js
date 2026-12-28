@@ -218,10 +218,38 @@
   }
 
   /* ========================================================== 핀 모델 */
-  function makeItemPin(it, date, num, isUnd) {
+  /* v1.1.8 — 숙소 동선 규칙 (어른·아이 모드 공통)
+     · 첫날: 일정들 → 🏨 숙소 (시작 X · 끝 O)
+     · 중간 날: 🏨 숙소 → 일정들 → 🏨 숙소 (시작 O · 끝 O)
+     · 마지막 날: 🏨 숙소 → 일정들 (시작 O · 끝 X)
+     · 당일치기(첫날=마지막 날): 시작 X · 끝 X */
+  function dayStayPlan(t, d) {
+    const days = (t && t.days) || [];
+    const i = days.indexOf(d);
+    const first = i <= 0;
+    const last = i === days.length - 1;
+    return { first: first, last: last, startStay: !first, endStay: !last };
+  }
+  /* 이름에 '숙소'가 들어가거나 이모지가 🏨 인 일정은 좌표가 비어 있을 때 그날 숙소 좌표를 그대로 사용 */
+  function isStayLikeItem(it) {
+    if (!it) return false;
+    const em = String(it.emoji || '');
+    return em.indexOf('🏨') >= 0 || String(it.place || '').indexOf('숙소') >= 0;
+  }
+  function itemCoord(it, date, t) {
+    const c = coordOf(it);
+    if (c) return c;
+    if (date && date !== UND && t && isStayLikeItem(it)) {
+      const stay = S.stayForDate(t, date);
+      const sc = coordOf(stay);
+      if (sc) return sc;
+    }
+    return null;
+  }
+  function makeItemPin(it, date, num, isUnd, t) {
     return {
       key: 'it:' + it.id, type: 'item', item: it, date: date, num: isUnd ? null : num,
-      kind: isUnd ? 'und' : 'item', coord: coordOf(it), label: shortLabel(it.place, 11),
+      kind: isUnd ? 'und' : 'item', coord: itemCoord(it, date, t), label: shortLabel(it.place, 11),
       title: it.place || '장소', time: it.time || ''
     };
   }
@@ -246,36 +274,44 @@
       t.days.forEach((d) => {
         const chain = [];
         const stay = S.stayForDate(t, d);
+        const plan = dayStayPlan(t, d);
+        let sp = null;
         if (stay) {
-          const sp = pins.find((p) => p.type === 'stay' && p.stay.id === stay.id);
-          if (sp) chain.push(sp);
+          sp = pins.find((p) => p.type === 'stay' && p.stay.id === stay.id);
+          if (!sp) { sp = makeStayPin(stay, null, true); pins.push(sp); }
+          if (plan.startStay) chain.push(sp);
         }
         datedItems(t, d).forEach((it, i) => {
-          const p = makeItemPin(it, d, i + 1, false);
+          const p = makeItemPin(it, d, i + 1, false, t);
           pins.push(p); chain.push(p);
         });
+        if (sp && plan.endStay) chain.push(sp);
         if (chain.length) routes.push(chain);
       });
       return { pins: pins, routes: routes };
     }
     if (st.day === UND) {
-      S.dayItems(t, UND).forEach((it) => pins.push(makeItemPin(it, UND, null, true)));
+      S.dayItems(t, UND).forEach((it) => pins.push(makeItemPin(it, UND, null, true, t)));
       return { pins: pins, routes: routes };
     }
     const d = st.day;
-    const chain = [];
     const stay = S.stayForDate(t, d);
+    const plan = dayStayPlan(t, d);
+    const chain = [];
+    let sp = null;
     if (stay) {
-      const sp = makeStayPin(stay, d, false);
-      pins.push(sp); chain.push(sp);
+      sp = makeStayPin(stay, d, false);
+      pins.push(sp);
+      if (plan.startStay) chain.push(sp);
     }
     datedItems(t, d).forEach((it, i) => {
-      const p = makeItemPin(it, d, i + 1, false);
+      const p = makeItemPin(it, d, i + 1, false, t);
       pins.push(p); chain.push(p);
     });
+    if (sp && plan.endStay) chain.push(sp);
     if (chain.length) routes.push(chain);
     if (st.view === 'plus' && !kid) {
-      S.dayItems(t, UND).forEach((it) => pins.push(makeItemPin(it, UND, null, true)));
+      S.dayItems(t, UND).forEach((it) => pins.push(makeItemPin(it, UND, null, true, t)));
     }
     return { pins: pins, routes: routes };
   }
@@ -427,20 +463,29 @@
     const stay = S.stayForDate(t, date);
     const items = datedItems(t, date);
     if (!stay && !items.length) return '';
-    const parts = [];
-    if (stay) {
-      const key = 'stay:' + stay.id;
-      const on = key === state.selectedKey;
-      parts.push('<button class="ps-stop hotel' + (on ? ' on' : '') + '" type="button" data-ftm-sel="' + esc(key) + '"><span class="em" aria-hidden="true">🏨</span><span>숙소</span></button>');
-    }
-    items.forEach((it, i) => {
+    // v1.1.8 — 순서 칩도 숙소 동선 규칙을 그대로 따른다 (첫날: 일정→숙소 · 중간날: 숙소→일정→숙소 · 마지막날: 숙소→일정)
+    const plan = dayStayPlan(t, date);
+    const stayKey = stay ? 'stay:' + stay.id : '';
+    const stayBtn = stay
+      ? '<button class="ps-stop hotel' + (stayKey === state.selectedKey ? ' on' : '') + '" type="button" data-ftm-sel="' + esc(stayKey) + '"><span class="em" aria-hidden="true">🏨</span><span>숙소</span></button>'
+      : '';
+    const itemBtns = items.map((it, i) => {
       const key = 'it:' + it.id;
       const on = key === state.selectedKey;
-      parts.push('<span class="ps-pair"><span class="ps-arr" aria-hidden="true">→</span><button class="ps-stop' + (on ? ' on' : '') + '" type="button" data-ftm-sel="' + esc(key) + '"><i>' + (i + 1) + '</i><span>' + esc(shortLabel(it.place, 8)) + '</span></button></span>');
+      return '<button class="ps-stop' + (on ? ' on' : '') + '" type="button" data-ftm-sel="' + esc(key) + '"><i>' + (i + 1) + '</i><span>' + esc(shortLabel(it.place, 8)) + '</span></button>';
     });
+    const seq = [];
+    if (stay && plan.startStay) seq.push(stayBtn);
+    itemBtns.forEach((b) => seq.push(b));
+    if (stay && plan.endStay) seq.push(stayBtn);
+    const parts = seq.map((b, k) => (k === 0 ? b : '<span class="ps-pair"><span class="ps-arr" aria-hidden="true">→</span>' + b + '</span>'));
     const subParts = [];
     if (state.view === 'all') subParts.push(S.dateWithWeek(date));
-    if (stay) subParts.push('숙소 출발');
+    if (stay) {
+      if (plan.startStay && plan.endStay) subParts.push('숙소 출발·도착');
+      else if (plan.startStay) subParts.push('숙소 출발');
+      else if (plan.endStay) subParts.push('숙소 도착');
+    }
     subParts.push(items.length + '곳');
     return '<div class="ps-order"><div class="ps-order-h"><b>오늘 순서</b><span>' + esc(subParts.join(' · ')) + '</span></div><div class="ps-chain">' + parts.join('') + '</div></div>';
   }
