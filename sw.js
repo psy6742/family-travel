@@ -1,4 +1,4 @@
-/* 우리 가족 여행 기록 — 오프라인에서도 열리는 PWA 서비스 워커 (v1.1.5)
+/* 우리 가족 여행 기록 — 오프라인에서도 열리는 PWA 서비스 워커 (v1.1.6)
    · 글꼴(Gowun Dodum) · 아이콘 · 지도 SVG(대한민국 중심 세계지도 · 시·군·구 우리나라 지도) · 엽서/캡쳐 · 모든 CSS/JS 를 한 번에 캐시한다
    · 페이지는 네트워크 우선(오프라인이면 캐시), 정적 파일은 캐시 우선
    · activate 는 family-travel- 접두사의 옛 캐시만 지운다 (다른 앱 캐시 보호)
@@ -14,8 +14,11 @@
      · API 키 오류가 아닌 HTTP 400 에서 thinkingConfig → responseSchema → responseMimeType 순으로 빼며 최대 3회 재시도
    · v1.1.5: 쇼핑 캡처 구글 드라이브 자동 백업·자동 복원(기존 photo_upload/photo_get 재사용 · Apps Script 재배포 불필요)
      · 경비·짐·쇼핑 가로 칩 줄(.chips-scroll) scrollLeft 유지(같은 탭 안 재렌더) · ✨ 추천 일정(조건 시트 → 결과 → 선택 추가)
-     · 쇼핑 상품 수정 창의 📷 캡처 다시 붙이기 */
-const CACHE = 'family-travel-v1.1.5';
+     · 쇼핑 상품 수정 창의 📷 캡처 다시 붙이기
+   · v1.1.6: 쇼핑 캡처 드라이브 복원을 최대 4장 동시 워커 풀로 + 1장 받을 때마다 즉시 화면 표시(onProgress)
+     · ✨ 추천 일정 조건·결과·체크 상태 localStorage(ft_rec_last:<tripId>) 자동 저장·복원 + 버튼 배지
+     · 📌 미정(날짜 미정 가고 싶은 곳) 왼쪽 고정 칩 · 카드 날짜로 옮기기 ▾ · 추천 결과 미정으로 담기 · 아이 모드 미정 제외 */
+const CACHE = 'family-travel-v1.1.6';
 const CORE = [
   './',
   './index.html',

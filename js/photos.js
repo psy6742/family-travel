@@ -18,6 +18,7 @@
   const thumbCache = new Map();   // id → dataUrl
   const captureCache = new Map(); // id → dataUrl
   const openUrls = new Set();
+  /* v1.1.6 — 쇼핑 캡처 드라이브 복원을 4장 동시 워커 풀로 + 1장 받을 때마다 onProgress 즉시 표시 */
   /* v1.1.5 — 쇼핑 캡처 구글 드라이브 자동 백업 · 자동 복원 (가족 사진과 같은 내 드라이브 「피클_가족여행_백업/사진」 폴더)
      · 캡처가 IndexedDB 에서 사라져도 상품 객체의 captureDriveId 로 조용히 다시 받아 온다
      · Apps Script 의 기존 photo_upload / photo_get 범용 action 을 그대로 재사용한다 (재배포 불필요)
@@ -283,11 +284,16 @@
     }
   }
 
-  /** IndexedDB 가 비어 사라진 캡처를 개인 드라이브(captureDriveId)에서 조용히 다시 받아 온다 */
-  async function restoreCaptures(trip) {
+  /** IndexedDB 가 비어 사라진 캡처를 개인 드라이브(captureDriveId)에서 조용히 다시 받아 온다
+      v1.1.6 — 최대 4장 동시(워커 풀)로 받고, 1장 성공할 때마다 opts.onProgress(restored, total) 로 바로 알린다 */
+  async function restoreCaptures(trip, opts) {
     if (!trip || !driveReady()) return 0;
+    const o = opts || {};
+    const concurrency = Math.max(1, Math.min(8, Number(o.concurrency) > 0 ? Number(o.concurrency) : 4));
     let restored = 0;
     const list = (trip.shopping || []).slice();
+    const jobs = [];
+    const seen = new Set();
     for (let i = 0; i < list.length; i++) {
       const s = list[i];
       if (!s) continue;
@@ -298,30 +304,56 @@
       }
       const driveId = s.captureDriveId || '';
       if (!driveId) continue; // 드라이브 사본도 없다 (다시 붙이기 필요)
-      let job = restoreInFlight.get(driveId);
-      if (!job) {
-        job = (async () => {
+      if (seen.has(driveId)) continue; // 같은 드라이브 파일은 한 번만 받는다
+      seen.add(driveId);
+      jobs.push({ s: s, capId0: capId0, driveId: driveId });
+    }
+    const total = jobs.length;
+    if (!total) return 0;
+    async function fetchOne(job) {
+      let promise = restoreInFlight.get(job.driveId);
+      if (!promise) {
+        promise = (async () => {
           try {
-            const data = await FT.Sync.getJson({ action: 'photo_get', fileId: driveId }, 60000);
+            const data = await FT.Sync.getJson({ action: 'photo_get', fileId: job.driveId }, 60000);
             if (!data || !data.dataBase64) return false;
             const mime = data.mime || 'image/jpeg';
             const dataUrl = 'data:' + mime + ';base64,' + data.dataBase64;
-            const id = capId0 || ('cap_drive_' + String(driveId).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24));
-            await putCapture(id, dataUrl, trip.id, { skipUpload: true, trip: trip, driveFileId: driveId });
+            const id = job.capId0 || ('cap_drive_' + String(job.driveId).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24));
+            await putCapture(id, dataUrl, trip.id, { skipUpload: true, trip: trip, driveFileId: job.driveId });
             return id;
           } catch (e) { return false; }
         })();
-        restoreInFlight.set(driveId, job);
+        restoreInFlight.set(job.driveId, promise);
       }
-      const gotId = await job;
-      restoreInFlight.delete(driveId);
+      let gotId = false;
+      try { gotId = await promise; } finally { restoreInFlight.delete(job.driveId); }
       if (gotId) {
-        restored++;
-        if (!capId0 && FT.Store && FT.Store.updateShopping) {
-          try { FT.Store.updateShopping(trip, s.id, { captureId: gotId, captureSrc: null }); } catch (e) { /* ignore */ }
+        if (!job.capId0 && FT.Store && FT.Store.updateShopping) {
+          try { FT.Store.updateShopping(trip, job.s.id, { captureId: gotId, captureSrc: null }); } catch (e) { /* ignore */ }
+        }
+        return true;
+      }
+      return false;
+    }
+    let cursor = 0;
+    async function worker() {
+      while (true) {
+        const idx = cursor++;
+        if (idx >= total) return;
+        const got = await fetchOne(jobs[idx]);
+        if (got) {
+          restored++;
+          if (typeof o.onProgress === 'function') {
+            try { o.onProgress(restored, total); } catch (e) { /* 콜백 오류로 복원이 멈추지 않게 */ }
+          }
         }
       }
     }
+    const workers = [];
+    const n = Math.min(concurrency, total);
+    for (let k = 0; k < n; k++) workers.push(worker());
+    await Promise.all(workers);
     return restored;
   }
 
@@ -355,12 +387,11 @@
     for (let i = 0; i < ids.length; i++) await getThumb(ids[i]);
     const caps = (trip.shopping || []).map((s) => s.captureId).filter(Boolean);
     for (let i = 0; i < caps.length; i++) await getCapture(caps[i]);
-    // v1.1.5 — 화면을 먼저 그린 뒤, 사라진 캡처를 드라이브에서 조용히 자동 복원하고 복원되는 대로 다시 그린다
+    // v1.1.6 — 화면을 먼저 그린 뒤, 사라진 캡처를 드라이브에서 최대 4장 동시로 조용히 자동 복원하고
+    //         1장 성공할 때마다 즉시 다시 그린다 (기존 탭·.chips-scroll 스크롤 위치는 app.js render() 가 지켜 준다)
     if (driveReady()) {
-      restoreCaptures(trip).then((n) => {
-        if (n > 0 && FT.App && FT.App.render) FT.App.render();
-        return backupMissingCaptures(trip);
-      }).catch(() => { /* 조용히 */ });
+      const onRestored = () => { if (FT.App && typeof FT.App.render === 'function') { try { FT.App.render(); } catch (e) { /* ignore */ } } };
+      restoreCaptures(trip, { concurrency: 4, onProgress: onRestored }).then(() => backupMissingCaptures(trip)).catch(() => { /* 조용히 */ });
     }
   }
   /** 이 여행에 남아 있는 사진·캡쳐(IndexedDB) 전부 지우기 (여행 삭제용) */

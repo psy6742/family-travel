@@ -47,6 +47,11 @@
   function dateOptions(t, selected) {
     return t.days.map((d) => '<option value="' + d + '"' + (d === selected ? ' selected' : '') + '>' + S.dateWithWeek(d) + '</option>').join('');
   }
+  /* v1.1.6 — 일정 추가/수정 모달 날짜 선택: 여행 날짜들 + 📌 미정 (가고 싶은 곳) */
+  function itemDateOptions(t, selected) {
+    return dateOptions(t, selected) +
+      '<option value="' + S.UNDECIDED + '"' + (selected === S.UNDECIDED ? ' selected' : '') + '>📌 미정 (가고 싶은 곳)</option>';
+  }
   /* v1.0.2 — 경비 날짜: 여행 전 → 날짜순 → 여행 후 */
   function expenseDateOptions(t, selected) {
     return '<option value="' + S.EXP_BEFORE + '"' + (selected === S.EXP_BEFORE ? ' selected' : '') + '>여행 전</option>' +
@@ -93,7 +98,8 @@
   }
 
   /* ========================================================== ① 일정 */
-  function itemCard(t, it) {
+  function itemCard(t, it, opts) {
+    const undecided = !!(opts && opts.undecided);
     const photos = (it.photoIds || []).map((id) => t.photos[id]).filter(Boolean);
     const thumbs = photos.slice(0, 3).map((p) => {
       const src = photoSrc(p);
@@ -102,7 +108,8 @@
     }).join('');
     const more = photos.length > 3
       ? '<button class="more-th" type="button" data-act="open-photo" data-item="' + it.id + '" data-photo="' + photos[3].id + '">+' + (photos.length - 3) + '</button>' : '';
-    const time = it.time ? '<span class="time">' + esc(it.time) + '</span>' : '<span class="time none">시간 미정</span>';
+    // v1.1.6 — 📌 미정 카드에서는 시간이 비어 있으면 '시간 미정' 알약을 생략해 장소 이름을 더 넓게 보여 준다
+    const time = it.time ? '<span class="time">' + esc(it.time) + '</span>' : (undecided ? '' : '<span class="time none">시간 미정</span>');
     const link = S.mapLinkFor(it);
     const hasPhotos = photos.length > 0;
     // v1.0.2 — 사진이 0장이면 썸네일 줄을 통째로 숨기고, 구글맵 왼쪽에 작은 📷 알약 버튼만 둔다
@@ -115,13 +122,23 @@
       : '';
     // v1.1 — ≡ 핸들을 끌어 이 날 일정 순서를 바꾼다
     const handle = '<span class="drag-handle" data-act="drag-handle" data-drag="items" data-id="' + it.id + '" role="button" aria-label="드래그해서 순서 바꾸기" title="드래그해서 순서 바꾸기">≡</span>';
-    return '<article class="icard" data-act="edit-item" data-id="' + it.id + '">' +
+    // v1.1.6 — 📌 미정 카드: 원하는 날짜로 한 번에 옮기기 (네이티브 <select> 가 덮인 버튼 · 카드 클릭=일정 고치기와 겹치지 않게 data-native)
+    const moveRow = undecided
+      ? '<div class="move-row"><label class="move-date" data-native="1">' +
+          '<span class="move-ico" aria-hidden="true">📅</span><span class="move-label">날짜로 옮기기</span><span class="move-chev" aria-hidden="true">▾</span>' +
+          '<select class="move-date-sel" data-item="' + esc(it.id) + '" aria-label="' + esc(it.place + ' 날짜로 옮기기') + '">' +
+            '<option value="" selected disabled>날짜 고르기</option>' +
+            t.days.map((d) => '<option value="' + d + '">' + S.dateWithWeek(d) + '</option>').join('') +
+          '</select></label></div>'
+      : '';
+    return '<article class="icard' + (undecided ? ' undecided-card' : '') + '" data-act="edit-item" data-id="' + it.id + '">' +
       '<div class="icard-top">' + handle + time +
         '<div class="icard-ttl"><h3>' + esc(it.place) + '</h3>' + (it.memo ? '<p class="icard-sub">' + esc(it.memo) + '</p>' : '') + '</div>' +
         camBtn +
         '<a class="mapbtn" href="' + esc(link) + '" target="_blank" rel="noopener">📍 구글맵</a>' +
       '</div>' +
       photoRow +
+      moveRow +
       '</article>';
   }
 
@@ -151,24 +168,42 @@
 
   function tabRoute(t) {
     const day = ui().day;
+    const undecided = day === S.UNDECIDED;
     const items = S.dayItems(t, day);
-    const cls = t.days.length > 8 ? 'dates many' : 'dates';
+    const undCount = S.dayItems(t, S.UNDECIDED).length;
+    // v1.1.6 — 날짜 줄: 맨 왼쪽 고정 [📌 미정] + 가운데 날짜 칩만 가로 스크롤 (경비·짐·쇼핑 [전체] 고정 패턴과 통일)
+    const pinChip = '<button class="dchip pin-chip' + (undecided ? ' on' : '') + '" type="button" data-act="pick-day" data-date="' + S.UNDECIDED + '" id="undecidedChip" aria-label="미정 · 날짜 미정 가고 싶은 곳"><b>📌 미정</b><span>' + (undCount ? undCount + '곳' : '가고 싶은 곳') + '</span></button>';
     const chips = t.days.map((d) => '<button class="dchip' + (d === day ? ' on' : '') + '" type="button" data-act="pick-day" data-date="' + d + '"><b>' + S.shortDate(d) + '</b><span>' + S.weekdayOf(d) + '</span></button>').join('');
-    const label = (t.dayLabels && t.dayLabels[day]) || '';
-    const head = '<div class="day-head"><h2>' + S.dateWithWeek(day) +
-      ' <button class="day-tag' + (label ? '' : ' empty') + '" type="button" data-act="edit-day-label" aria-label="이 날의 이름 정하기">' + esc(label || '＋ 이름 붙이기') + '</button></h2>' +
-      '<div class="day-tools"><span class="day-sum">일정 ' + items.length + '곳</span>' +
-      '<button class="day-swap" type="button" data-act="swap-day" aria-label="다른 날과 맞바꾸기" title="하루 일정 통째로 맞바꾸기">⇄</button></div></div>';
-    const stayBar = stayBarHTML(t, day, S.stayForDate(t, day));
-    const cards = items.length
-      ? '<section class="icards" aria-label="' + esc(S.dateWithWeek(day)) + ' 일정">' + items.map((it) => itemCard(t, it)).join('') + '</section>'
-      : '<div class="empty-day"><div class="ed-ico">🗺️</div><b>이 날 일정이 아직 없어요</b><span>위의 ＋ 일정 추가로 하나씩 넣거나,<br>붙여 넣기로 한 번에 넣어 보세요.</span></div>';
+    const chipsBar = '<div class="dates-bar" role="tablist" aria-label="날짜">' + pinChip +
+      '<div class="chips-scroll dates-scroll" role="presentation">' + chips + '</div></div>';
+    let head;
+    if (undecided) {
+      head = '<div class="day-head"><h2>📌 미정 <span class="day-note">가고 싶은 곳 · 식당 · 카페</span></h2>' +
+        '<div class="day-tools"><span class="day-sum">' + items.length + '곳</span></div></div>';
+    } else {
+      const label = (t.dayLabels && t.dayLabels[day]) || '';
+      head = '<div class="day-head"><h2>' + S.dateWithWeek(day) +
+        ' <button class="day-tag' + (label ? '' : ' empty') + '" type="button" data-act="edit-day-label" aria-label="이 날의 이름 정하기">' + esc(label || '＋ 이름 붙이기') + '</button></h2>' +
+        '<div class="day-tools"><span class="day-sum">일정 ' + items.length + '곳</span>' +
+        '<button class="day-swap" type="button" data-act="swap-day" aria-label="다른 날과 맞바꾸기" title="하루 일정 통째로 맞바꾸기">⇄</button></div></div>';
+    }
+    const stayBar = undecided ? '' : stayBarHTML(t, day, S.stayForDate(t, day));
+    let cards;
+    if (items.length) {
+      cards = '<section class="icards" aria-label="' + esc(undecided ? '📌 미정' : S.dateWithWeek(day)) + ' 일정">' + items.map((it) => itemCard(t, it, undecided ? { undecided: true } : null)).join('') + '</section>';
+    } else if (undecided) {
+      cards = '<div class="empty-day"><div class="ed-ico">📌</div><b>날짜를 아직 정하지 않은 곳이 없어요</b><span>가고 싶은 식당 · 카페 · 장소를<br>여기에 먼저 모아 두고, 나중에 날짜로 옮겨요.</span></div>';
+    } else {
+      cards = '<div class="empty-day"><div class="ed-ico">🗺️</div><b>이 날 일정이 아직 없어요</b><span>위의 ＋ 일정 추가로 하나씩 넣거나,<br>붙여 넣기로 한 번에 넣어 보세요.</span></div>';
+    }
+    const savedRec = recLoad(t);
+    const recSavedN = savedRec ? recCountSaved(savedRec) : 0;
     const quick = '<div class="quickbar three">' +
       '<button class="qbtn main" type="button" data-act="add-item">＋ 일정 추가</button>' +
       '<button class="qbtn alt" type="button" data-act="paste-schedule">붙여 넣기</button>' +
-      '<button class="qbtn rec" type="button" data-act="recommend-open">✨ 추천 일정</button>' +
+      '<button class="qbtn rec" type="button" data-act="recommend-open">✨ 추천 일정' + (recSavedN ? '<span class="rec-badge" aria-label="저장된 추천 ' + recSavedN + '개">' + recSavedN + '</span>' : '') + '</button>' +
       '</div>';
-    return '<div class="' + cls + '" role="tablist" aria-label="날짜">' + chips + '</div>' + quick + head + stayBar + cards;
+    return chipsBar + quick + head + stayBar + cards;
   }
 
   /* ========================================================== ② 경비 */
@@ -531,12 +566,13 @@
     const it = itemId ? t.itinerary.find((x) => x.id === itemId) : null;
     const editing = !!it;
     const base = it || { date: ui().day, time: '', place: '', memo: '', mapUrl: '' };
+    const startLabel = base.date === S.UNDECIDED ? '📌 미정' : S.dateWithWeek(base.date);
     const sh = FT.UI.openSheet({
-      kicker: editing ? '✎ 일정 고치기' : '＋ ' + S.dateWithWeek(ui().day) + ' 일정',
+      kicker: editing ? '✎ 일정 고치기' : '＋ ' + startLabel + ' 일정',
       title: editing ? '일정 고치기' : '일정 추가',
       body: '' +
         '<div class="row2">' +
-          '<label class="field"><span>날짜</span><select class="input" id="itDate">' + dateOptions(t, base.date) + '</select></label>' +
+          '<label class="field"><span>날짜</span><select class="input" id="itDate">' + itemDateOptions(t, base.date) + '</select></label>' +
           '<label class="field"><span>시간 (선택)</span><input class="input" id="itTime" inputmode="numeric" placeholder="830 · 14 · 2시" value="' + esc(base.time || '') + '"></label>' +
         '</div>' +
         '<label class="field"><span>장소 이름 (필수)</span><input class="input" id="itPlace" maxlength="50" placeholder="예: 나리타공항 도착" value="' + esc(base.place || '') + '"></label>' +
@@ -584,11 +620,11 @@
       S.addItinerary(t, [data]);
       if (closeAfter) {
         sh.close();
-        FT.UI.toast('일정을 추가했어요');
+        FT.UI.toast(data.date === S.UNDECIDED ? '📌 미정에 담았어요' : '일정을 추가했어요');
       } else {
         // 계속 추가 — 날짜는 유지하고 입력 칸만 비워 바로 다음 일정을 적을 수 있게
         $('#itPlace').value = ''; $('#itTime').value = ''; $('#itMemo').value = ''; $('#itMap').value = '';
-        FT.UI.toast('추가했어요!');
+        FT.UI.toast(data.date === S.UNDECIDED ? '📌 미정에 담았어요!' : '추가했어요!');
         try { $('#itPlace').focus(); } catch (e) { /* ignore */ }
       }
     }
@@ -662,7 +698,7 @@
 
     $('#pastePreview').addEventListener('click', () => {
       const text = $('#pasteText').value;
-      const out = FT.Parser.parseSchedule(text, { days: t.days, defaultDate: ui().day });
+      const out = FT.Parser.parseSchedule(text, { days: t.days, defaultDate: ui().day === S.UNDECIDED ? t.days[0] : ui().day });
       pv = out.rows.map((r) => ({ on: true, date: r.date, time: r.time, place: r.place, memo: r.memo, notes: r.notes }));
       pv.notes = out.notes;
       renderPreview();
@@ -707,6 +743,8 @@
         if (!rows.length) { FT.UI.toast('저장할 일정이 없어요'); return; }
         const added = S.addItinerary(t, rows);
         sh.close();
+        // 📌 미정 화면에서 붙여 넣었으면 첫 번째로 넣은 날짜 화면으로 옮겨 결과를 보여 준다
+        if (added.length && ui().day === S.UNDECIDED) { ui().day = added[0].date; FT.App.render(); }
         FT.UI.toast(added.length + '개 일정을 넣었어요');
         return;
       }
@@ -860,7 +898,17 @@
       const v = el.getAttribute('data-v');
       S.updateShopping(t, s.id, { vote: s.vote === v ? null : v });
     },
-    'recommend-open': function () { openRecommendConditions(trip(), null, ''); },
+    'recommend-open': function () {
+      const t = trip();
+      if (!t) return;
+      // v1.1.6 — 저장해 둔 추천 결과가 있으면 조건 화면을 건너뛰고 방금 보던 결과·체크 상태 그대로 바로 복원
+      const saved = recLoad(t);
+      if (saved) {
+        openRecommendResults(t, { groups: saved.groups }, recRestoreCond(saved, t), Number(saved.excludedCount) || 0, { selectedIdxs: saved.checked });
+        return;
+      }
+      openRecommendConditions(t, null, '');
+    },
     'receipt-capture': function () { receiptCapture(); },
     'shopping-capture': function () { shoppingCapture(); }
   });
@@ -1629,7 +1677,10 @@
     });
     (t.itinerary || []).forEach((it) => {
       const place = String(it.place || '').trim();
-      if (place && (t.days || []).indexOf(it.date) < 0) out.push({ date: it.date || '', time: it.time || '', place: place });
+      if (!place) return;
+      // v1.1.6 — 📌 미정에 담아 둔 곳도 '이미 가고 싶어 하는 곳'이니 '미정'으로 중복 제외 목록에 포함
+      if (S.isUndecided(it)) { out.push({ date: '미정', time: it.time || '', place: place }); return; }
+      if ((t.days || []).indexOf(it.date) < 0) out.push({ date: it.date || '', time: it.time || '', place: place });
     });
     return out;
   }
@@ -1676,6 +1727,46 @@
     if (status === 400 || status === 403) return (e && e.message) || 'Gemini API 키를 확인해 주세요.';
     if (code === 'NETWORK') return '인터넷에 연결하지 못했어요. 연결을 확인해 주세요.';
     return (e && e.message) ? e.message : '추천 일정을 받지 못했어요. 잠시 뒤 다시 해 보세요.';
+  }
+
+  /* v1.1.6 — ✨ 추천 일정 조건 · 추천 결과 · 체크 상태를 여행별 localStorage 에 자동 저장/복원
+     · 구글맵 앱에 갔다 와 삼성 인터넷이 탭을 새로고침해도 ✨ 추천 일정 을 누르면 보던 결과가 그대로 다시 뜬다
+     · 키: ft_rec_last:<tripId> · 일정에 담아 비우면 지운다 → 다음엔 조건 화면부터 */
+  const REC_KEY_PREFIX = 'ft_rec_last:';
+  function recStoreKey(t) { return REC_KEY_PREFIX + String((t && t.id) || 'none'); }
+  function recCountSaved(o) {
+    if (!o || !Array.isArray(o.groups)) return 0;
+    let n = 0;
+    o.groups.forEach((g) => { if (g && Array.isArray(g.items)) n += g.items.length; });
+    return n;
+  }
+  function recLoad(t) {
+    if (!t) return null;
+    try {
+      const raw = localStorage.getItem(recStoreKey(t));
+      if (!raw) return null;
+      const o = JSON.parse(raw);
+      if (!o || o.v !== 1 || !Array.isArray(o.groups)) return null;
+      if (!recCountSaved(o)) return null;
+      return o;
+    } catch (e) { return null; }
+  }
+  function recSave(t, payload) {
+    if (!t) return;
+    try { localStorage.setItem(recStoreKey(t), JSON.stringify(payload)); } catch (e) { /* 저장 못 해도 동작 */ }
+  }
+  function recClear(t) {
+    if (!t) return;
+    try { localStorage.removeItem(recStoreKey(t)); } catch (e) { /* ignore */ }
+  }
+  function recRestoreCond(saved, t) {
+    const c = (saved && saved.cond) || {};
+    return {
+      region: c.region || '', when: c.when || '', period: c.period || '',
+      themes: Array.isArray(c.themes) ? c.themes.slice() : [],
+      includeExisting: c.includeExisting !== undefined ? !!c.includeExisting : !!c.useExisting,
+      memo: c.memo || '', tripId: (t && t.id) || c.tripId || ''
+    };
   }
 
   function openRecommendConditions(t, preset, bannerText) {
@@ -1828,6 +1919,8 @@
       openRecommendResults(t, res, st, st.includeExisting ? recExistingLines(t).length : 0);
       return;
     }
+    // v1.1.6 — 새 추천 결과가 0개면 예전에 저장해 둔 결과도 비운다 (다음에 ✨ 을 누르면 조건 화면부터)
+    if (res) recClear(t);
     let msg;
     if (error) { const d = captureDiag(error, started); msg = '[' + d.prefix + '] ' + recommendErrText(error); }
     else msg = '추천 일정을 찾지 못했어요. 조건을 조금 바꿔 다시 해 보세요.';
@@ -1835,12 +1928,16 @@
     openRecommendConditions(t, st, msg);
   }
 
-  function openRecommendResults(t, res, st, excludedCount) {
+  function openRecommendResults(t, res, st, excludedCount, opts) {
+    const o = opts || {};
+    const restoreSel = Array.isArray(o.selectedIdxs) ? o.selectedIdxs : null;
+    const selSet = restoreSel ? new Set(restoreSel.map((x) => Number(x))) : null;
     const items = [];
     const groups = res.groups.map((g) => {
       const gi = { date: g.date, part: g.part, slot: g.slot, items: [] };
       (g.items || []).forEach((it) => {
-        const rec = { date: g.date, part: g.part, time: it.time || '', place: it.place, category: it.category || '추천', tip: it.tip || '', selected: true, idx: items.length };
+        const idx = items.length;
+        const rec = { date: g.date, part: g.part, time: it.time || '', place: it.place, category: it.category || '추천', tip: it.tip || '', selected: selSet ? selSet.has(idx) : true, idx: idx };
         gi.items.push(rec); items.push(rec);
       });
       return gi;
@@ -1852,8 +1949,8 @@
         '<span class="rc-slot">' + esc(g.slot || '빈 시간') + '</span><span class="rc-n">추천 ' + g.items.length + '곳</span></div>';
       const cards = g.items.map((it) => {
         const href = S.mapsSearchLink([it.place, recShortRegion(st.region)].filter(Boolean).join(' '));
-        return '<article class="rc-card on" data-i="' + it.idx + '">' +
-          '<button class="rc-check" type="button" role="checkbox" aria-checked="true" aria-label="' + esc(it.place + ' 선택') + '"><span>✓</span></button>' +
+        return '<article class="rc-card' + (it.selected ? ' on' : '') + '" data-i="' + it.idx + '">' +
+          '<button class="rc-check" type="button" role="checkbox" aria-checked="' + (it.selected ? 'true' : 'false') + '" aria-label="' + esc(it.place + ' 선택') + '"><span>✓</span></button>' +
           '<div class="rc-body">' +
             '<div class="rc-line1">' + (it.time ? '<span class="rc-time">' + esc(it.time) + '</span>' : '') + '<span class="rc-place">' + esc(it.place) + '</span></div>' +
             '<div class="rc-line2"><span class="rc-cat">' + esc(it.category) + '</span>' + (it.tip ? '<span class="rc-tip">' + esc(it.tip) + '</span>' : '') + '</div>' +
@@ -1864,6 +1961,7 @@
       return '<section class="rc-day">' + head + cards + '</section>';
     }).join('');
     const badgeText = excludedCount > 0 ? '기존 ' + excludedCount + '개 제외됨' : '기존 일정 미참고';
+    const initSel = items.filter((x) => x.selected).length;
     const body = '' +
       '<div class="rc-sum">' +
         '<div class="rc-sum-line">' + esc(sumLine) + '</div>' +
@@ -1875,11 +1973,37 @@
       '<div class="rc-groups" id="rcGroups">' + groupsHTML + '</div>' +
       '<p class="rc-note">영업시간·휴무일은 <b>📍 구글맵</b>에서 한 번 확인해 주세요</p>' +
       '<div class="rc-foot">' +
-        '<button type="button" class="btn ghost rc-all" id="rcAll">전체 선택/해제</button>' +
-        '<button type="button" class="btn primary rc-add" id="rcAdd">선택한 ' + items.length + '개 일정에 넣기</button>' +
+        '<div class="rc-foot-row">' +
+          '<button type="button" class="btn ghost rc-all" id="rcAll">전체 선택/해제</button>' +
+          '<button type="button" class="btn soft rc-undc" id="rcUndc">📌 미정으로 담기</button>' +
+        '</div>' +
+        '<button type="button" class="btn primary rc-add" id="rcAdd">선택한 ' + initSel + '개 일정에 넣기</button>' +
       '</div>';
     const sh = FT.UI.openSheet({ kicker: '', title: '✨ 추천 일정', body: body });
     const $ = (q) => sh.body.querySelector(q);
+    function condOut() {
+      return {
+        region: st.region || '', when: st.when || '', period: st.period || '',
+        themes: (st.themes || []).slice(),
+        includeExisting: !!st.includeExisting, useExisting: !!st.includeExisting,
+        memo: st.memo || ''
+      };
+    }
+    function persist() {
+      recSave(t, {
+        v: 1, savedAt: Date.now(), tripId: t.id,
+        cond: condOut(),
+        groups: groups.map((g) => ({
+          date: g.date, part: g.part, slot: g.slot || '',
+          items: g.items.map((x) => ({ time: x.time || '', place: x.place, category: x.category || '추천', tip: x.tip || '' }))
+        })),
+        excludedCount: Number(excludedCount) || 0,
+        checked: items.filter((x) => x.selected).map((x) => x.idx)
+      });
+    }
+    persist(); // 결과가 뜨자마자 자동 저장 (복원해서 열었을 때도 같은 구조로 정리)
+    // 일정 탭의 ✨ 버튼 배지도 바로 갱신 (시트는 modalRoot 라 shell 재렌더에 영향 없음)
+    if (FT.App && typeof FT.App.render === 'function') { try { FT.App.render(); } catch (e) { /* ignore */ } }
     function selectedCount() { let n = 0; items.forEach((x) => { if (x.selected) n++; }); return n; }
     function syncCard(it) {
       const el = sh.body.querySelector('.rc-card[data-i="' + it.idx + '"]');
@@ -1891,10 +2015,11 @@
     function syncFoot() {
       const n = selectedCount();
       const btn = $('#rcAdd');
-      if (!btn) return;
-      btn.textContent = '선택한 ' + n + '개 일정에 넣기';
-      btn.disabled = n === 0;
+      if (btn) { btn.textContent = '선택한 ' + n + '개 일정에 넣기'; btn.disabled = n === 0; }
+      const ub = $('#rcUndc');
+      if (ub) ub.disabled = n === 0;
     }
+    function afterSelectChange() { syncFoot(); persist(); }
     $('#rcGroups').addEventListener('click', (e) => {
       if (e.target.closest('a')) return;
       const card = e.target.closest('.rc-card');
@@ -1902,30 +2027,39 @@
       const it = items[Number(card.getAttribute('data-i'))];
       if (!it) return;
       it.selected = !it.selected;
-      syncCard(it); syncFoot();
+      syncCard(it); afterSelectChange();
     });
     $('#rcAgain').addEventListener('click', () => { sh.close(); openRecommendConditions(t, st, ''); });
     $('#rcAll').addEventListener('click', () => {
       const allOn = items.every((x) => x.selected);
       items.forEach((x) => { x.selected = !allOn; syncCard(x); });
-      syncFoot();
+      afterSelectChange();
     });
-    $('#rcAdd').addEventListener('click', () => {
+    function addChosen(dateFor, toastText) {
       const chosen = items.filter((x) => x.selected);
       if (!chosen.length) { FT.UI.toast('넣을 일정을 하나 이상 골라 주세요'); return; }
       const regionShort = recShortRegion(st.region);
       const rows = chosen.map((x) => ({
-        date: x.date, time: x.time || '', place: x.place, memo: x.tip || '',
+        date: dateFor(x), time: x.time || '', place: x.place, memo: x.tip || '',
         mapUrl: S.mapsSearchLink([x.place, regionShort].filter(Boolean).join(' '))
       }));
       const added = S.addItinerary(t, rows);
-      sh.close();
       if (!added.length) { FT.UI.toast('일정을 넣지 못했어요'); return; }
+      recClear(t); // 추천 결과를 일정(또는 📌 미정)에 담았으니 저장된 추천은 비운다 → 다음 ✨ 은 조건 화면부터
+      sh.close();
       ui().tab = 'route';
       ui().day = added[0].date;
       FT.App.render();
-      FT.UI.toast('선택한 ' + added.length + '개 일정을 일정표에 넣었어요', { ms: 3200 });
-    });
+      FT.UI.toast(toastText(added), { ms: 3200 });
+    }
+    $('#rcAdd').addEventListener('click', () => addChosen(
+      (x) => x.date,
+      (added) => '선택한 ' + added.length + '개 일정을 일정표에 넣었어요'
+    ));
+    $('#rcUndc').addEventListener('click', () => addChosen(
+      () => S.UNDECIDED,
+      (added) => '선택한 ' + added.length + '개를 📌 미정에 담았어요'
+    ));
   }
 
   /* ========================================================== ≡ 드래그 순서 변경 (v1.1)
@@ -2040,12 +2174,28 @@
     document.addEventListener('pointerdown', onDragPointerDown, { passive: false });
   }
 
-  /* v1.1.1 — 경비 날짜 교차 필터(칩 안의 투명 <select> 를 고르면 바로 다시 그린다) */
+  /* v1.1.1 — 경비 날짜 교차 필터(칩 안의 투명 <select> 를 고르면 바로 다시 그린다)
+     v1.1.6 — 📌 미정 카드의 '날짜로 옮기기 ▾' 도 같은 방식으로 바로 옮긴다 */
   let filterBound = false;
   function bindFiltersOnce() {
     if (filterBound) return;
     filterBound = true;
     document.addEventListener('change', (e) => {
+      const mv = e.target && e.target.closest ? e.target.closest('.move-date-sel') : null;
+      if (mv) {
+        const t = trip();
+        if (!t) return;
+        const itemId = mv.getAttribute('data-item');
+        const nd = mv.value || '';
+        const it = t.itinerary.find((x) => x.id === itemId);
+        if (!it || !nd || nd === it.date || t.days.indexOf(nd) < 0) return;
+        const place = it.place;
+        ui().day = nd;
+        S.updateItineraryItem(t, itemId, { date: nd });
+        FT.UI.toast('「' + place + '」을(를) ' + S.dateWithWeek(nd) + '으로 옮겼어요');
+        FT.App.render();
+        return;
+      }
       const sel = e.target && e.target.closest ? e.target.closest('#expDateSel') : null;
       if (!sel) return;
       ui().expDate = sel.value || ALL;

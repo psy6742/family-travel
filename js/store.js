@@ -108,6 +108,9 @@
   /* v1.0.2 — 경비 날짜에 '여행 전' · '여행 후' (여행 일정 밖 지출) */
   const EXP_BEFORE = 'before';
   const EXP_AFTER = 'after';
+  /* v1.1.6 — 📌 미정: 날짜를 아직 정하지 않은 '가고 싶은 곳 · 식당 · 카페'. 기존 itinerary 항목 그대로 date: 'undecided' */
+  const UNDECIDED = 'undecided';
+  function isUndecided(it) { return !!(it && it.date === UNDECIDED); }
   function expenseDateLabel(date) {
     if (date === EXP_BEFORE) return '여행 전';
     if (date === EXP_AFTER) return '여행 후';
@@ -928,6 +931,7 @@
     parseIso: parseIso, isoAdd: isoAdd, daysBetween: daysBetween, genDays: genDays,
     shortDate: shortDate, weekdayOf: weekdayOf, dateWithWeek: dateWithWeek, longDate: longDate,
     EXP_BEFORE: EXP_BEFORE, EXP_AFTER: EXP_AFTER, expenseDateLabel: expenseDateLabel, sortExpenses: sortExpenses,
+    UNDECIDED: UNDECIDED, isUndecided: isUndecided,
     rangeLabel: rangeLabel, todayIso: todayIso,
     init: init, state: state, isDemo: isDemo, realState: realState, demoState: demoState,
     setActive: setActive, clearDemo: clearDemo, save: save, saveQuiet: saveQuiet, subscribe: subscribe, emit: emit,

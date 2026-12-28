@@ -1,4 +1,4 @@
-# 🌿 우리 가족 여행 기록 v1.1.5
+# 🌿 우리 가족 여행 기록 v1.1.6
 
 우리 가족의 여행을 차곡차곡 쌓는 여행 노트 웹앱입니다.
 어른은 폰에서, 아이는 패드(아이 모드)에서 열어요.
@@ -6,6 +6,7 @@
 - 라이브: https://psy6742.github.io/family-travel/
 - 테마: 세이지 그린 (`#6E947A` · `#4E7059` · 바탕 `#F6F8F3`)
 - 글꼴: `Gowun Dodum` 하나로 통일 (제목·버튼·숫자·탭·아이 모드 `오늘의 생각` 일기장까지)
+- v1.1.6: **쇼핑 캡처 병렬 복원 + ✨ 추천 일정 저장/복원 + 📌 미정** — 드라이브 `photo_get` 복원을 최대 **4장 동시 워커 풀**로 받고 1장 성공할 때마다 즉시 화면에 표시(기존 탭·`.chips-scroll` 스크롤 유지 · Apps Script 재배포 불필요 · 사진 AI 호출 0) · `✨ 추천 일정` 조건·결과·체크 상태를 여행별 `localStorage(ft_rec_last:<tripId>)`에 자동 저장 → 구글맵에 갔다 와 탭이 새로고침돼도 결과·체크 그대로 복원(저장된 결과가 있으면 버튼 배지 숫자 · `↺ 조건 다시 고르기` · 일정에 담거나 결과 0개면 비움) · `일정` 탭 날짜 줄 맨 왼쪽 고정 **`📌 미정`** 칩(날짜 칩만 가로 스크롤) + 일정 추가/수정 날짜 `📌 미정 (가고 싶은 곳)` + 미정 카드 `날짜로 옮기기 ▾`(1초 이동 + 토스트) + 추천 결과 `📌 미정으로 담기` + 미정 장소도 중복 제외 목록에 포함 + 아이 모드에는 미정 항목 미표시 (`sw.js` v1.1.6)
 - v1.1.5: **쇼핑 캡처 드라이브 자동 백업·자동 복원** — `putCapture` 가 로컬(IndexedDB) 저장 직후 기존 Apps Script `photo_upload` 로 내 드라이브(`피클_가족여행_백업/사진`)에 자동 백업(재배포 불필요 · 실패해도 로컬 저장은 그대로) · 상품에 `captureDriveId` 기록 · 앱 시작/`preload(trip)`/드라이브 동기화 후 IndexedDB 가 비었으면 `photo_get` 으로 조용히 자동 복원(배우자 폰도 동일) · 예전 `captureId` 만 있는 캡처도 기기에 남아 있는 동안 자동 백업 · 상품 수정 창의 `📷 캡처 다시 붙이기` · 경비·짐·쇼핑 가로 칩 줄(`.chips-scroll`) `scrollLeft` 유지(같은 탭 안 재렌더, 탭·여행 전환은 0) · **✨ 추천 일정**(`일정` 탭 3칸 슬림 바 → 조건 시트: 지역·시기·기간 자동 채움/수정 · 테마 멀티 8개 · `이미 넣은 일정 참고하기` ON/OFF 스위치 + 제외 미리보기 칩 3개+`+N` · 추가 요청 → 결과 시트: 요약·`기존 N개 제외됨`·조건 다시 고르기·일차별 추천 카드(체크·시간·장소·카테고리·팁·`📍 구글맵`)·전체 선택/해제·`선택한 N개 일정에 넣기` = 기존 일정 덮어쓰지 않고 해당 날짜에 추가 · Gemini 에는 글자만, 가족 사진 0장) (`sw.js` v1.1.5)
 - v1.1.4: `gemini-flash-lite-latest` 의 generic `HTTP 400 Request contains an invalid argument.` 자동 호환 재시도 — API 키 오류가 아닌 400 에서 `thinkingConfig` → `responseSchema` → `responseMimeType` 순 제거(최대 3회) (`sw.js` v1.1.4)
 - v1.1.3: **flash-lite 우선 + 모델 선택** — 404 로 죽은 `gemini-2.5-flash`·`gemini-2.5-flash-lite` 를 기본 목록에서 제거 · 기본 우선 순서 `gemini-flash-lite-latest` → `gemini-flash-latest` · 캐시 키 `ft_gemini_model_v3`(옛 `ft_gemini_model`·`ft_gemini_model_v2` 자동 삭제) · `findFallbackModels()` `flash-lite-latest` → 살아 있는 다른 `flash-lite` → `flash-latest` → 다른 `flash` 순(404·503·타임아웃·빈 답 모두 즉시 다음 후보 · 최대 3후보) · 모델당 **18초** 타임아웃 + 총 **36초** 상한 · **`⚙️ 설정` → `🤖 Gemini 모델 선택` 드롭다운(`#aiModelSel`)** — `자동 (권장: flash-lite 우선)` 또는 `🔍 Gemini 연결 테스트` 가 실제 `v1beta/models` 에서 불러온 `generateContent` 가능 flash 모델 · 수동 선택은 `ft_gemini_model_choice` 에 저장되어 최우선 호출(404·503·타임아웃 시에만 자동 폴백) · 테스트 결과 `✅ 연결됨 · 모델: … · N.N초` (`sw.js` v1.1.3)
@@ -76,7 +77,7 @@ tools/          지도 생성 · 아이콘 생성 · 검증 스크립트
 
 ## 📴 오프라인
 
-`sw.js` 캐시 버전 `family-travel-v1.1.5`이 글꼴(Gowun Dodum) · 아이콘 · 세계(대한민국 중심)/우리나라(시·군·구) SVG · 엽서·캡쳐 일러스트 · 모든 CSS/JS를 미리 캐시합니다.
+`sw.js` 캐시 버전 `family-travel-v1.1.6`이 글꼴(Gowun Dodum) · 아이콘 · 세계(대한민국 중심)/우리나라(시·군·구) SVG · 엽서·캡쳐 일러스트 · 모든 CSS/JS를 미리 캐시합니다.
 오프라인에서도 4개 탭과 아이 모드가 그대로 열리고, 드라이브 동기화는 오류 대신 **`오프라인 저장됨`**으로 차분하게 표시합니다 (인터넷이 돌아오면 자동으로 다시 보냄).
 `psy6742.github.io` 아래 다른 앱과 Cache Storage를 함께 쓰므로, `activate`에서는 **`family-travel-` 접두사가 붙은 자기 옛 캐시만** 지웁니다.
 

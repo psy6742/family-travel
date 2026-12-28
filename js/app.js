@@ -138,7 +138,10 @@
   function syncUi(trip) {
     const ui = App.ui;
     if (!trip) return;
-    if (!ui.day || !trip.days.includes(ui.day)) {
+    // v1.1.6 — 어른 모드 '일정' 탭에서만 📌 미정(날짜 미정)을 날짜 칩처럼 선택할 수 있다.
+    //          아이 모드·다른 탭에서는 절대 'undecided' 를 유지하지 않고 오늘/첫날로 되돌린다 (아이 모드에 미정 항목이 섞이지 않게)
+    const undecidedOk = mode() === 'adult' && ui.tab === 'route' && ui.day === S.UNDECIDED;
+    if (!undecidedOk && (!ui.day || !trip.days.includes(ui.day))) {
       // 오늘이 여행 기간 안이면 오늘, 아니면 첫날
       const t = S.todayIso();
       ui.day = trip.days.includes(t) ? t : trip.days[0];
@@ -372,6 +375,8 @@
   function wireGlobalEvents() {
     const shell = document.getElementById('shell');
     shell.addEventListener('click', (e) => {
+      // v1.1.6 — 📌 미정 카드의 '날짜로 옮기기' 처럼 네이티브 <select> 를 품은 곳(data-native)은 카드 클릭(일정 고치기)으로 보지 않는다
+      if (e.target.closest && e.target.closest('[data-native]')) return;
       const el = e.target.closest('[data-act]');
       if (!el || !shell.contains(el)) return;
       const link = e.target.closest('a[href]');

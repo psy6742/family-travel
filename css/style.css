@@ -845,3 +845,44 @@ body.dragging-order .drag-handle{cursor:grabbing}
   .rc-map{font-size:10.5px;padding:0 7px}
   .rc-foot .rc-all{padding:0 9px;font-size:11.5px}
 }
+
+/* ============================================================
+   v1.1.6 — 📌 미정(날짜 미정 가고 싶은 곳) · ✨ 추천 일정 저장 배지 · 결과 하단 미정 담기
+   ============================================================ */
+
+/* ---------- 일정 탭 날짜 줄: 맨 왼쪽 고정 [📌 미정] + 날짜 칩만 가로 스크롤 (경비·짐·쇼핑 [전체] 고정 패턴과 통일) ---------- */
+.dates-bar{display:flex;align-items:stretch;gap:5px;margin-top:9px;min-width:0}
+.dates-bar .chips-scroll{flex:1 1 auto;min-width:0;align-items:stretch;padding:0 0 2px;margin:0;gap:5px}
+.dates-scroll .dchip{flex:0 0 46px}
+.dates-bar .dchip.pin-chip{flex:0 0 62px;padding:0 2px;background:var(--sand-soft);border-color:var(--line);box-shadow:0 1px 2px rgba(46,58,50,.04)}
+.dates-bar .dchip.pin-chip b{font-size:12.5px;display:inline-flex;align-items:center;gap:1px;letter-spacing:-.02em}
+.dates-bar .dchip.pin-chip span{font-size:9.5px;margin-top:3px}
+.dates-bar .dchip.pin-chip.on{background:#E2EDE4;border-color:#6E947A;box-shadow:inset 0 0 0 1px rgba(110,148,122,.12)}
+.dates-bar .dchip.pin-chip.on b{color:#2E3A32}
+.dates-bar .dchip.pin-chip.on span{color:#4E7059}
+
+/* ---------- 📌 미정 화면 머리줄 · 카드 '날짜로 옮기기 ▾' ---------- */
+.day-note{font-family:'Gowun Dodum',sans-serif;font-size:11px;font-weight:400;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;padding-left:2px}
+.move-row{display:flex;margin-top:8px}
+.move-date{position:relative;flex:1;display:flex;align-items:center;justify-content:center;gap:5px;height:36px;border-radius:12px;background:var(--card);border:1.5px dashed var(--dash);color:var(--deep);font-size:12.5px;font-weight:700;overflow:hidden;cursor:pointer;white-space:nowrap}
+.move-date .move-ico{font-size:12px;line-height:1}
+.move-date .move-chev{font-size:10px;color:var(--muted);margin-left:1px}
+.move-date select{position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0;padding:0;margin:0;font-size:16px;cursor:pointer}
+.move-date:focus-within{border-color:var(--main);box-shadow:0 0 0 3px rgba(132,168,142,.16)}
+
+/* ---------- ✨ 추천 일정 버튼: 저장된 결과 숫자 배지 ---------- */
+.qbtn.rec{position:relative}
+.qbtn.rec .rec-badge{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--deep);color:#FFFDFB;font-size:10px;font-weight:700;line-height:1;flex:none}
+
+/* ---------- ✨ 추천 결과 하단 고정 바: [전체 선택/해제] [📌 미정으로 담기] + [선택한 N개 일정에 넣기] ---------- */
+.rc-foot{flex-direction:column;gap:7px}
+.rc-foot-row{display:flex;align-items:stretch;gap:7px}
+.rc-foot-row .btn{height:40px;border-radius:13px}
+.rc-foot .rc-all{flex:0 0 auto;width:auto;padding:0 12px;font-size:12.5px}
+.rc-foot .rc-undc{flex:1 1 auto;min-width:0;padding:0 10px;font-size:12.5px}
+.rc-foot .rc-add{width:100%;flex:none}
+@media (max-width:360px){
+  .dates-bar .dchip.pin-chip{flex-basis:58px}
+  .rc-foot .rc-all{padding:0 9px;font-size:11.5px}
+  .rc-foot .rc-undc{font-size:11.5px;padding:0 6px}
+}

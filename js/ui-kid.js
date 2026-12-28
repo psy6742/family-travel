@@ -253,6 +253,12 @@
   }
 
   /* ========================================================== 일정 탭 */
+  /** v1.1.6 — 아이 모드 일정은 여행 날짜(t.days)에 실제로 들어 있는 항목만. 어른 모드 📌 미정(date:'undecided')은 절대 섞지 않는다 */
+  function kidDayItems(t, day) {
+    if (!t || !day) return [];
+    if ((t.days || []).indexOf(day) < 0) return [];
+    return S.dayItems(t, day).filter((it) => it && it.date === day && (t.days || []).indexOf(it.date) >= 0 && !(S.isUndecided && S.isUndecided(it)));
+  }
   function clampItem(i, n) {
     if (!n || n < 1) return 0;
     let v = parseInt(i, 10);
@@ -269,7 +275,7 @@
   function stepItem(delta) {
     const t = trip();
     if (!t) return;
-    const items = S.dayItems(t, ui().day);
+    const items = kidDayItems(t, ui().day);
     if (items.length < 2) return;
     flushDiary(t);
     const cur = clampItem(ui().kidItem, items.length);
@@ -312,7 +318,7 @@
 
   function schedBody(t) {
     const day = ui().day;
-    const items = S.dayItems(t, day);
+    const items = kidDayItems(t, day);
     const many = t.days.length > 8;
     const chips = t.days.map((d) => {
       const lab = (t.dayLabels && t.dayLabels[d]) || S.dayLabel(t, d) || '';
@@ -951,7 +957,7 @@
     'kid-step': function (el) {
       const t = trip();
       if (!t) return;
-      const items = S.dayItems(t, ui().day);
+      const items = kidDayItems(t, ui().day);
       if (items.length < 2) return;
       flushDiary(t);
       const cur = clampItem(ui().kidItem, items.length);
