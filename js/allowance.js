@@ -1,6 +1,7 @@
 /* ============================================================
-   allowance.js — 💰 아이 용돈 탭 (v1.2.1)
-   · 설정(⚙️)의 '아이 용돈 기능'을 켰을 때만: 아이 모드 상단 [ 💰 용돈 ] 탭 + 어른 모드 경비 맨 끝 [ 아이 용돈 ]
+   allowance.js — 💰 아이 용돈 탭 (v1.2.1 · v1.2.2 어른 컴팩트)
+   · 설정(⚙️)의 '아이 용돈 기능'을 켰을 때만: 아이 모드 상단 [ 💰 용돈 ] 탭 + 어른 모드 경비 분류 줄 끝 [ 아이 용돈 ]
+   · v1.2.2 — 어른 모드(폰)는 보통 경비처럼 컴팩트: 슬림 요약 띠 · 경비와 같은 크기의 목록 · 접힌 환전 기록 토글 (아이 모드 💰 용돈 대시보드는 v1.2.1 그대로)
    · 해외 여행: 여행지 통화 자동(바꿀 수 있음) · 환전 기록은 원화·환율·최종 외화 세 칸 전부 수기 입력 (자동 계산 없음)
    · 국내 여행: 원화(₩)만 — 받은 돈 기록 + 쓴 돈 기록 (환율·외화 칸 없음)
    · 쓴 돈 기록: 날짜 · 어디서 · 무엇을 · 얼마
@@ -292,11 +293,93 @@
       '<div class="alw-cols">' + (dom ? receiveCardHTML(t) : exchangeCardHTML(t)) + spendCardHTML(t) + '</div>' +
       '</div>';
   }
+
+  /* ---------------------------------------------------------- 어른 모드: 콤팩트 (v1.2.2)
+     폰 어른 모드에서는 아이 화면처럼 큰 저금통·환전 기록 카드를 쓰지 않는다.
+     보통 경비 항목과 같은 크기의 목록(.elist / .erow)으로만 보여 준다.
+     · 위: 경비 탭과 같은 고정 슬림 버튼 [＋ 쓴 돈 추가] [＋ 환전 추가] (국내는 [＋ 받은 돈 추가])
+     · 요약: 한 줄 슬림 띠 (남은 용돈 · 환전(받은 돈) · 쓴 돈 · 우리 돈) + 통화 선택
+     · 쓴 돈 내역: 경비 세부내역과 똑같은 행 (이모지 · 무엇을 · 날짜·어디서 · 금액) → 누르면 고치기/삭제
+     · 환전 기록(국내는 받은 돈 기록): 접힌 한 줄 토글 → 펼치면 같은 크기의 행 → 누르면 고치기/삭제
+     아이 모드(kidBody)는 이 함수를 쓰지 않는다 — v1.2.1 그대로. */
+  let adultXOpen = false;
+
+  function adultSpendRowHTML(s, sym) {
+    const p = parts(s.date);
+    return '<li><button class="erow" type="button" data-act="allow-spend-edit" data-id="' + esc(s.id) + '" aria-label="' + esc((s.item || '기념품') + ' 고치기') + '">' +
+      '<span class="eico">' + esc(spendEmoji(s)) + '</span>' +
+      '<span class="etxt"><span class="etop"><b>' + esc(s.item || '기념품') + '</b></span>' +
+        '<small>' + esc(p.md + ' (' + p.shortWd + ')') + (s.place ? ' · ' + esc(s.place) : '') + '</small>' +
+      '</span>' +
+      '<span class="eamt">' + esc(sym + fmt(s.amount)) + '</span></button></li>';
+  }
+  function adultExRowHTML(e, sym, unit) {
+    const p = parts(e.date);
+    return '<li><button class="erow" type="button" data-act="allow-exchange-edit" data-id="' + esc(e.id) + '" aria-label="' + esc((e.place || '환전한 곳') + ' 환전 기록 고치기') + '">' +
+      '<span class="eico">💱</span>' +
+      '<span class="etxt"><span class="etop"><b>' + esc(e.place || '환전한 곳') + '</b></span>' +
+        '<small>' + esc(p.md + ' (' + p.shortWd + ')') + ' · 원화 ' + fmt(e.krw) + '원 · 환율 ' + esc(e.rate) + esc(e.rateUnit || ('원/' + unit)) + '</small>' +
+      '</span>' +
+      '<span class="eamt">' + esc(sym + fmt(e.foreign)) + '</span></button></li>';
+  }
+  function adultRcRowHTML(r, sym) {
+    const p = parts(r.date);
+    return '<li><button class="erow" type="button" data-act="allow-receive-edit" data-id="' + esc(r.id) + '" aria-label="' + esc((r.place || '받은 곳') + ' 받은 돈 고치기') + '">' +
+      '<span class="eico">🪙</span>' +
+      '<span class="etxt"><span class="etop"><b>' + esc(r.place || '받은 곳') + '</b></span>' +
+        '<small>' + esc(p.md + ' (' + p.shortWd + ')') + ' · 받은 용돈</small>' +
+      '</span>' +
+      '<span class="eamt">' + esc(sym + fmt(r.amount)) + '</span></button></li>';
+  }
+
+  function adultToggleHTML(t, dom, cur, sym, tt) {
+    const a = S.ensureAllowance(t);
+    const unit = curShort(cur);
+    const list = sortByDate(dom ? a.receives : a.exchanges);
+    const label = dom ? '받은 돈 기록' : '환전 기록';
+    let note;
+    if (dom) note = a.receives.length + '번' + (a.receives.length ? ' · 받은 돈 합계 ' + sym + fmt(tt.received) : '');
+    else note = a.exchanges.length + '건' + (a.exchanges.length ? ' · 환전 합계 ' + sym + fmt(tt.exch) + ' (₩' + fmt(tt.krw) + ')' : '');
+    const rows = list.length ? list.map((e) => (dom ? adultRcRowHTML(e, sym) : adultExRowHTML(e, sym, unit))).join('')
+      : '<li class="alw-xempty">아직 ' + (dom ? '받은 돈' : '환전') + ' 기록이 없어요</li>';
+    return '<button class="alw-xtoggle' + (adultXOpen ? ' open' : '') + '" type="button" data-act="allow-toggle-x" aria-expanded="' + (adultXOpen ? 'true' : 'false') + '" id="alwXToggle">' +
+        '<span class="xico">' + (dom ? '🪙' : '💱') + '</span>' +
+        '<span class="xtxt"><b>' + label + '</b><small>' + esc(note) + '</small></span>' +
+        '<span class="xchev" aria-hidden="true">▾</span>' +
+      '</button>' +
+      '<ul class="elist alw-xlist" id="alwXList"' + (adultXOpen ? '' : ' hidden') + '>' + rows + '</ul>';
+  }
+
   function adultTab(t) {
     const dom = t.kind === 'domestic';
-    return '<div class="alw-adult">' + heroHTML(t) +
-      '<div class="alw-cols">' + (dom ? receiveCardHTML(t) : exchangeCardHTML(t)) + spendCardHTML(t) + '</div>' +
-      '</div>';
+    const tt = totals(t);
+    const cur = tt.cur;
+    const sym = curSymOf(cur);
+    const a = S.ensureAllowance(t);
+    const list = sortByDate(a.spends);
+    const leftTxt = (tt.left < 0 ? '−' : '') + fmt(tt.left);
+    const curSel = dom ? '' : currencySelectHTML(t, cur);
+    const sub = dom
+      ? '<span>받은 돈 <b>' + sym + fmt(tt.received) + '</b></span><span>쓴 돈 <b>' + sym + fmt(tt.spend) + '</b></span>'
+      : '<span>환전 <b>' + sym + fmt(tt.exch) + '</b></span><span>쓴 돈 <b>' + sym + fmt(tt.spend) + '</b></span><span>우리 돈 <b>₩' + fmt(tt.krw) + '</b></span>';
+    const rows = list.length ? '<ul class="elist alw-elist" id="alwSpendList">' + list.map((s) => adultSpendRowHTML(s, sym)).join('') + '</ul>'
+      : '<div class="empty-line">쓴 돈 내역이 아직 없어요</div>';
+    return '<div class="alw-adult alw-compact">' +
+      '<div class="quickbar">' +
+        '<button class="qbtn main" type="button" data-act="allow-spend-add">＋ 쓴 돈 추가</button>' +
+        '<button class="qbtn alt" type="button" data-act="' + (dom ? 'allow-receive-add' : 'allow-exchange-add') + '">＋ ' + (dom ? '받은 돈 추가' : '환전 추가') + '</button>' +
+      '</div>' +
+      '<section class="summary alw-mini" aria-label="용돈 요약">' +
+        '<div class="alw-mini-top">' +
+          '<div class="alw-mini-lb">🐷 남은 용돈' + curSel + '</div>' +
+          '<div class="alw-mini-bal"><small>' + esc(sym) + '</small>' + leftTxt + '</div>' +
+        '</div>' +
+        '<div class="alw-mini-sub">' + sub + '</div>' +
+      '</section>' +
+      '<div class="sec-head"><h2>쓴 돈 내역</h2><span>' + list.length + '건 · <b>' + esc(list.length ? sym + fmt(tt.spend) : '0') + '</b></span></div>' +
+      rows +
+      adultToggleHTML(t, dom, cur, sym, tt) +
+    '</div>';
   }
 
   /* ---------------------------------------------------------- 숫자 helper */
@@ -564,7 +647,9 @@
     'allow-receive-add': function () { openReceiveForm(null); },
     'allow-receive-edit': function (el) { openReceiveForm(el.getAttribute('data-id')); },
     'allow-spend-add': function () { openSpendForm(null); },
-    'allow-spend-edit': function (el) { openSpendForm(el.getAttribute('data-id')); }
+    'allow-spend-edit': function (el) { openSpendForm(el.getAttribute('data-id')); },
+    // v1.2.2 — 어른 모드 환전 기록(국내: 받은 돈 기록) 접힌 줄 펼치기/접기
+    'allow-toggle-x': function () { adultXOpen = !adultXOpen; FT.App.render(); }
   });
 
   // 통화 바꾸기 (해외 여행만 · 국내는 원화 고정)

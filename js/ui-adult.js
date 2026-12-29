@@ -271,10 +271,14 @@
     const listHTML = mine.length ? '<ul class="elist">' + rows + '</ul>' : '<div class="empty-line">' + esc(secTitle) + ' 내역이 아직 없어요</div>';
 
     // v1.2.1 — 설정에서 아이 용돈 기능을 켰을 때만 경비 탭 맨 끝에 [ 💰 아이 용돈 ] 탭
+    // v1.2.2 — 용돈 ON 이면 고정은 왼쪽 [날짜 ▾] [전체] 까지만 · 내 분류 칩 끝에 [💰 아이 용돈], 그 뒤 [＋] 를 붙여
+    //          셋 다 한 줄(.chips-scroll) 안에서 함께 가로 스크롤된다 (고정 탭이 줄을 잡아먹지 않게)
+    //          용돈 OFF 면 v1.2.1 그대로: [날짜 ▾] [전체] [내 칩 스크롤] [＋ 고정]
     const allowChip = allowOn ? '<button class="cat allow' + (catAllow ? ' on' : '') + '" type="button" data-act="pick-expcat" data-cat="__allowance" id="expAllowChip" aria-pressed="' + (catAllow ? 'true' : 'false') + '">💰 아이 용돈</button>' : '';
+    const addChip = '<button class="cat add" type="button" data-act="manage-cats" data-kind="expense" aria-label="분류 편집"><span class="plus">＋</span></button>';
     const catsRow = '<div class="cats" role="tablist" aria-label="경비 분류">' + dateBtn + allChip +
-        '<div class="chips-scroll" role="presentation">' + cats + '</div>' + allowChip +
-        '<button class="cat add" type="button" data-act="manage-cats" data-kind="expense" aria-label="분류 편집"><span class="plus">＋</span></button></div>';
+        '<div class="chips-scroll" role="presentation">' + cats + allowChip + (allowOn ? addChip : '') + '</div>' +
+        (allowOn ? '' : addChip) + '</div>';
     if (catAllow) return catsRow + (FT.Allowance ? FT.Allowance.adultTab(t) : '');
 
     return catsRow +

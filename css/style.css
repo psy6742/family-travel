@@ -1586,3 +1586,32 @@ button.ps-geohint{appearance:none;-webkit-appearance:none;font-family:inherit;cu
   body[data-mode="kid"] .pad-tabs.alw-tabs .pad-tab[data-tab="map"]{min-width:126px}
   body[data-mode="kid"] .pad-tabs.alw-tabs .pad-tab[data-tab="allowance"]{min-width:96px}
 }
+
+/* ============================================================
+   v1.2.2 — 📱 어른 모드 경비 → 아이 용돈: 보통 경비 항목처럼 컴팩트
+   · 큰 저금통 히어로·환전 기록 카드 없음 (아이 모드 .kid-body 는 v1.2.1 그대로)
+   · 위 고정 슬림 버튼 → 한 줄 요약 띠 → 경비와 같은 .elist/.erow 목록 → 접힌 환전 기록 토글
+   ============================================================ */
+.alw-compact{gap:0;padding:0 0 14px}
+.alw-compact .summary{margin-top:9px}
+.alw-mini{padding:9px 12px 10px}
+.alw-mini-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.alw-mini-lb{display:flex;align-items:center;gap:5px;min-width:0;font-family:'MapoPeacefull',sans-serif;font-size:13px;font-weight:700;color:var(--deep);line-height:1.2;white-space:nowrap}
+.alw-mini-lb .alw-cursel{flex:none;height:24px;margin-left:2px;padding:0 17px 0 8px;font-size:11.5px;background-position:right 5px center}
+.alw-mini-bal{flex:none;font-family:'MapoPeacefull',sans-serif;font-size:23px;line-height:1.1;color:var(--deep);white-space:nowrap;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.alw-mini-bal small{font-size:15px;margin-right:1px}
+.alw-mini-sub{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;margin-top:4px;font-size:10.5px;font-weight:700;color:var(--muted);line-height:1.4}
+.alw-mini-sub span{white-space:nowrap}
+.alw-mini-sub b{font-family:'MapoPeacefull',sans-serif;font-weight:400;font-size:12.5px;color:var(--ink);margin-left:2px}
+.alw-compact .elist{margin-top:0}
+.alw-compact .elist .eico{font-family:'Noto Color Emoji',sans-serif;line-height:1}
+.alw-xtoggle{display:flex;align-items:center;gap:8px;width:100%;margin-top:9px;padding:8px 10px;border-radius:18px;background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);text-align:left;cursor:pointer}
+.alw-xtoggle:active{transform:scale(.995)}
+.alw-xtoggle .xico{flex:none;width:30px;height:30px;border-radius:11px;display:grid;place-items:center;font-size:15px;line-height:1;font-family:'Noto Color Emoji',sans-serif;background:var(--sand-soft);border:1px solid var(--line-soft)}
+.alw-xtoggle .xtxt{flex:1;min-width:0}
+.alw-xtoggle .xtxt b{display:block;font-size:13px;line-height:1.25;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.alw-xtoggle .xtxt small{display:block;font-size:10.5px;color:var(--muted);line-height:1.35;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.alw-xtoggle .xchev{flex:none;font-size:12px;line-height:1;color:var(--muted);transition:transform .15s ease}
+.alw-xtoggle.open .xchev{transform:rotate(180deg)}
+.alw-xlist{margin-top:6px}
+.alw-xempty{padding:14px 12px;text-align:center;font-size:12px;color:var(--muted)}
