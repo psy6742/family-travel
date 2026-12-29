@@ -191,7 +191,9 @@
         lastSyncAt: Number(o.lastSyncAt || 0),
         lastRev: Number(o.lastRev || 0),
         lastRemoteAt: Number(o.lastRemoteAt || 0),
-        syncState: String(o.syncState || '')
+        syncState: String(o.syncState || ''),
+        // v1.2.1 — 💰 아이 용돈 기능 (기본 OFF · 설정에서 켜야 아이 모드 용돈 탭과 어른 모드 경비 맨 끝 아이 용돈 탭이 생긴다)
+        allowanceOn: o.allowanceOn === true
       };
     }
     if (!o.deviceId) saveSettings();
@@ -268,6 +270,8 @@
     t.expenses.forEach((e) => { if (e && typeof e === 'object') e.emoji = firstGrapheme(e.emoji || ''); });
     t.expenseCats = (Array.isArray(t.expenseCats) && t.expenseCats.length) ? t.expenseCats : ['식비', '교통', '숙소', '입장료'];
     t.rates = Array.isArray(t.rates) ? t.rates : [];
+    // v1.2.1 — 💰 아이 용돈: 해외 환전 기록(exchanges) · 국내 받은 돈(receives) · 쓴 돈 기록(spends)
+    ensureAllowance(t);
     t.packing = Array.isArray(t.packing) ? t.packing : [];
     t.packingCats = (Array.isArray(t.packingCats) && t.packingCats.length) ? t.packingCats : ['아이 옷', '어른', '세면/약'];
     t.shopping = Array.isArray(t.shopping) ? t.shopping : [];
@@ -427,6 +431,15 @@
     out.stays = mergeById(a.stays, b.stays, a.deleted, b.deleted, au, bu);
     out.expenses = mergeById(a.expenses, b.expenses, a.deleted, b.deleted, au, bu);
     out.rates = mergeById(a.rates, b.rates, a.deleted, b.deleted, au, bu);
+    // v1.2.1 — 💰 아이 용돈 항목도 id 별로 합친다 (추가·수정 보존 · 삭제 tombstone · 같은 id 는 늦은 updatedAt)
+    const alwA = a.allowance || {}, alwB = b.allowance || {};
+    const alwCur = (newer.allowance && newer.allowance.cur) || (older.allowance && older.allowance.cur) || '';
+    out.allowance = {
+      cur: String(alwCur || '').toUpperCase(),
+      exchanges: mergeById(alwA.exchanges, alwB.exchanges, a.deleted, b.deleted, au, bu),
+      receives: mergeById(alwA.receives, alwB.receives, a.deleted, b.deleted, au, bu),
+      spends: mergeById(alwA.spends, alwB.spends, a.deleted, b.deleted, au, bu)
+    };
     out.packing = mergeById(a.packing, b.packing, a.deleted, b.deleted, au, bu);
     out.shopping = mergeById(a.shopping, b.shopping, a.deleted, b.deleted, au, bu);
     out.customRegions = mergeById(a.customRegions, b.customRegions, a.deleted, b.deleted, au, bu);
@@ -962,6 +975,148 @@
     save('rate');
   }
 
+  /* ---------------------------------------------------------- v1.2.1 💰 아이 용돈 */
+  function normAllowDate(v, trip) {
+    const s = String(v || '').slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    return (trip && (trip.days && trip.days[0] || trip.start)) || todayIso();
+  }
+  function ensureAllowance(trip) {
+    if (!trip) return null;
+    if (!trip.allowance || typeof trip.allowance !== 'object' || Array.isArray(trip.allowance)) trip.allowance = {};
+    const a = trip.allowance;
+    a.cur = String(a.cur || '').toUpperCase();
+    if (a.cur === 'KRW') a.cur = ''; // 국내 여행은 원화 고정 (따로 저장하지 않는다)
+    a.exchanges = Array.isArray(a.exchanges) ? a.exchanges.filter((x) => x && typeof x === 'object').map((x) => ({
+      id: x.id || uid('alex'), date: normAllowDate(x.date, trip), place: String(x.place || '').trim(),
+      krw: Number(x.krw) || 0, rate: String(x.rate == null ? '' : x.rate).trim(), rateUnit: String(x.rateUnit || '').trim(),
+      foreign: Number(x.foreign) || 0, cur: String(x.cur || '').toUpperCase(), updatedAt: Number(x.updatedAt) || 0
+    })) : [];
+    a.receives = Array.isArray(a.receives) ? a.receives.filter((x) => x && typeof x === 'object').map((x) => ({
+      id: x.id || uid('alrc'), date: normAllowDate(x.date, trip), place: String(x.place || '').trim(),
+      amount: Number(x.amount) || 0, updatedAt: Number(x.updatedAt) || 0
+    })) : [];
+    a.spends = Array.isArray(a.spends) ? a.spends.filter((x) => x && typeof x === 'object').map((x) => ({
+      id: x.id || uid('alsp'), date: normAllowDate(x.date, trip), place: String(x.place || '').trim(),
+      item: String(x.item || '').trim(), amount: Number(x.amount) || 0, emoji: firstGrapheme(x.emoji || ''),
+      cur: String(x.cur || '').toUpperCase(), updatedAt: Number(x.updatedAt) || 0
+    })) : [];
+    return a;
+  }
+  function setAllowanceCurrency(trip, code) {
+    const a = ensureAllowance(trip);
+    if (trip.kind === 'domestic') return a; // 국내 여행은 원화(₩)만
+    a.cur = String(code || '').toUpperCase() === 'KRW' ? '' : String(code || '').toUpperCase();
+    trip.updatedAt = Date.now();
+    save('allowance');
+    return a;
+  }
+  function addAllowExchange(trip, d) {
+    const a = ensureAllowance(trip);
+    const it = {
+      id: uid('alex'), date: normAllowDate(d.date, trip), place: String(d.place || '').trim() || '환전한 곳',
+      krw: Number(d.krw) || 0, rate: String(d.rate == null ? '' : d.rate).trim(), rateUnit: String(d.rateUnit || '').trim(),
+      foreign: Number(d.foreign) || 0, cur: String(d.cur || a.cur || '').toUpperCase(), updatedAt: Date.now()
+    };
+    a.exchanges.push(it);
+    trip.updatedAt = Date.now();
+    save('allowance');
+    return it;
+  }
+  function updateAllowExchange(trip, id, patch) {
+    const a = ensureAllowance(trip);
+    const it = a.exchanges.find((x) => x.id === id);
+    if (!it) return null;
+    if (patch && patch.date != null) it.date = normAllowDate(patch.date, trip);
+    if (patch && patch.place != null) it.place = String(patch.place).trim() || it.place;
+    if (patch && patch.krw != null) it.krw = Number(patch.krw) || 0;
+    if (patch && patch.rate != null) it.rate = String(patch.rate).trim();
+    if (patch && patch.rateUnit != null) it.rateUnit = String(patch.rateUnit).trim();
+    if (patch && patch.foreign != null) it.foreign = Number(patch.foreign) || 0;
+    if (patch && patch.cur != null) it.cur = String(patch.cur).toUpperCase();
+    it.updatedAt = Date.now();
+    trip.updatedAt = Date.now();
+    save('allowance');
+    return it;
+  }
+  function deleteAllowExchange(trip, id) {
+    const a = ensureAllowance(trip);
+    const i = a.exchanges.findIndex((x) => x.id === id);
+    if (i < 0) return;
+    a.exchanges.splice(i, 1);
+    markTomb(trip, id);
+    trip.updatedAt = Date.now();
+    save('allowance');
+  }
+  function addAllowReceive(trip, d) {
+    const a = ensureAllowance(trip);
+    const it = {
+      id: uid('alrc'), date: normAllowDate(d.date, trip), place: String(d.place || '').trim() || '받은 곳',
+      amount: Number(d.amount) || 0, updatedAt: Date.now()
+    };
+    a.receives.push(it);
+    trip.updatedAt = Date.now();
+    save('allowance');
+    return it;
+  }
+  function updateAllowReceive(trip, id, patch) {
+    const a = ensureAllowance(trip);
+    const it = a.receives.find((x) => x.id === id);
+    if (!it) return null;
+    if (patch && patch.date != null) it.date = normAllowDate(patch.date, trip);
+    if (patch && patch.place != null) it.place = String(patch.place).trim() || it.place;
+    if (patch && patch.amount != null) it.amount = Number(patch.amount) || 0;
+    it.updatedAt = Date.now();
+    trip.updatedAt = Date.now();
+    save('allowance');
+    return it;
+  }
+  function deleteAllowReceive(trip, id) {
+    const a = ensureAllowance(trip);
+    const i = a.receives.findIndex((x) => x.id === id);
+    if (i < 0) return;
+    a.receives.splice(i, 1);
+    markTomb(trip, id);
+    trip.updatedAt = Date.now();
+    save('allowance');
+  }
+  function addAllowSpend(trip, d) {
+    const a = ensureAllowance(trip);
+    const it = {
+      id: uid('alsp'), date: normAllowDate(d.date, trip), place: String(d.place || '').trim(),
+      item: String(d.item || '').trim() || '기념품', amount: Number(d.amount) || 0,
+      emoji: firstGrapheme(d.emoji || ''), cur: String(d.cur || a.cur || '').toUpperCase(), updatedAt: Date.now()
+    };
+    a.spends.push(it);
+    trip.updatedAt = Date.now();
+    save('allowance');
+    return it;
+  }
+  function updateAllowSpend(trip, id, patch) {
+    const a = ensureAllowance(trip);
+    const it = a.spends.find((x) => x.id === id);
+    if (!it) return null;
+    if (patch && patch.date != null) it.date = normAllowDate(patch.date, trip);
+    if (patch && patch.place != null) it.place = String(patch.place).trim();
+    if (patch && patch.item != null) it.item = String(patch.item).trim() || it.item;
+    if (patch && patch.amount != null) it.amount = Number(patch.amount) || 0;
+    if (patch && patch.emoji != null) it.emoji = firstGrapheme(patch.emoji);
+    if (patch && patch.cur != null) it.cur = String(patch.cur).toUpperCase();
+    it.updatedAt = Date.now();
+    trip.updatedAt = Date.now();
+    save('allowance');
+    return it;
+  }
+  function deleteAllowSpend(trip, id) {
+    const a = ensureAllowance(trip);
+    const i = a.spends.findIndex((x) => x.id === id);
+    if (i < 0) return;
+    a.spends.splice(i, 1);
+    markTomb(trip, id);
+    trip.updatedAt = Date.now();
+    save('allowance');
+  }
+
   /* ---------------------------------------------------------- categories */
   function listKeyFor(kind) {
     if (kind === 'expense') return 'expenseCats';
@@ -1197,6 +1352,23 @@
     return Array.from(set).map(countryByCode);
   }
   function toggleRegion(trip, regionId) {
+    // v1.2.1 — 예전 도 단위(kr:39 제주 …)로 저장된 기록은, 그 도의 시·군 하나를 누를 때 먼저 시·군 전체로 펼친 뒤
+    //   누른 곳만 끈다 (제주는 제주시·서귀포시가 따로 색칠된다)
+    const allMunis = geo().koreaMunis || [];
+    const muni = allMunis.find((m) => m.id === regionId);
+    if (muni) {
+      const provId = 'kr:' + muni.prov;
+      const li = trip.visits.regions.indexOf(provId);
+      if (li >= 0 && trip.visits.regions.indexOf(regionId) < 0) {
+        trip.visits.regions.splice(li, 1);
+        allMunis.filter((m) => m.prov === muni.prov).forEach((m) => {
+          if (m.id !== regionId && trip.visits.regions.indexOf(m.id) < 0) trip.visits.regions.push(m.id);
+        });
+        trip.updatedAt = Date.now();
+        save('visits');
+        return false;
+      }
+    }
     const i = trip.visits.regions.indexOf(regionId);
     const on = i < 0;
     if (on) trip.visits.regions.push(regionId); else trip.visits.regions.splice(i, 1);
@@ -1301,6 +1473,11 @@
     addExpense: addExpense, updateExpense: updateExpense, deleteExpense: deleteExpense,
     totalsByCur: totalsByCur, catTotals: catTotals, totalsText: totalsText,
     addRate: addRate, updateRate: updateRate, deleteRate: deleteRate,
+    // v1.2.1 — 💰 아이 용돈
+    ensureAllowance: ensureAllowance, setAllowanceCurrency: setAllowanceCurrency,
+    addAllowExchange: addAllowExchange, updateAllowExchange: updateAllowExchange, deleteAllowExchange: deleteAllowExchange,
+    addAllowReceive: addAllowReceive, updateAllowReceive: updateAllowReceive, deleteAllowReceive: deleteAllowReceive,
+    addAllowSpend: addAllowSpend, updateAllowSpend: updateAllowSpend, deleteAllowSpend: deleteAllowSpend,
     addCategory: addCategory, renameCategory: renameCategory, deleteCategory: deleteCategory, reorderCategories: reorderCategories, reorderByGroup: reorderByGroup,
     addPacking: addPacking, updatePacking: updatePacking, togglePacking: togglePacking,
     deletePacking: deletePacking, copyPackingFrom: copyPackingFrom,

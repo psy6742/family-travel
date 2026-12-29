@@ -339,9 +339,11 @@
       : '<div class="kc-pick"><div class="kc-picklabel">대표 사진 고르기</div><div class="kc-pickhint">🖼 사진을 올리면 여기서 대표 사진을 골라요</div></div>';
     const btnCls = photos.length ? 'kc-btn' : 'kc-btn soft';
     // v1.2.0 — 🧭 일정 버튼은 제목 줄(시간 · 장소) 오른쪽 끝으로 옮겨 아래 사진 줄은 '대표 사진 고르기 + 📷 사진 찍기/올리기'만 깔끔하게
+    // v1.2.1 — 아이 모드 메인 일정 제목에 이모지를 배경색 없이 시간과 장소명 사이에 자연스럽게 (예: 08:35 ✈️ 인천공항 T1)
+    const emojiHTML = it.emoji ? '<span class="kc-emoji" aria-hidden="true">' + esc(it.emoji) + '</span> ' : '';
     return '<article class="kc-card kv11-card" data-item="' + esc(it.id) + '" aria-label="' + esc(it.place) + '">' +
       '<div class="kc-head">' + (it.time ? '<span class="kc-time">' + esc(it.time) + '</span>' : '<span class="kc-time none">시간 미정</span>') +
-        '<h3>' + esc(it.place) + '</h3>' + kidMapBtnHTML() + '</div>' +
+        '<h3>' + emojiHTML + esc(it.place) + '</h3>' + kidMapBtnHTML() + '</div>' +
       photoHTML +
       '<div class="kv11-foot">' + pick +
         '<button class="' + btnCls + '" type="button" data-act="kid-add-photo" data-item="' + it.id + '">📷 사진 찍기/올리기</button>' +
@@ -973,6 +975,8 @@
       initMapView(ui().mapView, t);
       return;
     }
+    // v1.2.1 — 💰 용돈 탭은 일정 카드·일기장과 무관하므로 여기서 마친다
+    if (ui().kidTab === 'allowance') return;
     // v1.2.0 — 아이 패드 대표 사진을 드라이브 원본으로 미리 받아 둔다 (받은 사진부터 하나씩 원본으로 교체 · AI 호출 0)
     if (FT.Photos && FT.Photos.loadKidOriginals) {
       const dayNow = ui().day;
@@ -1100,15 +1104,58 @@
       title: '다녀온 지역 추가 · 관리',
       body: '<div id="rmBody"></div>'
     });
+    // v1.2.1 — 우리나라는 2단계: 1단계 시(지도에 이름이 나온 8개 시) + 도 알약 → 도를 누르면 그 도의 시·군 2단계
+    let krProv = null;
 
     function suggestionsFor(code) {
       if (code === 'KOR') {
-        // v1.2.0 — 우리나라는 시·도 대신 시·군 168개 단위로 (구로 나뉜 시는 시 하나로 합쳐진 이름)
         const units = geo().koreaMunis || [];
         if (units.length) return units.map((r) => ({ id: r.id, name: r.name, full: r.full || r.name }));
         return geo().koreaRegions.map((r) => ({ id: r.id, name: r.name }));
       }
       return geo().catalog.filter((r) => r.c === code).map((r) => ({ id: r.id, name: r.name }));
+    }
+
+    /* 우리나라 2단계 선택 — 도: 0 = 시(서울…세종) 와 도(경기…제주) / 도를 누르면 그 도의 시·군 (제주는 제주시·서귀포시) */
+    function koreaPickerHTML(visited) {
+      const regs = geo().koreaRegions || [];
+      const munis = geo().koreaMunis || [];
+      const metros = regs.filter((r) => r.metro);
+      const provs = regs.filter((r) => !r.metro);
+      const legacyProv = new Set();
+      (t.visits.regions || []).forEach((id) => {
+        const lr = regs.find((x) => x.id === id);
+        if (lr && !lr.metro) legacyProv.add(lr.code);
+      });
+      const isOn = (id, prov) => visited.has(id) || (prov && legacyProv.has(prov));
+      const cityHTML = metros.map((r) =>
+        '<button class="kr-pill city' + (visited.has('kr:' + r.code) ? ' on' : '') + '" type="button" data-kr-toggle="kr:' + esc(r.code) + '" aria-pressed="' + (visited.has('kr:' + r.code) ? 'true' : 'false') + '">' + esc(r.name) + '</button>').join('');
+      const provHTML = provs.map((r) => {
+        const cnt = munis.filter((m) => m.prov === r.code && isOn(m.id, m.prov)).length;
+        const open = krProv === r.code;
+        return '<button class="kr-pill prov' + (open ? ' open' : '') + (cnt ? ' has' : '') + '" type="button" data-kr-prov="' + esc(r.code) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' + esc(r.name) + (cnt ? '<i>' + cnt + '</i>' : '') + '</button>';
+      }).join('');
+      let step2 = '';
+      if (krProv) {
+        const pr = provs.find((x) => x.code === krProv);
+        const ms = munis.filter((m) => m.prov === krProv);
+        const pills = ms.map((m) =>
+          '<button class="kr-pill muni' + (isOn(m.id, m.prov) ? ' on' : '') + '" type="button" data-kr-toggle="' + esc(m.id) + '" aria-pressed="' + (isOn(m.id, m.prov) ? 'true' : 'false') + '" title="' + esc(m.full || m.name) + '">' + esc(m.name) + '</button>').join('');
+        step2 = '<div class="kr-step2" data-kr-step2="' + esc(krProv) + '">' +
+          '<div class="kr-step2-h"><button class="kr-backprov" type="button" data-kr-prov-back="1" aria-label="도 다시 고르기">‹</button>' +
+            '<b>' + esc(pr ? pr.name : '') + '</b><span>시·군을 누르면 바로 색칠돼요</span></div>' +
+          '<div class="kr-pills kr-munis">' + pills + '</div>' +
+          (krProv === '39' ? '<div class="kr-splitnote">제주는 제주시 · 서귀포시로 나눠 색칠해요</div>' : '') +
+        '</div>';
+      }
+      return '<div class="kr-pick">' +
+        '<div class="kr-step1">' +
+          '<div class="kr-label">시 <em>지도에 이름이 나온 시 · 누르면 바로 색칠</em></div>' +
+          '<div class="kr-pills kr-cities">' + cityHTML + '</div>' +
+          '<div class="kr-label">도 <em>누르면 아래에 시·군이 펼쳐져요</em></div>' +
+          '<div class="kr-pills kr-provs">' + provHTML + '</div>' +
+        '</div>' + step2 +
+      '</div>';
     }
 
     function draw() {
@@ -1133,8 +1180,11 @@
 
       const selCountry = S.countryByCode(sel);
       const sugs = suggestionsFor(sel).filter((r) => !visited.has(r.id));
-      const sugsHTML = sugs.length ? sugs.slice(0, sel === 'KOR' ? 400 : 40).map((r) => '<button type="button" data-add="' + esc(r.id) + '" title="' + esc(r.full || r.name) + '">＋ ' + esc(r.name) + '</button>').join('') : '<span class="places-empty">추천 지역을 모두 표시했어요 — 아래에 이름을 직접 넣어도 돼요</span>';
+      const sugsHTML = sugs.length ? sugs.slice(0, 40).map((r) => '<button type="button" data-add="' + esc(r.id) + '" title="' + esc(r.full || r.name) + '">＋ ' + esc(r.name) + '</button>').join('') : '<span class="places-empty">추천 지역을 모두 표시했어요 — 아래에 이름을 직접 넣어도 돼요</span>';
       const selIsCountryVisited = countriesVisited.some((x) => x.c === sel);
+      const pickHTML = sel === 'KOR'
+        ? '<div class="field"><span>우리나라 — 시는 누르면 바로 색칠 · 도는 누르면 시·군이 펼쳐져요</span>' + koreaPickerHTML(visited) + '</div>'
+        : '<div class="field"><span>' + esc(selCountry.n + ' 추천 지역') + ' — 누르면 추가</span><div class="sug">' + sugsHTML + '</div></div>';
 
       sh.body.querySelector('#rmBody').innerHTML =
         '<div class="sec-head" style="margin-top:2px"><h2>다녀온 곳</h2><span>' + countriesVisited.length + '개 나라 · ' + (t.visits.regions || []).length + '곳</span></div>' +
@@ -1143,7 +1193,7 @@
         '<label class="field" style="margin-top:0"><span>나라</span><select class="input" id="rmCountry">' +
           countries.map((c) => '<option value="' + c.c + '"' + (c.c === sel ? ' selected' : '') + '>' + c.f + ' ' + esc(c.n) + (c.i2 ? ' (' + c.i2 + ')' : '') + '</option>').join('') +
         '</select></label>' +
-        '<div class="field"><span>' + esc(sel === 'KOR' ? '우리나라 시·군 · 구가 있는 시는 시 하나로' : selCountry.n + ' 추천 지역') + ' — 누르면 추가</span><div class="sug' + (sel === 'KOR' ? ' sug-scroll' : '') + '">' + sugsHTML + '</div></div>' +
+        pickHTML +
         '<div class="field"><span>지역 이름 직접 넣기</span><div style="display:flex;gap:6px"><input class="input" id="rmName" maxlength="20" placeholder="예: 후쿠오카 · 교토" style="flex:1"><button class="btn soft sm" type="button" id="rmAdd" style="width:70px;flex:none">추가</button></div></div>' +
         '<button class="btn ' + (selIsCountryVisited ? 'soft' : 'dash') + ' sm" type="button" id="rmCountryToggle" style="margin-top:9px">' +
           (sel === 'KOR' ? '우리나라' : esc(selCountry.n)) + ' ' + (selIsCountryVisited ? '다녀온 나라 표시 끄기' : '다녀온 나라로 표시') + '</button>' +
@@ -1151,7 +1201,7 @@
     }
 
     sh.body.addEventListener('change', (e) => {
-      if (e.target.id === 'rmCountry') { sel = e.target.value; ui().regionSel = sel; draw(); }
+      if (e.target.id === 'rmCountry') { sel = e.target.value; ui().regionSel = sel; krProv = null; draw(); }
     });
     sh.body.addEventListener('click', (e) => {
       const tBtn = e.target.closest('button');
@@ -1171,6 +1221,18 @@
       if (tBtn.id === 'rmCountryToggle') {
         const on = S.toggleCountry(t, sel);
         FT.UI.toast((sel === 'KOR' ? '우리나라' : S.countryByCode(sel).n) + (on ? '을(를) 다녀온 나라로 표시했어요' : ' 표시를 껐어요'));
+        draw();
+        return;
+      }
+      // v1.2.1 — 우리나라 2단계: 도 알약 → 그 도의 시·군 펼치기 / 시·군 알약 → 바로 색칠
+      const krProvBtn = tBtn.getAttribute('data-kr-prov');
+      if (krProvBtn) { krProv = (krProv === krProvBtn) ? null : krProvBtn; draw(); return; }
+      if (tBtn.getAttribute('data-kr-prov-back') != null) { krProv = null; draw(); return; }
+      const krTog = tBtn.getAttribute('data-kr-toggle');
+      if (krTog) {
+        const info = S.regionById(krTog, t);
+        const on = S.toggleRegion(t, krTog);
+        FT.UI.toast((info ? info.name : '지역') + (on ? '을(를) 다녀온 곳으로 표시했어요' : ' 표시를 껐어요'));
         draw();
         return;
       }

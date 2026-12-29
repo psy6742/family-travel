@@ -1243,3 +1243,346 @@ body.ftm-open{overflow:hidden}
   linear-gradient(180deg, rgba(255,249,245,.48) 0%, rgba(255,249,245,0) 14%),
   radial-gradient(120% 70% at 50% 100%, rgba(194,90,61,.12) 0%, rgba(194,90,61,0) 62%),
   linear-gradient(0deg, rgba(252,236,230,.20) 0%, rgba(252,236,230,0) 45%)}
+
+/* ============================================================
+   v1.2.1 — 🧭 아이 모드 지도 1줄 머리 · 📍 위치 못 찾은 곳 순차 이동 · 지역 2단계 · 💰 용돈 탭
+   ============================================================ */
+
+/* ---------- 🧭 아이 모드 일정 지도: [‹] [🧭 일정] [날짜 칩] [• 1/5 8곳] 한 줄 ---------- */
+.ps-app.is-kid .ps-head{padding:9px 20px 10px}
+.ps-app.is-kid .ps-headrow.ps-head-kid-row{height:48px;gap:12px}
+.ps-app.is-kid .ps-headrow.ps-head-kid-row .ps-title{flex:none}
+.ps-app.is-kid .ps-headrow.ps-head-kid-row .dates-bar{flex:1 1 auto;min-width:0;margin:0;max-width:none;gap:6px;align-items:center}
+.ps-app.is-kid .ps-headrow.ps-head-kid-row .dates-bar .chips-scroll{justify-content:center;gap:6px;padding:0;overflow-x:auto}
+.ps-app.is-kid .ps-headrow.ps-head-kid-row .dates-bar .chips-scroll.is-scroll{justify-content:flex-start}
+.ps-app.is-kid .ps-headrow.ps-head-kid-row .dates-scroll .dchip{flex:0 0 58px}
+.ps-app.is-kid .ps-headrow.ps-head-kid-row .dchip{height:44px;border-radius:15px}
+.ps-app.is-kid .ps-headrow.ps-head-kid-row .dchip b{font-size:15px}
+.ps-app.is-kid .ps-headrow.ps-head-kid-row .dchip span{font-size:11px}
+.ps-app.is-kid .ps-headrow.ps-head-kid-row .ps-count{flex:none}
+
+/* ---------- 📍 위치를 찾지 못한 곳 알약: 누를 때마다 빠진 일정 순차 이동 ---------- */
+button.ps-geohint{appearance:none;-webkit-appearance:none;font-family:inherit;cursor:default}
+.ps-geohint.can-cycle{pointer-events:auto;cursor:pointer}
+.ps-geohint.can-cycle:hover{background:#fff;border-color:var(--main)}
+.ps-geohint.can-cycle:active{transform:translateX(-50%) scale(.96)}
+.ps-geohint .ps-hitpos{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:999px;background:var(--soft);color:var(--deep);font-size:10.5px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.ps-geohint .ps-hitnext{font-size:15px;line-height:1;color:var(--deep);margin-left:-2px;transform:translateY(-1px);display:inline-block}
+.ps-sheet.hitjump{animation:psHitJump .5s ease}
+@keyframes psHitJump{0%{box-shadow:0 0 0 0 rgba(194,90,61,.55),0 -16px 36px -16px rgba(70,35,22,.42)}45%{box-shadow:0 0 0 7px rgba(194,90,61,.22),0 -16px 36px -16px rgba(70,35,22,.42)}100%{box-shadow:0 0 0 0 rgba(194,90,61,0),0 -16px 36px -16px rgba(70,35,22,.42)}}
+
+/* ---------- 아이 모드 일정 제목 이모지 (배경색 없이 시간과 장소명 사이에 자연스럽게) ---------- */
+.kv11-card .kc-head h3 .kc-emoji{font-family:'Noto Color Emoji',sans-serif;font-weight:400;display:inline-block;margin-right:.12em;vertical-align:-.03em}
+
+/* ---------- 추억 지도 지역 추가·관리: 우리나라 2단계 (시·도 알약 → 도별 시·군) ---------- */
+.kr-pick{margin-top:7px;border-radius:18px;background:#FFFBF8;border:1.5px solid var(--line);padding:10px 12px 12px}
+.kr-label{display:flex;align-items:baseline;gap:6px;font-family:'MapoPeacefull',sans-serif;font-size:13px;color:var(--ink);margin:2px 0 6px}
+.kr-label em{font-style:normal;font-size:10.5px;font-weight:400;color:var(--muted)}
+.kr-pills{display:flex;flex-wrap:wrap;gap:6px}
+.kr-pills + .kr-label{margin-top:12px}
+.kr-pill{height:34px;padding:0 13px;border-radius:999px;background:var(--card);border:1.5px solid var(--line);font-size:13px;font-weight:700;color:var(--deep);white-space:nowrap;display:inline-flex;align-items:center;gap:4px;line-height:1;box-shadow:0 1px 2px rgba(92,50,32,.04)}
+.kr-pill:hover{border-color:var(--main)}
+.kr-pill.on{background:linear-gradient(160deg,#D5714F 0%,#9E4730 100%);border-color:var(--deep);color:#FFFFFF;box-shadow:0 4px 8px -5px rgba(158,71,48,.65)}
+.kr-pill.prov{background:var(--soft);border-color:#F0CDBD}
+.kr-pill.prov.open{background:#FFFFFF;border-color:var(--main);box-shadow:0 0 0 2px rgba(194,90,61,.16)}
+.kr-pill.prov.has::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--main);display:inline-block}
+.kr-pill.prov i{font-style:normal;font-size:10.5px;font-weight:700;height:18px;min-width:18px;padding:0 5px;border-radius:999px;background:#FFFFFF;color:var(--deep);display:inline-flex;align-items:center;justify-content:center}
+.kr-step2{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}
+.kr-step2-h{display:flex;align-items:center;gap:7px;margin-bottom:8px;min-width:0}
+.kr-backprov{flex:none;width:28px;height:28px;border-radius:9px;background:var(--card);border:1.5px solid var(--line);color:var(--deep);font-size:18px;line-height:1;display:grid;place-items:center;padding-bottom:2px}
+.kr-step2-h b{font-family:'MapoPeacefull',sans-serif;font-size:15px;color:var(--ink);white-space:nowrap}
+.kr-step2-h span{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.kr-splitnote{margin-top:8px;font-size:11px;color:var(--deep);background:var(--soft);border:1px solid #F0CDBD;border-radius:10px;padding:4px 8px;line-height:1.35}
+
+/* ---------- ⚙️ 설정: 아이 용돈 기능 ON/OFF 스위치 ---------- */
+.set-switch-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:16px;background:#FFFBF8;border:1.5px solid var(--line)}
+.set-switch-txt{flex:1;min-width:0}
+.set-switch-txt b{display:block;font-size:13px;color:var(--ink);line-height:1.3}
+.set-switch-txt small{display:block;font-size:10.5px;color:var(--muted);line-height:1.4;margin-top:2px}
+.switch{flex:none;width:52px;height:30px;border-radius:999px;background:#EBD9D0;border:1.5px solid #E0C8BC;position:relative;transition:background .15s ease,border-color .15s ease}
+.switch i{position:absolute;left:2px;top:2px;width:22px;height:22px;border-radius:50%;background:#FFFFFF;box-shadow:0 2px 5px rgba(92,50,32,.3);transition:transform .15s ease}
+.switch.on{background:var(--main);border-color:var(--deep)}
+.switch.on i{transform:translateX(22px)}
+
+/* ---------- 어른 모드 경비 맨 끝 [ 💰 아이 용돈 ] 탭 ---------- */
+.cat.allow{flex:none;background:var(--honey-soft);border-color:#EADCB4;color:#8A5A1C;display:inline-flex;align-items:center;gap:3px}
+.cat.allow.on{background:linear-gradient(160deg,#D5714F 0%,#9E4730 100%);border-color:var(--deep);color:#FFFFFF}
+.cat.allow:active{transform:scale(.97)}
+
+/* ============================================================
+   💰 용돈 탭 — 📱 폰·어른 모드(쌓기) 먼저, 🖥 아이패드 가로는 아래 @media
+   ============================================================ */
+.alw-body{min-width:0}
+.kid-body.alw-body{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;padding:0 18px 14px}
+.alw-adult{display:flex;flex-direction:column;gap:10px;padding:2px 0 12px;min-width:0}
+
+.alw-hero{display:flex;flex-direction:column;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:14px 14px 13px;box-shadow:var(--shadow-lift);min-width:0}
+.alw-hero-l{display:flex;align-items:center;gap:12px;min-width:0}
+.alw-piggy{flex:none;width:62px;height:62px;border-radius:20px;display:grid;place-items:center;background:linear-gradient(150deg,#FDE7DC 0%,#F8CFC0 100%);box-shadow:inset 0 0 0 1.5px #F2C9B9,0 8px 14px -10px rgba(158,71,48,.5)}
+.alw-piggy svg{display:block;width:48px;height:48px}
+.alw-hero-t{min-width:0;flex:1}
+.alw-bal-lb{display:flex;align-items:center;gap:5px;font-family:'MapoPeacefull',sans-serif;font-size:14px;font-weight:700;color:var(--deep);line-height:1.15;white-space:nowrap}
+.alw-cursel{flex:none;height:26px;max-width:112px;margin-left:4px;padding:0 18px 0 9px;border-radius:999px;border:1.5px solid #F0CDBD;background-color:var(--soft);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' stroke='%239E4730' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 6px center;color:var(--deep);font-size:12px;font-weight:700;line-height:1;appearance:none;-webkit-appearance:none}
+.alw-bal{font-family:'MapoPeacefull',sans-serif;font-size:38px;line-height:1.08;color:var(--deep);letter-spacing:-.01em;white-space:nowrap;margin-top:1px;font-variant-numeric:tabular-nums}
+.alw-bal small{font-size:24px;margin-right:1px}
+.alw-bal-sub{font-size:12px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.alw-prog{min-width:0;display:flex;flex-direction:column;gap:8px}
+.alw-prog-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.alw-prog-top .lb{font-size:13.5px;font-weight:700;color:var(--muted);display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.alw-pct{height:26px;padding:0 10px;border-radius:999px;background:var(--soft);color:var(--deep);font-size:12.5px;font-weight:700;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.alw-bar{position:relative;height:20px;border-radius:999px;background:#F8E7E0;box-shadow:inset 0 1px 2px rgba(158,71,48,.12);margin:2px 0}
+.alw-bar-fill{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:linear-gradient(90deg,#E08A6C 0%,#C25A3D 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+.alw-bar-fill::after{content:"";position:absolute;right:4px;top:4px;bottom:4px;width:2px;border-radius:2px;background:rgba(255,255,255,.38)}
+.alw-bar-pig{position:absolute;top:50%;width:32px;height:32px;border-radius:50%;transform:translate(-50%,-50%);background:#FFFFFF;border:2px solid #F0CDBD;display:grid;place-items:center;font-size:18px;line-height:1;font-family:'Noto Color Emoji',sans-serif;box-shadow:0 4px 8px -3px rgba(92,50,32,.35)}
+.alw-legend{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.alw-lg{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--muted);white-space:nowrap}
+.alw-lg i{width:10px;height:10px;border-radius:50%;display:block;flex:none}
+.alw-lg.spent i{background:var(--main)}
+.alw-lg.left i{background:#E2C0B1}
+.alw-lg b{font-family:'MapoPeacefull',sans-serif;font-weight:400;font-size:16px;color:var(--deep);margin-left:1px}
+.alw-lg.left b{color:var(--ink)}
+
+.alw-tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:0}
+.alw-tile{min-height:82px;border-radius:17px;padding:9px 12px;display:flex;flex-direction:column;justify-content:center;min-width:0;border:1.5px solid var(--line)}
+.alw-tile.exch{background:linear-gradient(135deg,#FDF3EE 0%,#FCECE6 100%);border-color:#F0CDBD}
+.alw-tile.spend{background:#FFFBF8}
+.alw-tile-top{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--muted);white-space:nowrap;line-height:1.2}
+.alw-tile-top .ic{width:23px;height:23px;border-radius:8px;background:#FFFFFF;display:grid;place-items:center;font-size:12.5px;line-height:1;font-family:'Noto Color Emoji',sans-serif;box-shadow:0 1px 3px rgba(92,50,32,.1);flex:none}
+.alw-tile-val{font-family:'MapoPeacefull',sans-serif;font-size:24px;line-height:1.12;color:var(--deep);margin-top:3px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.alw-tile.spend .alw-tile-val{color:var(--ink)}
+.alw-tile-sub{font-size:11px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.alw-cols{display:flex;flex-direction:column;gap:12px;min-width:0}
+.alw-card{min-width:0;background:var(--card);border:1px solid var(--line);border-radius:22px;box-shadow:var(--shadow-lift);display:flex;flex-direction:column;overflow:hidden}
+.alw-card.exch{padding:14px 14px 12px}
+.alw-card.spend{padding:12px 14px 12px}
+.alw-card-h{flex:none;display:flex;align-items:center;gap:9px;min-width:0}
+.alw-h-ico{flex:none;width:38px;height:38px;border-radius:13px;background:var(--soft);display:grid;place-items:center;font-size:19px;line-height:1;font-family:'Noto Color Emoji',sans-serif;box-shadow:inset 0 0 0 1px #F0CDBD}
+.alw-h-t{flex:1;min-width:0}
+.alw-h-t h2{font-family:'MapoPeacefull',sans-serif;font-weight:400;font-size:20px;line-height:1.15;color:var(--ink);white-space:nowrap}
+.alw-h-t p{font-size:11.5px;color:var(--muted);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.alw-count{flex:none;height:26px;padding:0 10px;border-radius:999px;background:var(--soft);color:var(--deep);font-size:12.5px;font-weight:700;display:inline-flex;align-items:center;white-space:nowrap}
+
+.alw-add{flex:none;height:42px;padding:0 14px;border-radius:14px;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;background:linear-gradient(160deg,#D5714F 0%,#9E4730 100%);color:#FFFFFF;font-family:'MapoPeacefull',sans-serif;font-size:15.5px;font-weight:700;box-shadow:0 10px 16px -10px rgba(158,71,48,.75), inset 0 1px 0 rgba(255,255,255,.26)}
+.alw-add:hover{filter:brightness(1.03)}
+.alw-add:active{transform:scale(.98)}
+.alw-add .plus{width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.24);display:grid;place-items:center;font-size:15px;line-height:1;font-weight:700;padding-bottom:1px}
+.alw-add.wfull{width:100%;height:52px;border-radius:17px;font-size:17px}
+.alw-add.wfull .plus{width:23px;height:23px;font-size:18px}
+
+.alw-exlist{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;margin-top:11px;overflow-y:auto;scrollbar-width:none}
+.alw-exlist::-webkit-scrollbar{display:none}
+.alw-exrow{flex:none;border-radius:18px;background:#FFFBF8;border:1.5px solid #F0CDBD;padding:12px 13px 11px;display:flex;flex-direction:column;gap:9px;text-align:left;min-width:0;width:100%}
+.alw-exrow:active{transform:scale(.995)}
+.alw-exrow-top{display:flex;align-items:center;gap:8px;min-width:0}
+.alw-datepill{flex:none;height:26px;padding:0 9px;border-radius:9px;background:var(--honey-soft);color:var(--honey-ink);font-family:'MapoPeacefull',sans-serif;font-size:13.5px;display:inline-flex;align-items:center;white-space:nowrap}
+.alw-ex-place{flex:1;min-width:0;font-size:15.5px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.alw-hand{flex:none;height:24px;padding:0 8px;border-radius:999px;background:#FFFFFF;border:1px solid #E8D2C6;color:var(--deep);font-size:11px;font-weight:700;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.alw-ex3{display:grid;grid-template-columns:1fr 1fr 1.06fr;border-radius:14px;background:#FFFFFF;border:1px solid var(--line-soft);overflow:hidden}
+.alw-ex3.one{grid-template-columns:1fr}
+.alw-excell{padding:8px 9px 9px 11px;min-width:0;display:flex;flex-direction:column;gap:1px;text-align:left}
+.alw-excell + .alw-excell{border-left:1px dashed #ECD8CE}
+.alw-excell .clb{font-size:11px;color:var(--muted);font-weight:700;white-space:nowrap;line-height:1.3}
+.alw-excell b{font-family:'MapoPeacefull',sans-serif;font-weight:400;font-size:18px;line-height:1.25;color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums}
+.alw-excell small{font-size:10.5px;color:var(--muted);white-space:nowrap;line-height:1.3}
+.alw-excell.last{background:var(--soft)}
+.alw-excell.last b{color:var(--deep);font-size:19px}
+.alw-excell.last small{color:var(--deep);opacity:.78}
+.alw-exempty{padding:16px 8px;border-radius:18px;border:1.5px dashed var(--line);background:#FFFBF8;font-size:12.5px;color:var(--muted);text-align:center;line-height:1.6}
+.alw-spacer{flex:none;height:10px}
+.alw-adultnote{flex:none;display:flex;align-items:center;justify-content:center;gap:5px;margin-top:8px;padding:0 2px;font-size:11px;color:var(--muted);line-height:1.3;min-width:0;white-space:nowrap}
+.alw-adultnote .txt{display:inline-flex;align-items:center;justify-content:center;gap:3px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.alw-adultnote .lk{font-family:'Noto Color Emoji',sans-serif;font-size:10.5px;line-height:1;flex:none}
+.alw-adultnote b{color:var(--deep);font-weight:700;flex:none}
+
+.alw-card.spend .alw-card-h .alw-add{height:40px;padding:0 12px;font-size:14.5px;border-radius:13px;margin-left:2px}
+.alw-list{flex:1;min-height:0;display:flex;flex-direction:column;gap:9px;margin-top:10px;overflow-y:auto;scrollbar-width:none}
+.alw-list::-webkit-scrollbar{display:none}
+.alw-sgroup{display:grid;grid-template-columns:64px minmax(0,1fr);gap:8px;align-items:stretch;flex:none}
+.alw-sdate{border-radius:16px;background:linear-gradient(160deg,#FDF3EE 0%,#FCECE6 100%);border:1.5px solid #F0CDBD;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:64px}
+.alw-sdate b{font-family:'MapoPeacefull',sans-serif;font-weight:400;font-size:20px;line-height:1.05;color:var(--deep);white-space:nowrap}
+.alw-sdate span{font-size:11px;color:var(--muted);font-weight:700;line-height:1.2;white-space:nowrap}
+.alw-srows{display:flex;flex-direction:column;gap:6px;min-width:0}
+.alw-srow{min-height:64px;display:flex;align-items:center;gap:10px;padding:7px 11px 7px 9px;border-radius:16px;background:#FFFBF8;border:1px solid var(--line-soft);min-width:0;width:100%;text-align:left}
+.alw-srow:active{transform:scale(.995)}
+.alw-sico{flex:none;width:44px;height:44px;border-radius:14px;background:#FFFFFF;display:grid;place-items:center;font-size:23px;line-height:1;font-family:'Noto Color Emoji',sans-serif;box-shadow:inset 0 0 0 1px var(--line), 0 2px 4px -2px rgba(92,50,32,.15)}
+.alw-stxt{flex:1;min-width:0}
+.alw-stxt b{display:block;font-family:'MapoPeacefull',sans-serif;font-weight:400;font-size:18px;line-height:1.2;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.alw-stxt small{display:flex;align-items:center;gap:6px;font-size:13px;color:#7A5E52;line-height:1.3;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.alw-stxt small .locdot{flex:none;display:block;width:7px;height:7px;border-radius:50%;background:var(--light);box-shadow:0 0 0 2.5px rgba(213,113,79,.16)}
+.alw-samt{flex:none;height:34px;padding:0 10px;border-radius:11px;background:var(--honey-soft);color:var(--honey-ink);font-family:'MapoPeacefull',sans-serif;font-size:18px;display:inline-flex;align-items:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.alw-total{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;height:44px;margin-top:10px;padding:0 14px;border-radius:14px;background:#FFF8F4;border:1.5px dashed var(--dash);font-size:13px;color:var(--muted);white-space:nowrap}
+.alw-total b{font-family:'MapoPeacefull',sans-serif;font-weight:400;font-size:16.5px;color:var(--deep);margin-left:3px}
+.alw-total span:first-child b{color:var(--ink)}
+.alw-sempty{padding:16px 8px;border-radius:18px;border:1.5px dashed var(--line);background:#FFFBF8;font-size:12.5px;color:var(--muted);text-align:center;line-height:1.6}
+
+/* ---------- 💰 용돈 모달 (환전 기록 추가 · 쓴 돈 추가 · 받은 돈 추가) ---------- */
+.modal-backdrop .sheet.alw-modal{max-width:664px;width:calc(100% - 24px);padding:16px 18px 18px;border-radius:26px;max-height:92dvh}
+.alw-modal .sheet-kicker{font-size:12.5px;gap:5px;color:var(--deep)}
+.alw-modal .sheet-head h2{font-family:'MapoPeacefull',sans-serif;font-weight:400;font-size:23px;line-height:1.2;color:var(--ink);margin-top:2px}
+.alw-modal .sheet-close{width:36px;height:36px;font-size:16px;background:var(--tab-bg);color:var(--muted)}
+.alw-modal .sheet-body{margin-top:9px}
+.alw-mnote{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:17px;background:var(--honey-soft);border:1.5px solid #EADCB4}
+.alw-mnote .pig{flex:none;width:42px;height:42px;border-radius:14px;background:#FFFFFF;display:grid;place-items:center;box-shadow:inset 0 0 0 1px #EADCB4}
+.alw-mnote .pig svg{display:block;width:32px;height:32px}
+.alw-mnote b{display:block;font-family:'MapoPeacefull',sans-serif;font-size:16.5px;font-weight:700;line-height:1.3;color:#5E4B18;letter-spacing:-.01em}
+.alw-mnote span.alw-mnote-sub{display:block;font-size:12px;color:#7E6630;line-height:1.4;margin-top:1px}
+.alw-mrow{display:grid;grid-template-columns:1fr 1.35fr;gap:8px;margin-top:11px}
+.alw-mf{display:block;min-width:0}
+.alw-mf-block{display:block;margin-top:10px}
+.alw-mf-lb{display:flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:5px;white-space:nowrap;line-height:1.2;overflow:hidden;text-overflow:ellipsis}
+.alw-min{width:100%;height:46px;border-radius:14px;border:1.5px solid var(--line);background:#FFFCFA;padding:0 12px;font-size:16px;color:var(--ink);outline:none;font-family:inherit;font-weight:400}
+.alw-min:focus{border-color:var(--light);box-shadow:0 0 0 3px rgba(213,113,79,.2)}
+.alw-min::placeholder{color:#B79E93}
+.alw-mthree{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:11px}
+.alw-mthree.one{grid-template-columns:1fr}
+.alw-mcard{border-radius:18px;background:#FFFBF8;border:1.5px solid var(--line);padding:9px 10px 10px;min-width:0;display:flex;flex-direction:column;gap:1px}
+.alw-mcard.final{background:linear-gradient(150deg,#FDF3EE 0%,#FCECE6 100%);border-color:#E8B7A4;box-shadow:inset 0 0 0 1px rgba(194,90,61,.08)}
+.alw-mcard-top{display:flex;align-items:center;gap:5px;min-width:0}
+.alw-mstep{flex:none;width:21px;height:21px;border-radius:50%;background:var(--soft);color:var(--deep);font-size:11.5px;font-weight:700;display:grid;place-items:center;line-height:1}
+.alw-mcard.final .alw-mstep{background:var(--main);color:#FFFFFF}
+.alw-mcard-lb{font-family:'MapoPeacefull',sans-serif;font-size:14.5px;font-weight:700;color:var(--ink);white-space:nowrap;line-height:1.2;overflow:hidden;text-overflow:ellipsis}
+.alw-mfields{display:flex;align-items:baseline;gap:3px;margin-top:3px;min-width:0}
+.alw-mfields .unit{font-family:'MapoPeacefull',sans-serif;font-size:18px;color:var(--deep);flex:none;line-height:1.2}
+.alw-mfields input{flex:1 1 0;min-width:0;width:100%;border:0;outline:none;background:transparent;padding:0;font-family:'MapoPeacefull',sans-serif;font-size:24px;line-height:1.2;color:var(--deep);font-variant-numeric:tabular-nums}
+.alw-mcard:not(.final) .alw-mfields input{color:var(--ink)}
+.alw-mfields .suf{font-family:'MapoPeacefull',sans-serif;font-size:13px;color:var(--muted);flex:none;white-space:nowrap;line-height:1.2;font-weight:700}
+.alw-mcard-sub{font-size:10.5px;color:var(--muted);line-height:1.35;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.alw-mcard.final .alw-mcard-sub{color:var(--deep);opacity:.8}
+.alw-mhint{display:flex;align-items:center;justify-content:center;gap:5px;margin-top:9px;font-size:12px;color:var(--muted);white-space:nowrap;line-height:1.3;overflow:hidden;text-overflow:ellipsis}
+.alw-mhint b{color:var(--deep);font-weight:700}
+.alw-mfoot{display:flex;gap:8px;margin-top:12px}
+.alw-mbtn{flex:1 1 0;min-width:0;height:50px;border-radius:15px;font-family:'MapoPeacefull',sans-serif;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap}
+.alw-mbtn.soft{background:#FDF4EF;border:1.5px solid #F0CDBD;color:var(--deep)}
+.alw-mbtn.danger{background:var(--danger-soft);border:1.5px solid #E4BEB8;color:var(--danger)}
+.alw-mbtn.primary{background:linear-gradient(160deg,#D5714F 0%,#9E4730 100%);color:#FFFFFF;border:1.5px solid transparent;box-shadow:0 10px 16px -10px rgba(158,71,48,.75), inset 0 1px 0 rgba(255,255,255,.26)}
+.alw-mbtn:active{transform:scale(.985)}
+
+/* ============================================================
+   🖥 아이패드 가로 (1180×820 · 1024) — 아이 모드 💰 용돈 탭: 2열 대시보드 (시안 01 그대로)
+   ============================================================ */
+@media (min-width:1000px){
+  body[data-mode="kid"] .alw-hero{flex:none;height:152px;display:grid;grid-template-columns:322px minmax(0,1fr) 392px;align-items:center;gap:22px;border-radius:26px;padding:16px 22px}
+  body[data-mode="kid"] .alw-piggy{width:78px;height:78px;border-radius:24px}
+  body[data-mode="kid"] .alw-piggy svg{width:60px;height:60px}
+  body[data-mode="kid"] .alw-bal-lb{font-size:15px}
+  body[data-mode="kid"] .alw-bal{font-size:47px}
+  body[data-mode="kid"] .alw-bal small{font-size:29px}
+  body[data-mode="kid"] .alw-bal-sub{font-size:12.5px}
+  body[data-mode="kid"] .alw-prog{gap:9px}
+  body[data-mode="kid"] .alw-prog-top .lb{font-size:14px}
+  body[data-mode="kid"] .alw-pct{height:28px;padding:0 11px;font-size:13px}
+  body[data-mode="kid"] .alw-bar{height:22px;margin:3px 0}
+  body[data-mode="kid"] .alw-bar-pig{width:34px;height:34px;font-size:19px}
+  body[data-mode="kid"] .alw-lg{font-size:13.5px}
+  body[data-mode="kid"] .alw-lg b{font-size:16.5px}
+  body[data-mode="kid"] .alw-tiles{gap:10px}
+  body[data-mode="kid"] .alw-tile{height:104px;border-radius:19px;padding:10px 13px}
+  body[data-mode="kid"] .alw-tile-top{font-size:13px}
+  body[data-mode="kid"] .alw-tile-top .ic{width:24px;height:24px;font-size:13px}
+  body[data-mode="kid"] .alw-tile-val{font-size:28px}
+  body[data-mode="kid"] .alw-tile-sub{font-size:11.5px}
+
+  body[data-mode="kid"] .alw-cols{flex:1;min-height:0;display:grid;grid-template-columns:398px minmax(0,1fr);gap:14px}
+  body[data-mode="kid"] .alw-card{border-radius:26px}
+  body[data-mode="kid"] .alw-card.exch{padding:16px 18px 13px}
+  body[data-mode="kid"] .alw-card.spend{padding:14px 18px 14px}
+  body[data-mode="kid"] .alw-card-h{gap:10px}
+  body[data-mode="kid"] .alw-h-ico{width:42px;height:42px;border-radius:14px;font-size:21px}
+  body[data-mode="kid"] .alw-h-t h2{font-size:23px}
+  body[data-mode="kid"] .alw-h-t p{font-size:12.5px}
+  body[data-mode="kid"] .alw-count{height:28px;padding:0 11px;font-size:13px}
+
+  body[data-mode="kid"] .alw-card.exch .alw-card-h{padding:0 2px}
+  body[data-mode="kid"] .alw-exrow{margin-top:12px;border-radius:20px;padding:13px 14px 12px;gap:10px}
+  body[data-mode="kid"] .alw-exrow:first-child{margin-top:12px}
+  body[data-mode="kid"] .alw-exlist{margin-top:0}
+  body[data-mode="kid"] .alw-datepill{height:28px;padding:0 10px;border-radius:10px;font-size:14.5px}
+  body[data-mode="kid"] .alw-ex-place{font-size:16.5px}
+  body[data-mode="kid"] .alw-hand{height:26px;padding:0 9px;font-size:11.5px}
+  body[data-mode="kid"] .alw-ex3{border-radius:15px}
+  body[data-mode="kid"] .alw-excell{padding:9px 10px 10px 12px}
+  body[data-mode="kid"] .alw-excell .clb{font-size:11.5px}
+  body[data-mode="kid"] .alw-excell b{font-size:20px}
+  body[data-mode="kid"] .alw-excell small{font-size:11px}
+  body[data-mode="kid"] .alw-excell.last b{font-size:22px}
+  body[data-mode="kid"] .alw-spacer{flex:1;min-height:8px}
+  body[data-mode="kid"] .alw-card.exch .alw-add.wfull{margin-top:0}
+  body[data-mode="kid"] .alw-add{height:46px;padding:0 17px;font-size:16.5px;border-radius:15px}
+  body[data-mode="kid"] .alw-add .plus{width:21px;height:21px;font-size:16px}
+  body[data-mode="kid"] .alw-add.wfull{height:54px;border-radius:17px;font-size:18px}
+  body[data-mode="kid"] .alw-add.wfull .plus{width:23px;height:23px;font-size:18px}
+  body[data-mode="kid"] .alw-card.spend .alw-card-h .alw-add{height:44px;padding:0 16px;font-size:16px;border-radius:14px}
+  body[data-mode="kid"] .alw-card.spend .alw-count{margin-left:2px}
+  body[data-mode="kid"] .alw-list{gap:10px;margin-top:11px}
+  body[data-mode="kid"] .alw-sgroup{grid-template-columns:72px minmax(0,1fr);gap:9px}
+  body[data-mode="kid"] .alw-sdate{border-radius:18px;min-height:72px}
+  body[data-mode="kid"] .alw-sdate b{font-size:22px}
+  body[data-mode="kid"] .alw-sdate span{font-size:12px}
+  body[data-mode="kid"] .alw-srow{height:72px;min-height:72px;gap:11px;padding:8px 13px 8px 10px;border-radius:17px}
+  body[data-mode="kid"] .alw-sico{width:48px;height:48px;border-radius:15px;font-size:25px}
+  body[data-mode="kid"] .alw-stxt b{font-size:20.5px}
+  body[data-mode="kid"] .alw-stxt small{font-size:14px}
+  body[data-mode="kid"] .alw-samt{height:38px;padding:0 11px;border-radius:12px;font-size:20px}
+  body[data-mode="kid"] .alw-total{height:46px;padding:0 16px;border-radius:15px;font-size:13.5px}
+  body[data-mode="kid"] .alw-total b{font-size:17px}
+  body[data-mode="kid"] .alw-adultnote{margin-top:8px;padding:0 2px;font-size:11px}
+  body[data-mode="kid"] .alw-exempty{padding:18px 8px;font-size:12.5px}
+  body[data-mode="kid"] .alw-sempty{padding:18px 8px;font-size:12.5px}
+}
+
+/* ---------- 🖥 아이패드 모달 큰 글씨 ---------- */
+@media (min-width:720px){
+  .modal-backdrop .sheet.alw-modal{padding:18px 24px 20px;border-radius:28px}
+  .alw-modal .sheet-head h2{font-size:27px}
+  .alw-modal .sheet-kicker{font-size:13px}
+  .alw-mnote{padding:11px 15px 11px 12px;border-radius:19px;gap:12px}
+  .alw-mnote .pig{width:46px;height:46px;border-radius:15px}
+  .alw-mnote .pig svg{width:34px;height:34px}
+  .alw-mnote b{font-size:18px}
+  .alw-mnote span.alw-mnote-sub{font-size:12.5px}
+  .alw-mrow{gap:10px;margin-top:12px}
+  .alw-mf-lb{font-size:13px}
+  .alw-min{height:48px;padding:0 13px;font-size:17px}
+  .alw-mthree{gap:10px;margin-top:13px}
+  .alw-mcard{border-radius:20px;padding:10px 12px 11px}
+  .alw-mcard-lb{font-size:16px}
+  .alw-mstep{width:23px;height:23px;font-size:12.5px}
+  .alw-mfields .unit{font-size:21px}
+  .alw-mfields input{font-size:32px}
+  .alw-mfields .suf{font-size:15px}
+  .alw-mcard-sub{font-size:11.5px}
+  .alw-mhint{font-size:12.5px}
+  .alw-mfoot{gap:10px;margin-top:13px}
+  .alw-mbtn{height:52px;border-radius:16px;font-size:17px}
+}
+
+/* ---------- 좁은 폰: 용돈 모달 3칸은 한 줄에 유지, 글씨만 살짝 줄임 ---------- */
+@media (max-width:380px){
+  .alw-mthree{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .alw-mcard{padding:8px 7px 9px}
+  .alw-mfields input{font-size:20px}
+  .alw-mfields .unit{font-size:15px}
+  .alw-mfields .suf{font-size:11px}
+  .alw-mcard-lb{font-size:12.5px}
+  .alw-mcard-sub{font-size:9.5px}
+  .alw-bal{font-size:33px}
+  .alw-tile-val{font-size:21px}
+  .alw-hero{padding:12px 12px 12px}
+}
+
+/* ---------- 아이 모드 상단 3탭 [ 🧳 여행 ▾ ] [ 🗺️ 추억 지도 ] [ 💰 용돈 ] (용돈 기능 ON일 때만) ---------- */
+@media (min-width:1000px){
+  body[data-mode="kid"] .pad-tabs.alw-tabs{gap:10px}
+  body[data-mode="kid"] .pad-tabs.alw-tabs .pad-tab{min-width:136px;padding:0 16px}
+  body[data-mode="kid"] .pad-tabs.alw-tabs .pad-tab[data-tab="map"]{min-width:152px}
+  body[data-mode="kid"] .pad-tabs.alw-tabs .pad-tab[data-tab="allowance"]{min-width:122px}
+  body[data-mode="kid"] .pad-tabs.alw-tabs .pad-tab[data-tab="allowance"] .ti{margin-top:-1px}
+}
+@media (min-width:1000px) and (max-width:1120px){
+  body[data-mode="kid"] .pad-tabs.alw-tabs{gap:6px}
+  body[data-mode="kid"] .pad-tabs.alw-tabs .pad-tab{min-width:104px;padding:0 10px;font-size:19px}
+  body[data-mode="kid"] .pad-tabs.alw-tabs .pad-tab[data-tab="map"]{min-width:126px}
+  body[data-mode="kid"] .pad-tabs.alw-tabs .pad-tab[data-tab="allowance"]{min-width:96px}
+}

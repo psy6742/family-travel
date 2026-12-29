@@ -432,9 +432,11 @@
 
   function sheetHTML(t, pin) {
     const kid = state.mode === 'kid';
+    // v1.2.1 — 폰 모드 하단 카드: 기능 없는 가운데 손잡이 띠 삭제 (아이 모드 카드는 그대로)
+    const handle = kid ? '<div class="handle" aria-hidden="true"></div>' : '';
     if (!pin) {
       const loading = state.pins.some((p) => geoStateOf(p) === 'loading');
-      return '<div class="handle" aria-hidden="true"></div>' +
+      return handle +
         '<div class="ps-sheet-empty"><div class="ed-ico">' + (loading ? '📍' : '🗺️') + '</div>' +
         '<b>' + (loading ? '위치를 찾고 있어요' : '표시할 장소가 없어요') + '</b>' +
         '<span>' + (loading ? '잠시만 기다려 주세요' : (kid ? '어른 모드에서 일정을 넣어 주면<br>여기에 보여요!' : '다른 날짜를 골라 보거나 어른 모드에서 일정을 추가해 보세요.')) + '</span></div>';
@@ -457,7 +459,7 @@
     const pos = list.length ? '<span class="ps-posnum" aria-label="' + (idx + 1) + ' / ' + list.length + '">' + (idx + 1) + '/' + list.length + '</span>' : '';
     const editBtn = kid ? '' : '<button class="ps-editico" type="button" data-ftm-edit="1" aria-label="위치 수정" title="위치 수정">✎</button>';
     let aria = '선택한 장소 ' + (idx + 1) + ' / ' + list.length + ' · ' + pinTitle(pin);
-    return '<div class="handle" aria-hidden="true"></div>' +
+    return handle +
       '<div class="ps-nav" role="group" aria-label="' + esc(aria) + '">' +
         navBtn(-1, 'prev', '이전 장소', '‹') +
         '<div class="ps-nline">' +
@@ -505,6 +507,8 @@
       const scroller = bar.querySelector('.chips-scroll');
       if (scroller) {
         scroller.scrollLeft = prevScroll;
+        // v1.2.1 — 아이 모드 한 줄 머리: 날짜 칩이 자리보다 많으면 왼쪽부터 스크롤, 남으면 가운데 정렬
+        scroller.classList.toggle('is-scroll', scroller.scrollWidth > scroller.clientWidth + 1);
         const onChip = scroller.querySelector('.dchip.on');
         if (onChip) {
           const sr = scroller.getBoundingClientRect(), cr = onChip.getBoundingClientRect();
@@ -516,25 +520,65 @@
     }
   }
 
+  /* v1.2.1 — 위치를 찾지 못한 곳: 누를 때마다 빠진 일정을 차례대로 1/N → 2/N … → 1/N 로 골라 하단 카드를 바꾼다 */
+  function missingPins() {
+    if (!state) return [];
+    return state.pins.filter((p) => !p.coord && state.geoFailed.has(p.key) && pinQuery(p));
+  }
+
   function updateGeoHint() {
     if (!state) return;
     const hint = document.getElementById('ftmGeoHint');
     if (!hint) return;
-    let waiting = 0, failed = 0;
+    let waiting = 0;
     state.pins.forEach((p) => {
       if (p.coord) return;
-      if (state.geoFailed.has(p.key)) failed++;
-      else if (pinQuery(p)) waiting++;
+      if (!state.geoFailed.has(p.key) && pinQuery(p)) waiting++;
     });
+    const miss = missingPins();
     if (waiting > 0) {
       hint.hidden = false;
+      hint.classList.remove('can-cycle');
+      hint.disabled = true;
       hint.innerHTML = '<span class="em" aria-hidden="true">📍</span><span>위치 찾는 중… ' + waiting + '곳</span>';
-    } else if (failed > 0) {
+      hint.setAttribute('aria-label', '위치 찾는 중 ' + waiting + '곳');
+    } else if (miss.length > 0) {
+      if (state.missKey && !miss.some((p) => p.key === state.missKey)) state.missKey = null;
+      const cur = miss.findIndex((p) => p.key === state.missKey);
+      const pos = cur >= 0 ? (cur + 1) + '/' + miss.length : '';
       hint.hidden = false;
-      hint.innerHTML = '<span class="em" aria-hidden="true">📍</span><span>위치를 찾지 못한 곳 ' + failed + '곳</span>';
+      hint.disabled = false;
+      hint.classList.add('can-cycle');
+      hint.innerHTML = '<span class="em" aria-hidden="true">📍</span><span>위치를 찾지 못한 곳 ' + miss.length + '곳</span>' +
+        (pos ? '<span class="ps-hitpos" aria-hidden="true">' + pos + '</span>' : '') +
+        '<span class="ps-hitnext" aria-hidden="true">›</span>';
+      hint.setAttribute('aria-label', '위치를 찾지 못한 곳 ' + miss.length + '곳 — 누르면 다음 곳으로 이동' + (pos ? ' (' + pos + ')' : ''));
     } else {
+      state.missKey = null;
       hint.hidden = true;
+      hint.disabled = true;
+      hint.classList.remove('can-cycle');
+      hint.innerHTML = '';
     }
+  }
+
+  function stepMissing() {
+    if (!state) return;
+    const miss = missingPins();
+    if (!miss.length) return;
+    let i = miss.findIndex((p) => p.key === state.missKey);
+    i = (i + 1) % miss.length;
+    const pin = miss[i];
+    state.missKey = pin.key;
+    selectPin(pin.key, { keepMissing: true });
+    const sheet = document.getElementById('ftmSheet');
+    if (sheet) {
+      sheet.classList.remove('hitjump');
+      void sheet.offsetWidth;
+      sheet.classList.add('hitjump');
+      try { sheet.scrollIntoView({ block: 'nearest' }); } catch (e) { /* ignore */ }
+    }
+    updateGeoHint();
   }
 
   function refreshAll(opts) {
@@ -579,6 +623,7 @@
     state.selectedKey = key;
     state.userMoved = true;
     state.autoFit = false;
+    if (!(opts && opts.keepMissing)) state.missKey = null;
     refreshSelectedMarkers();
     renderSheet();
     updateGeoHint();
@@ -978,20 +1023,27 @@
     }
     if (day && day !== UND && !t.days.includes(day)) day = fallbackDay;
     const wrap = document.createElement('div');
+    // v1.2.1 — 아이 모드 지도 머리: [‹] [🧭 일정] [날짜 칩] [• 1/5 8곳] 한 줄 통합 (지도 영역을 더 넓게)
+    //           폰 모드 지도 머리: 1줄 [‹ 🗺️ 일정 지도] [• 1/5 7곳] + 2줄 [📌 미정 | 날짜 칩] (그대로)
+    const backBtn = '<button class="ps-back" id="ftmBack" type="button" aria-label="돌아가기">‹</button>';
+    const titleHTML = '<h1 class="ps-title"><span class="em" aria-hidden="true">' + (kid ? '🧭' : '🗺️') + '</span><span>' + (kid ? '일정' : '일정 지도') + '</span></h1>';
+    const countHTML = '<span class="ps-count" id="ftmCount"></span>';
+    const datesHTML = '<div class="dates-bar" id="ftmDatesBar" role="tablist" aria-label="날짜"></div>';
+    const headHTML = kid
+      ? '<header class="ps-head ps-head-kid">' +
+          '<div class="ps-headrow ps-head-kid-row">' + backBtn + titleHTML + datesHTML + countHTML + '</div>' +
+        '</header>'
+      : '<header class="ps-head">' +
+          '<div class="ps-headrow">' + backBtn + titleHTML + countHTML + '</div>' +
+          datesHTML +
+        '</header>';
     wrap.innerHTML = '<div class="ps-app' + (kid ? ' is-kid' : '') + '" id="ftTravelMap" role="dialog" aria-modal="true" aria-label="일정 지도">' +
-        '<header class="ps-head">' +
-          '<div class="ps-headrow">' +
-            '<button class="ps-back" id="ftmBack" type="button" aria-label="돌아가기">‹</button>' +
-            '<h1 class="ps-title"><span class="em" aria-hidden="true">' + (kid ? '🧭' : '🗺️') + '</span><span>' + (kid ? '일정' : '일정 지도') + '</span></h1>' +
-            '<span class="ps-count" id="ftmCount"></span>' +
-          '</div>' +
-          '<div class="dates-bar" id="ftmDatesBar" role="tablist" aria-label="날짜"></div>' +
-        '</header>' +
+        headHTML +
         '<div class="ps-mapwrap">' +
           '<div id="ftmMap" class="ps-map" role="img" aria-label="일정 지도"></div>' +
           '<div class="ps-credit" id="ftmCredit">' + OSM_ATTR + '</div>' +
-          '<div class="ps-geohint" id="ftmGeoHint" hidden></div>' +
-          '<section class="ps-sheet" id="ftmSheet" aria-label="선택한 장소"><div class="handle" aria-hidden="true"></div></section>' +
+          '<button class="ps-geohint" id="ftmGeoHint" type="button" hidden disabled></button>' +
+          '<section class="ps-sheet" id="ftmSheet" aria-label="선택한 장소"></section>' +
         '</div>' +
       '</div>';
     const root = wrap.firstElementChild;
@@ -1003,7 +1055,7 @@
       overlay: true, mode: mode, t: t, day: day,
       pins: [], routes: [], chain: [], selectedKey: null, markerByKey: {},
       map: null, routeLayer: null, markerLayer: null,
-      autoFit: true, userMoved: false,
+      autoFit: true, userMoved: false, missKey: null,
       geoDone: new Set(), geoPending: new Set(), geoFailed: new Set(), root: root
     };
 
@@ -1021,6 +1073,7 @@
     root.addEventListener('click', (e) => {
       if (!state) return;
       if (e.target.closest('#ftmBack')) { closeOverlay(); return; }
+      if (e.target.closest('#ftmGeoHint')) { stepMissing(); return; }
       const d = e.target.closest('[data-ftm-day]');
       if (d) { selectDay(d.getAttribute('data-ftm-day')); return; }
       if (e.target.closest('[data-ftm-pin]')) { selectDay(UND); return; }

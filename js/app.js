@@ -136,6 +136,10 @@
 
   function currentTrip() { return S.currentTrip(); }
 
+  // v1.2.1 — 💰 아이 용돈: 어른 모드 경비 탭 맨 끝의 특수 카테고리
+  const ALLOW_TAB = '__allowance';
+  function allowanceOn() { return S.getSettings().allowanceOn === true; }
+
   function syncUi(trip) {
     const ui = App.ui;
     if (!trip) return;
@@ -153,12 +157,14 @@
     }
     // v1.1.1 — 기본은 '전체'(__all). 세부 분류·날짜가 여행에 없으면 '전체'로 되돌린다
     const ALL = '__all';
-    if (ui.expCat !== ALL && !trip.expenseCats.includes(ui.expCat)) ui.expCat = ALL;
+    if (ui.expCat !== ALL && ui.expCat !== ALLOW_TAB && !trip.expenseCats.includes(ui.expCat)) ui.expCat = ALL;
+    if (ui.expCat === ALLOW_TAB && !allowanceOn()) ui.expCat = ALL;
     if (ui.packCat !== ALL && !trip.packingCats.includes(ui.packCat)) ui.packCat = ALL;
     if (ui.store !== ALL && !trip.stores.includes(ui.store)) ui.store = ALL;
     if (ui.expDate !== ALL && ui.expDate !== 'before' && ui.expDate !== 'after' && !trip.days.includes(ui.expDate)) ui.expDate = ALL;
     if (ui.tab !== 'route' && ui.tab !== 'expense' && ui.tab !== 'packing' && ui.tab !== 'shopping') ui.tab = 'route';
-    if (ui.kidTab !== 'schedule' && ui.kidTab !== 'map') ui.kidTab = 'schedule';
+    if (ui.kidTab !== 'schedule' && ui.kidTab !== 'map' && ui.kidTab !== 'allowance') ui.kidTab = 'schedule';
+    if (ui.kidTab === 'allowance' && !allowanceOn()) ui.kidTab = 'schedule';
     if (ui.mapView !== 'world' && ui.mapView !== 'korea') ui.mapView = 'world';
   }
 
@@ -255,10 +261,12 @@
         '<div class="pad-brand"><div class="logo logo-app">' + logoSvg(44) + '</div>' +
           // v1.1.9 — 부제('아이 모드 · 우리 아이 화면') 삭제: 로고 옆 '우리 가족 여행 기록'만
           '<div><div class="pad-brand-t">우리 가족 여행 기록' + (S.isDemo() ? '<span class="pad-brand-demo">예시</span>' : '') + '</div></div></div>' +
-        '<nav class="pad-tabs" aria-label="아이 모드 탭">' +
+        '<nav class="pad-tabs' + (allowanceOn() ? ' alw-tabs' : '') + '" aria-label="아이 모드 탭">' +
           '<button class="pad-tab' + (App.ui.kidTab === 'schedule' ? ' on' : '') + '" type="button" data-act="kid-tab" data-tab="schedule"><span class="ti">📅</span>일정</button>' +
           '<button class="pad-tab' + (App.ui.kidTab === 'map' ? ' on' : '') + '" type="button" data-act="kid-tab" data-tab="map"><span class="ti">🗺️</span>추억 지도</button>' +
           // v1.1.9 — 상단 🗺️ 지도 버튼 삭제 → 일정 카드 좌측 하단 🧭 일정 버튼으로 이동
+          // v1.2.1 — 설정에서 아이 용돈 기능을 켰을 때만 세 번째 탭 [ 💰 용돈 ]
+          (allowanceOn() ? '<button class="pad-tab' + (App.ui.kidTab === 'allowance' ? ' on' : '') + '" type="button" data-act="kid-tab" data-tab="allowance"><span class="ti">💰</span>용돈</button>' : '') +
         '</nav>' +
         '<div class="pad-right">' +
           '<span class="pad-privacy"><span class="lk">🔒</span>우리 가족만 보는 사진이에요</span>' +
@@ -266,7 +274,9 @@
           '<button class="pad-gear" type="button" data-act="open-settings" aria-label="설정">⚙️</button>' +
         '</div>' +
       '</header>' +
-      (App.ui.kidTab === 'map' ? FT.Kid.mapBody(trip) : FT.Kid.schedBody(trip)) +
+      (App.ui.kidTab === 'map' ? FT.Kid.mapBody(trip)
+        : (App.ui.kidTab === 'allowance' && allowanceOn() && FT.Allowance) ? FT.Allowance.kidBody(trip)
+        : FT.Kid.schedBody(trip)) +
       '</div>';
   }
 
@@ -580,6 +590,11 @@
       kicker: '⚙️ 설정',
       title: '내 기기 설정',
       body: '' +
+        // v1.2.1 — 💰 아이 용돈 기능 ON/OFF (기본 OFF · 켜면 아이 모드 💰 용돈 탭 + 어른 모드 경비 맨 끝 아이 용돈 탭)
+        '<div class="field"><span>💰 아이 용돈 기능</span>' +
+          '<div class="set-switch-row"><div class="set-switch-txt"><b>아이 용돈 탭 켜기</b>' +
+            '<small>켜면 아이 모드에 <b>💰 용돈</b> 탭이 생기고, 어른 모드 <b>경비</b> 맨 끝에 <b>아이 용돈</b> 탭이 붙어요. 환전·쓴 돈은 전부 직접 적어요 (자동 계산 없음).</small></div>' +
+            '<button class="switch' + (s.allowanceOn ? ' on' : '') + '" type="button" id="setAllow" role="switch" aria-checked="' + (s.allowanceOn ? 'true' : 'false') + '" aria-label="아이 용돈 기능 켜기"><i></i></button></div></div>' +
         '<div class="field"><span>🔑 Gemini API 키</span>' +
           '<input class="input" id="setGemini" type="password" autocomplete="off" spellcheck="false" placeholder="AIza..." value="' + esc(s.geminiKey) + '">' +
           '<small class="hint">오직 <b>쇼핑 캡쳐 분석</b>·<b>영수증 인식</b> 버튼을 직접 눌렀을 때만, 그때 고른 사진 1장에 한해 이 키로 Gemini에 보내요. 가족 사진에는 절대 쓰지 않고, 키는 이 기기에만 저장돼요.</small>' +
@@ -622,6 +637,17 @@
     });
 
     const $ = (sel) => sh.body.querySelector(sel);
+    const allowBtn = $('#setAllow');
+    if (allowBtn) {
+      allowBtn.addEventListener('click', () => {
+        const now = !(S.getSettings().allowanceOn === true);
+        S.setSettings({ allowanceOn: now });
+        allowBtn.classList.toggle('on', now);
+        allowBtn.setAttribute('aria-checked', now ? 'true' : 'false');
+        try { render(); } catch (e) { /* ignore */ }
+        toast(now ? '아이 용돈 기능을 켰어요 · 아이 모드에 💰 용돈 탭이 생겨요' : '아이 용돈 기능을 껐어요');
+      });
+    }
     // v1.1.3 — 모델 선택 드롭다운: 'auto' 또는 사용자가 고른 모델 ID (ft_gemini_model_choice)
     function fillModelSelect(models, selected) {
       const sel = $('#aiModelSel');

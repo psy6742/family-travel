@@ -176,6 +176,21 @@
       shopping: shopping, stores: ['돈키호테', '포켓몬센터', '디즈니스토어'],
       visits: { countries: [], regions: ['r:JPN:tokyo', 'r:JPN:osaka', 'kr:11', 'kr:21', 'kr:39'] },
       customRegions: [],
+      // v1.2.1 — 💰 아이 용돈 예시 (해외 · 엔화 · 환전 전부 수기 입력)
+      allowance: {
+        cur: 'JPY',
+        exchanges: [
+          { id: 'alw-ex-demo-1', date: '2027-01-05', place: '인천공항 환전소', krw: 50000, rate: '9.25', rateUnit: '원/엔', foreign: 5300, cur: 'JPY', updatedAt: Date.UTC(2027, 0, 1) }
+        ],
+        receives: [],
+        spends: [
+          { id: 'alw-sp-demo-1', date: '2027-01-05', place: '포켓몬센터 도쿄역', item: '피카츄 키링', amount: 1320, emoji: '⚡', cur: 'JPY', updatedAt: Date.UTC(2027, 0, 1) },
+          { id: 'alw-sp-demo-2', date: '2027-01-05', place: '도쿄역 캐릭터 스트리트', item: '가챠폰 한 번', amount: 400, emoji: '🎁', cur: 'JPY', updatedAt: Date.UTC(2027, 0, 1) },
+          { id: 'alw-sp-demo-3', date: '2027-01-06', place: '디즈니랜드 간식 가게', item: '딸기 모찌', amount: 350, emoji: '🍓', cur: 'JPY', updatedAt: Date.UTC(2027, 0, 1) },
+          { id: 'alw-sp-demo-4', date: '2027-01-07', place: '오다이바 편의점', item: '구미 젤리', amount: 200, emoji: '🍬', cur: 'JPY', updatedAt: Date.UTC(2027, 0, 1) },
+          { id: 'alw-sp-demo-5', date: '2027-01-07', place: '다이버시티 도쿄 플라자', item: '포켓몬 카드 스티커', amount: 380, emoji: '🃏', cur: 'JPY', updatedAt: Date.UTC(2027, 0, 1) }
+        ]
+      },
       createdAt: Date.UTC(2027, 0, 1), updatedAt: Date.UTC(2027, 0, 1)
     };
     return { v: 1, trips: [trip], currentTripId: 'demo-trip', updatedAt: Date.UTC(2027, 0, 1) };
