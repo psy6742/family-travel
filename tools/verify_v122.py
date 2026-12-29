@@ -283,6 +283,7 @@ async def run_phone(b, shots):
     ok('슬림 버튼 → 쓴 돈 추가 모달 (날짜 기본 · ¥ 엔 · 계속 추가/추가하고 닫기)', sm and sm['title'] == '쓴 돈 추가' and sm['date'] == '2027-01-05' and sm['unit'] == '¥' and sm['suf'] == '엔' and sm['btns'] == ['계속 추가', '추가하고 닫기'], sm)
     await pg.fill('#alwSpPlace', '도쿄역 기념품점'); await pg.fill('#alwSpItem', '포켓몬 인형'); await pg.fill('#alwSpAmt', '500'); await pg.wait_for_timeout(200)
     if shots:
+        await clear_toasts(pg)
         await pg.screenshot(path=OUT + '/05-phone-allowance-add-spend.png')
     await pg.click('#alwSave'); await pg.wait_for_timeout(600)
     s1 = await pg.evaluate("""() => { const rows = [...document.querySelectorAll('#alwSpendList .erow')]; const e = rows.find(x => x.querySelector('.etxt b').textContent === '포켓몬 인형'); return { n: rows.length, idx: rows.indexOf(e), newRow: e ? { item: e.querySelector('.etxt b').textContent, small: e.querySelector('.etxt small').textContent, amt: e.querySelector('.eamt').textContent, h: +e.getBoundingClientRect().height.toFixed(1) } : null, order: rows.map(x => x.querySelector('.etxt b').textContent), secS: document.querySelector('.sec-head span').textContent.replace(/\s+/g, ' ').trim(), bal: document.querySelector('.alw-mini-bal').textContent, sub: [...document.querySelectorAll('.alw-mini-sub span')].map(e => e.textContent.replace(/\s+/g, ' ').trim()), modal: document.querySelectorAll('.sheet.alw-modal').length }; }""")
