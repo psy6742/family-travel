@@ -844,9 +844,12 @@
     };
   }
 
-  /* ---------------------------------------------------------- ②-b 항공·교통 예약 캡처 → extractTicket (v1.2.4)
+  /* ---------------------------------------------------------- ②-b 항공·교통 예약 캡처 → extractTicket (v1.2.4 · v1.2.5 왕복·다구간)
      · 사용자가 항공·교통 추가/수정 모달에서 '📷 캡처로 자동 채우기'를 누르고 그 자리에서 고른
        예약·탑승권·모바일 티켓 캡처 1장만 보낸다 (가족 여행 사진·photos.js 와는 무관)
+     · v1.2.5 — 한 캡처에 가는 편·오는 편(왕복)이나 경유·다구간이 함께 있으면 모든 구간을 배열로 돌려준다
+       (응답은 항상 구간 배열 · 예전 단일 객체 응답이 돌아와도 [single] 로 감싸 하위 호환)
+     · 상단 공통 예약번호(PNR)는 모든 구간에 공통으로 채우고, 터미널 번호(1 터미널 → T1)는 출발지/도착지에 붙여 준다
      · 읽을 수 있는 칸만 채우고 나머지는 사용자가 직접 적는다 */
   function tkNormTime(v) {
     const s = String(v == null ? '' : v).trim();
@@ -856,6 +859,55 @@
     const h = +m[1], mi = (m[2] === '' || m[2] === undefined) ? 0 : +m[2];
     if (h >= 0 && h <= 23 && mi >= 0 && mi <= 59) return String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
     return '';
+  }
+  function tkNormDate(v) {
+    let s = String(v == null ? '' : v).trim().replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+    if (!s) return '';
+    s = s.replace(/[./]/g, '-').replace(/\s+/g, '');
+    const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
+    if (!m) return '';
+    const y = +m[1], mo = +m[2], d = +m[3];
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) return '';
+    return y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  }
+  function tkNormKind(v) {
+    const raw = String(v == null ? '' : v).trim().toLowerCase().replace(/[\s_-]+/g, '');
+    const map = {
+      going: 'out', out: 'out', outbound: 'out', departure: 'out', depart: 'out', departflight: 'out', heading: 'out',
+      return: 'back', back: 'back', returning: 'back', inbound: 'back', comeback: 'back',
+      transit: 'via', via: 'via', transfer: 'via', connecting: 'via', connection: 'via', layover: 'via', move: 'via', movement: 'via'
+    };
+    return map[raw] || 'out';
+  }
+  function tkNormCat(v) {
+    const raw = String(v == null ? '' : v).trim().toLowerCase();
+    const map = {
+      '항공': '항공', 'flight': '항공', 'air': '항공', 'plane': '항공', 'airplane': '항공',
+      '기차': '기차', 'train': '기차', 'rail': '기차', 'ktx': '기차',
+      '버스': '버스', 'bus': '버스', 'limousine': '버스', 'coach': '버스',
+      '렌터카': '렌터카', 'rental': '렌터카', 'car': '렌터카',
+      '배': '배', 'ferry': '배', 'ship': '배', 'boat': '배',
+      '기타': '기타', 'other': '기타', 'etc': '기타'
+    };
+    return map[raw] || '';
+  }
+  /* "1 터미널" · "제1터미널" · "Terminal 1" · "T1" → "T1" */
+  function tkNormTerminal(v) {
+    const s = String(v == null ? '' : v).trim();
+    if (!s) return '';
+    const m = /(?:제\s*)?(\d+)\s*(?:번)?\s*(?:터미널|terminal)/i.exec(s) || /(?:terminal|터미널)\s*#?\s*(\d+)/i.exec(s) || /^T\s*(\d+)$/i.exec(s);
+    if (m) return 'T' + m[1];
+    return '';
+  }
+  /* 출발지/도착지에 터미널 번호를 함께 (인천 + 1 터미널 → 인천 T1 · 이미 T1 이 있으면 그대로) */
+  function tkMergeTerminal(place, term) {
+    const p = String(place == null ? '' : place).trim();
+    const t = tkNormTerminal(term);
+    if (!t) return p;
+    if (!p) return t;
+    if (new RegExp('(^|[\\s(])' + t + '([\\s)]|$)', 'i').test(p)) return p;
+    if (/(?:터미널|terminal|(?:^|\s)T\d+\b)/i.test(p)) return p;
+    return p + ' ' + t;
   }
   async function extractTicket(opts) {
     const o = opts || {};
@@ -871,56 +923,67 @@
     if (o.signal && o.signal.aborted) throw cancelErr();
     const prompt = [
       '너는 여행 항공·기차·버스 예약 캡처(항공권·예약 확인서·탑승권·모바일 티켓·기차·버스 예매 내역 캡처)에서 교통 정보를 뽑는 도우미야.',
-      '이미지에 보이는 한 건의 교통 예약에 대해 아래 JSON만 답해.',
-      '- kind: "out"(가는 편 · 출국·목적지로 이동) · "back"(오는 편 · 귀국·집으로 돌아오는 편) · "via"(경유·환승·공항에서 시내까지 기차·버스·지하철 같은 이동). 어느 쪽인지 분명하지 않으면 "out".',
+      '이미지에 보이는 모든 교통 구간을 한 번에 뽑아 아래 JSON 형식만 답해.',
+      '{ "booking": "상단의 공통 예약번호(PNR, 없으면 빈 문자열)", "legs": [ { "kind": "going|return|transit", "cat": "항공|기차|버스|렌터카|배|기타", "code": "편명·차편", "date": "YYYY-MM-DD", "depTime": "HH:MM", "arrTime": "HH:MM", "from": "출발지", "to": "도착지", "depTerminal": "출발 터미널", "arrTerminal": "도착 터미널", "booking": "구간 예약번호", "memo": "짧은 한국어 메모" } ] }',
+      '- 왕복(가는 편·오는 편)이나 경유·환승처럼 한 캡처에 구간이 여러 개 보이면 legs 에 전부 넣어. 구간이 하나면 legs 에 1개만 넣어.',
+      '- kind: "going"(가는 편 · 출국 · 목적지로 가는 편) · "return"(오는 편 · 귀국 · 집으로 돌아오는 편) · "transit"(경유·환승·공항에서 시내까지 기차·버스·지하철 같은 이동). 어느 쪽인지 분명하지 않으면 "going".',
       '- cat: "항공" · "기차" · "버스" · "렌터카" · "배" · "기타" 중 하나.',
       '- code: 편명·차편(예: "KE703", "NEX 41", "리무진 25"). 없으면 빈 문자열.',
-      '- depTime: 출발 시각 24시간 "HH:MM" (예: "08:45"). 오전·오후 표시는 24시간으로 바꿔. 없으면 빈 문자열.',
-      '- arrTime: 도착 시각 24시간 "HH:MM". 없으면 빈 문자열.',
-      '- from: 출발지 (공항·역 이름을 짧게 · 예: "인천공항 T2", "나리타공항"). 없으면 빈 문자열.',
-      '- to: 도착지 (예: "나리타공항 T2", "도쿄역"). 없으면 빈 문자열.',
-      '- booking: 예약번호·PNR (영문·숫자). 없으면 빈 문자열.',
-      '- memo: 좌석·터미널·게이트·수하물 같은 짧은 한국어 메모 한 줄. 없으면 빈 문자열.',
-      '이미지 속 글자를 빠짐없이 읽어. 여러 구간이 보이면 가장 크게 보이는 한 건만 골라.'
+      '- date: 그 구간이 출발하는 날짜 "YYYY-MM-DD" (예: "2027-01-05"). 없으면 빈 문자열.',
+      '- depTime / arrTime: 출발·도착 시각 24시간 "HH:MM" (예: "08:35"). 오전·오후 표시는 24시간으로 바꿔. 없으면 빈 문자열.',
+      '- from / to: 공항·역 이름을 짧게. 터미널 번호가 보이면 "인천 T1", "나리타 T3"처럼 T+번호를 붙여 적어. (예: "1 터미널" → "T1")',
+      '- depTerminal / arrTerminal: 출발·도착 터미널이 보이면 원문 그대로(예: "1 터미널", "3 터미널"), 없으면 빈 문자열.',
+      '- booking: 각 구간의 예약번호. 상단에 공통 예약번호(PNR)가 있으면 booking 에도 넣고 모든 구간의 booking 에도 같은 값을 넣어.',
+      '- memo: 좌석·게이트·수하물 같은 짧은 한국어 메모 한 줄. 없으면 빈 문자열.',
+      '이미지 속 글자를 빠짐없이 읽어. 한 구간도 빠뜨리지 마.'
     ].join('\n');
+    const legProps = {
+      kind: { type: 'STRING' }, cat: { type: 'STRING' }, code: { type: 'STRING' }, date: { type: 'STRING' },
+      depTime: { type: 'STRING' }, arrTime: { type: 'STRING' }, from: { type: 'STRING' }, to: { type: 'STRING' },
+      depTerminal: { type: 'STRING' }, arrTerminal: { type: 'STRING' }, booking: { type: 'STRING' }, memo: { type: 'STRING' }
+    };
     const schema = {
       type: 'OBJECT',
       properties: {
-        kind: { type: 'STRING' },
-        cat: { type: 'STRING' },
-        code: { type: 'STRING' },
-        depTime: { type: 'STRING' },
-        arrTime: { type: 'STRING' },
-        from: { type: 'STRING' },
-        to: { type: 'STRING' },
         booking: { type: 'STRING' },
-        memo: { type: 'STRING' }
+        legs: { type: 'ARRAY', items: { type: 'OBJECT', properties: legProps, required: ['kind', 'cat', 'code', 'date', 'depTime', 'arrTime', 'from', 'to', 'booking', 'memo'] } }
       },
-      required: ['kind', 'cat', 'code', 'depTime', 'arrTime', 'from', 'to', 'booking', 'memo']
+      required: ['booking', 'legs']
     };
     const out = await callGemini([
       { inlineData: { mimeType: img.mime, data: img.base64 } },
       { text: prompt }
     ], schema, { signal: o.signal, onProgress: o.onProgress, startedAt: started });
     emitProgress(o, started, { phase: 'done', message: '예약 캡처를 다 읽었어요!', model: lastModel || lastAttemptModel });
-    const KNOWN_KINDS = ['out', 'back', 'via'];
-    const CATS = ['항공', '기차', '버스', '렌터카', '배', '기타'];
-    let kind = String(out.kind || '').trim().toLowerCase();
-    if (KNOWN_KINDS.indexOf(kind) < 0) kind = 'out';
-    let cat = String(out.cat || '').trim();
-    if (CATS.indexOf(cat) < 0) cat = /^\d+\s*$/i.test(String(out.code || '')) && /버스|리무진/.test(String(out.code || '')) ? '버스' : '항공';
-    const s30 = (v) => String(v == null ? '' : v).trim().slice(0, 30);
-    return {
-      kind: kind,
-      cat: cat,
-      code: s30(out.code),
-      depTime: tkNormTime(out.depTime),
-      arrTime: tkNormTime(out.arrTime),
-      from: s30(out.from),
-      to: s30(out.to),
-      booking: s30(out.booking),
-      memo: String(out.memo == null ? '' : out.memo).trim().slice(0, 60)
-    };
+    const s30 = (v) => String(v == null ? '' : v).trim().replace(/\s+/g, ' ').slice(0, 30);
+    // 응답이 배열 · { booking, legs: [...] } · 예전 단일 객체 어느 쪽이어도 구간 배열로 맞춘다
+    let rawLegs = [];
+    let commonBooking = '';
+    if (Array.isArray(out)) {
+      rawLegs = out.slice();
+    } else if (out && typeof out === 'object') {
+      commonBooking = s30(out.booking || out.pnr);
+      if (Array.isArray(out.legs)) rawLegs = out.legs.slice();
+      else if (out.legs && typeof out.legs === 'object') rawLegs = [out.legs];
+      else rawLegs = [out];
+    }
+    const legs = rawLegs.filter((x) => x && typeof x === 'object').map((raw) => {
+      let kind = tkNormKind(raw.kind);
+      let cat = tkNormCat(raw.cat);
+      const code = s30(raw.code);
+      if (!cat) cat = /버스|리무진/.test(code) ? '버스' : '항공';
+      const from = s30(tkMergeTerminal(raw.from, raw.depTerminal || raw.fromTerminal));
+      const to = s30(tkMergeTerminal(raw.to, raw.arrTerminal || raw.toTerminal));
+      const booking = commonBooking || s30(raw.booking || raw.pnr);
+      const date = tkNormDate(raw.date);
+      const memo = String(raw.memo == null ? '' : raw.memo).trim().slice(0, 60);
+      return {
+        kind: kind, cat: cat, code: code, date: date,
+        depTime: tkNormTime(raw.depTime), arrTime: tkNormTime(raw.arrTime),
+        from: from, to: to, booking: booking, memo: memo
+      };
+    }).filter((l) => l.code || l.from || l.to || l.depTime || l.arrTime);
+    return legs;
   }
 
   /* ---------------------------------------------------------- ③ 추천 일정 → recommendItinerary (v1.1.5)

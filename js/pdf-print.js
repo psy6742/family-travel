@@ -1,14 +1,16 @@
 /* ============================================================
-   pdf-print.js — 🖨️ PDF 만들기 (v1.2.3 · v1.2.4)
+   pdf-print.js — 🖨️ PDF 만들기 (v1.2.3 · v1.2.4 · v1.2.5)
    · 설정 → 🖨️ PDF 만들기 → 선택 시트(어른용 책자 / 아이용 일기장 / 아이용 1장 요약판)
    · 인쇄 / PDF 저장은 window.print() + @page A4 · 순백색(#FFFFFF) 바탕 인쇄 전용 뷰
    · 용돈 · 추억 지도는 빠지고, 동선 지도는 알록달록한 OpenStreetMap 타일 + 번호 핀(①→②→③→④)
    · 어른용 책자 (v1.2.4): 첫 장 요약(총 경비 + 분류별 합계 · 숙소 · 항공 · 전체 여정 날짜 칩) + 날짜별 1장
        (DAY N 타임라인 & 사진 4컷 + 💰 그날의 경비 내역 · 🗺️ 그날의 동선 지도 · 🧒 아이의 오늘의 생각
         → 아이 글이 없는 날은 🛍️ 쇼핑 대신 경비·지도 2칸이 가로를 꽉 채운다 · 그날 산 쇼핑 완전 삭제)
-   · 아이용 일기장 (v1.2.4): 날짜별 1장 (제목 배너 + 어른용 틀과 같은 2단 상단: 그날 갔던 곳 | 대표 사진 4컷
+   · 아이용 일기장 (v1.2.4 · v1.2.5): 날짜별 1장 (제목 배너 + 어른용 틀과 같은 2단 상단: 그날 갔던 곳 | 대표 사진 4컷
        + 하단 50:50: 왼쪽 🗺️ 그날의 일정 경로 지도 · 오른쪽 📝 아이의 오늘의 생각
        + 맨 아래 얇은 한 줄 💰 내 용돈으로 산 것 — allowanceOn 이 켜져 있고 그날 쓴 돈이 있을 때만)
+   · v1.2.5: 어른용·아이용 날짜별 타임라인 통일(시간 + 이모지 + 장소명 세로 1줄 · 긴 이름 줄바꿈)
+       · 시간이 비어 있는 일정은 '시간 미정' 문구 없이 시간 칸을 비우고 장소 이름만 (어른·아이·요약판 전수)
    · 아이용 1장 요약판 (v1.2.4): 순백색 A4 딱 1장 — 제목(여행 기록 요약) · 여행 기간 · 인원 · 대표 사진 2~4컷 ·
        날짜별로 간 곳 · 아이의 오늘의 생각 모음 · 비용·금액·경비·환율·용돈·결제 정보는 0
    · 외부 유료 API 0 · 가족 사진 AI 전송 0 (이 파일에는 AI 호출이 한 줄도 없다)
@@ -332,7 +334,7 @@
     const items = dayItemsOf(t, day);
     const tl = items.length ? items.map((it) =>
       '<div class="pdf-tl-item">' +
-        '<span class="pdf-tl-time">' + esc(it.time || '시간 미정') + '</span>' +
+        '<span class="pdf-tl-time' + (it.time ? '' : ' none') + '">' + esc(it.time || '') + '</span>' +
         '<span class="pdf-tl-ico" aria-hidden="true">' + esc(placeEmoji(it)) + '</span>' +
         '<div class="pdf-tl-txt"><b>' + esc(it.place) + '</b>' + (it.memo ? '<small>' + esc(it.memo) + '</small>' : '') + '</div>' +
       '</div>').join('') : '<div class="pdf-none-sm">이 날은 일정이 아직 없어요</div>';
@@ -390,10 +392,12 @@
     const items = dayItemsOf(t, day);
     const label = dayLabelOf(t, day);
     const diary = String((t.diaries && t.diaries[day]) || '').trim();
+    /* v1.2.5 — 아이용도 어른용 일별과 똑같은 세로 1줄 타임라인(시간 + 이모지 + 장소명 · 긴 이름 줄바꿈 · 시간 없으면 빈 칸) */
     const places = items.length
-      ? items.map((it, i) => '<div class="pdf-place"><span class="pdf-place-num">' + circled(i + 1) + '</span>' +
-          '<span class="pdf-place-ico" aria-hidden="true">' + esc(placeEmoji(it)) + '</span>' +
-          '<span class="pdf-place-txt"><b>' + esc(it.place) + '</b>' + (it.time ? '<small>' + esc(it.time) + '</small>' : '') + '</span></div>').join('')
+      ? items.map((it) => '<div class="pdf-tl-item pdf-kid-tl-item">' +
+          '<span class="pdf-tl-time' + (it.time ? '' : ' none') + '">' + esc(it.time || '') + '</span>' +
+          '<span class="pdf-tl-ico" aria-hidden="true">' + esc(placeEmoji(it)) + '</span>' +
+          '<div class="pdf-tl-txt"><b>' + esc(it.place) + '</b>' + (it.memo ? '<small>' + esc(it.memo) + '</small>' : '') + '</div></div>').join('')
       : '<div class="pdf-none-sm">이 날은 간 곳이 아직 없어요</div>';
     const diaryHTML = diary
       ? '<div class="pdf-kid-diary-text">' + esc(diary) + '</div>'
@@ -408,7 +412,7 @@
       '</header>' +
       '<div class="pdf-daymain pdf-kid-main">' +
         '<section class="pdf-kid-sec pdf-kid-places"><div class="pdf-sec-head"><h2>📍 그날 갔던 곳</h2><span>' + items.length + '곳</span></div>' +
-          '<div class="pdf-place-grid">' + places + '</div></section>' +
+          '<div class="pdf-timeline pdf-kid-timeline">' + places + '</div></section>' +
         '<section class="pdf-kid-sec pdf-kid-photos"><div class="pdf-sec-head"><h2>📷 대표 사진 4컷</h2><span>오늘의 기억 4컷</span></div>' +
           polaroidsHTML(collectDayPhotos(t, day)) + '</section>' +
       '</div>' +
@@ -580,7 +584,7 @@
           '</button>' +
           '<button class="pdf-opt" type="button" data-pdf="kid">' +
             '<span class="pdf-opt-ico">🧒</span>' +
-            '<span class="pdf-opt-txt"><b>아이용 일기장</b><small>날짜별 1장 — 제목 배너 · 상단 [그날 갔던 곳 | 대표 사진 4컷] · 하단 [왼쪽 🗺️ 그날의 일정 경로 지도 | 오른쪽 📝 아이의 오늘의 생각] 50:50 · 맨 아래 💰 내 용돈으로 산 것(용돈 탭 ON이고 그날 쓴 돈이 있을 때만)</small></span>' +
+            '<span class="pdf-opt-txt"><b>아이용 일기장</b><small>날짜별 1장 — 제목 배너 · 상단 [그날 갔던 곳 세로 타임라인 | 대표 사진 4컷] · 하단 [왼쪽 🗺️ 그날의 일정 경로 지도 | 오른쪽 📝 아이의 오늘의 생각] 50:50 · 맨 아래 💰 내 용돈으로 산 것(용돈 탭 ON이고 그날 쓴 돈이 있을 때만)</small></span>' +
             '<span class="pdf-opt-go" aria-hidden="true">›</span>' +
           '</button>' +
           '<button class="pdf-opt" type="button" data-pdf="kid1">' +

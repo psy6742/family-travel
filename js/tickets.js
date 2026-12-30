@@ -1,11 +1,13 @@
 /* ============================================================
-   tickets.js — 🎫 항공·교통 관리 (v1.2.3 · v1.2.4 캡처 자동 채우기)
+   tickets.js — 🎫 항공·교통 관리 (v1.2.3 · v1.2.4 캡처 자동 채우기 · v1.2.5 왕복·다구간 동시 인식)
    · 어른 폰 상단 헤더 ⚙️ 왼쪽 🎫 버튼 → 항공·교통 관리 시트
    · [+ 항공·교통 추가] → 항공·교통 추가/수정 모달
      (가는 편 · 오는 편 · 경유·이동 칩 / 구분 / 편명·차편 / 출발 시각 / 도착 시각 /
       출발지→도착지 / 예약번호 / 모바일 체크인 링크 / 메모)
    · v1.2.4 — 모달의 '📷 캡처로 자동 채우기': 사용자가 고른 항공·기차·버스 예약·티켓 캡처 1장만
      그 순간에 Gemini(FT.AI.extractTicket)로 읽어 빈 칸을 채워 준다 · 가족 사진은 거치지 않는다
+   · v1.2.5 — 한 캡처에 가는 편·오는 편(왕복)이나 경유·다구간이 함께 있으면 구간 미리보기 카드를 띄우고
+     체크한 구간을 `[모두 저장하기]` 한 번으로 등록 · 한 구간만 골라 저장하거나 폼에 채워 고칠 수도 있다
    · 목록에서 고치기 · 삭제(확인) · 모바일 체크인 링크 열기
    · 데이터는 여행 state(t.tickets) 안 → 드라이브 백업·항목(id)별 자동 합치기와 그대로 호환
    ============================================================ */
@@ -87,6 +89,7 @@
     const k = kindOf(tk.kind);
     const url = safeUrl(tk.checkinUrl);
     const meta = [];
+    if (tk.date) meta.push('📅 ' + esc(tk.date));
     if (tk.booking) meta.push('예약번호 ' + esc(tk.booking));
     if (tk.memo) meta.push(esc(tk.memo));
     return '<article class="tk-card k-' + esc(tk.kind) + '" data-id="' + esc(tk.id) + '">' +
@@ -177,6 +180,7 @@
           '<small class="hint">항공권·기차·버스 예약 캡처 1장만 Gemini로 읽어 칸을 채워요 · <b>가족 사진은 올리지 마세요</b></small>' +
         '</div>' +
         '<div class="note-box" id="tkAiNote" hidden></div>' +
+        '<div class="tk-multi" id="tkMulti" hidden></div>' +
         '<div class="field"><span>어느 쪽인가요?</span><div class="seg seg3" id="tkKind">' +
           KINDS.map((k) => '<button type="button" data-v="' + k.v + '" class="' + (base.kind === k.v ? 'on' : '') + '">' + k.ico + ' ' + esc(k.label) + '</button>').join('') +
         '</div></div>' +
@@ -239,6 +243,109 @@
       if (code === 'BLOCKED') return 'Gemini가 이 이미지를 읽지 않았어요. 아래 칸에 직접 적어 주세요.';
       return (e && e.message) ? e.message : '캡처를 분석하지 못했습니다. 아래 칸에 직접 적어 주세요.';
     }
+    /* v1.2.5 — 인식된 구간(1개 또는 여러 개)을 현재 입력 폼에 채운다 */
+    const multiBox = $('#tkMulti');
+    let multiLegs = [];
+    let multiSel = [];
+    function fillFields(leg) {
+      const filled = [];
+      if (!leg) return filled;
+      if (leg.kind) { kind = leg.kind; sh.body.querySelectorAll('#tkKind button').forEach((x) => x.classList.toggle('on', x.getAttribute('data-v') === kind)); filled.push('어느 쪽'); }
+      if (leg.cat) { const sel = $('#tkCat'); if (Array.from(sel.options).some((o) => o.value === leg.cat)) { sel.value = leg.cat; filled.push('구분'); } }
+      if (leg.code) { $('#tkCode').value = leg.code; filled.push('편명·차편'); }
+      if (leg.depTime) { $('#tkDep').value = leg.depTime; filled.push('출발 시각'); }
+      if (leg.arrTime) { $('#tkArr').value = leg.arrTime; filled.push('도착 시각'); }
+      if (leg.from) { $('#tkFrom').value = leg.from; filled.push('출발지'); }
+      if (leg.to) { $('#tkTo').value = leg.to; filled.push('도착지'); }
+      if (leg.booking) { $('#tkBooking').value = leg.booking; filled.push('예약번호'); }
+      if (leg.memo) { $('#tkMemo').value = leg.memo; filled.push('메모'); }
+      return filled;
+    }
+    function legRouteLine(l) {
+      const a = [l.depTime, l.from].filter(Boolean).join(' ');
+      const b = [l.arrTime, l.to].filter(Boolean).join(' ');
+      return [a, b].filter(Boolean).join(' → ') || '시각·장소 없음';
+    }
+    function legMetaLine(l) {
+      const out = [];
+      if (l.cat) out.push(catIco(l.cat) + ' ' + l.cat);
+      if (l.booking) out.push('예약번호 ' + l.booking);
+      if (l.memo) out.push(l.memo);
+      return out.join(' · ');
+    }
+    function refreshMultiSel() {
+      if (!multiBox) return;
+      const n = multiSel.filter(Boolean).length;
+      multiBox.querySelectorAll('.tk-mleg').forEach((el) => {
+        const i = Number(el.getAttribute('data-i'));
+        const on = !!multiSel[i];
+        el.classList.toggle('on', on);
+        const c = el.querySelector('.tk-mleg-check');
+        if (c) { c.setAttribute('aria-checked', on ? 'true' : 'false'); c.textContent = on ? '✓' : ''; }
+      });
+      const saveBtn = multiBox.querySelector('#tkSaveAll');
+      if (saveBtn) {
+        saveBtn.disabled = n === 0;
+        saveBtn.textContent = n === multiLegs.length ? ('모두 저장하기 (' + n + '건)') : ('선택한 ' + n + '건 저장하기');
+      }
+    }
+    function paintMulti() {
+      if (!multiBox) return;
+      const commonBk = multiLegs.length && multiLegs.every((l) => l.booking && l.booking === multiLegs[0].booking) ? multiLegs[0].booking : '';
+      multiBox.hidden = false;
+      multiBox.innerHTML =
+        '<div class="tk-multi-head"><b>📋 구간 ' + multiLegs.length + '개를 찾았어요</b>' +
+          '<span>저장할 구간을 고르고 [모두 저장하기]를 눌러 주세요' + (commonBk ? ' · 공통 예약번호 ' + esc(commonBk) : '') + '</span></div>' +
+        '<div class="tk-mlegs">' + multiLegs.map((l, i) => {
+          const k = kindOf(l.kind);
+          const meta = legMetaLine(l);
+          return '<div class="tk-mleg on" data-i="' + i + '">' +
+              '<button class="tk-mleg-check" type="button" data-sel="' + i + '" role="checkbox" aria-checked="true" aria-label="' + esc(k.label + ' ' + (l.code || '') + ' 구간 선택') + '">✓</button>' +
+              '<div class="tk-mleg-body">' +
+                '<div class="tk-mleg-top"><span class="tk-mleg-kind k-' + esc(l.kind) + '">' + k.ico + ' ' + esc(k.label) + '</span>' +
+                  '<b>' + esc(l.code || '편명·차편 없음') + '</b>' +
+                  (l.date ? '<span class="tk-mleg-date">' + esc(l.date) + '</span>' : '') + '</div>' +
+                '<div class="tk-mleg-route">' + esc(legRouteLine(l)) + '</div>' +
+                (meta ? '<div class="tk-mleg-meta">' + esc(meta) + '</div>' : '') +
+              '</div>' +
+              '<button class="tk-mleg-fill" type="button" data-fill="' + i + '">✎ 폼에 채우기</button>' +
+            '</div>';
+        }).join('') + '</div>' +
+        '<div class="tk-multi-foot"><button class="btn primary" type="button" id="tkSaveAll">모두 저장하기 (' + multiLegs.length + '건)</button></div>';
+      refreshMultiSel();
+    }
+    function saveAllMulti() {
+      const chosen = multiLegs.filter((_, i) => multiSel[i]);
+      if (!chosen.length) { FT.UI.toast('저장할 구간을 하나 이상 골라 주세요'); return; }
+      chosen.forEach((l) => {
+        S.addTicket(t, {
+          kind: l.kind, cat: l.cat, code: l.code, date: l.date || '',
+          depTime: l.depTime || '', arrTime: l.arrTime || '', from: l.from || '', to: l.to || '',
+          booking: l.booking || '', checkinUrl: '', memo: l.memo || ''
+        });
+      });
+      if (activeMgr) activeMgr.render();
+      sh.close();
+      FT.UI.toast('항공·교통 ' + chosen.length + '건을 추가했어요');
+    }
+    function fillOneFromLeg(l) {
+      fillFields(l);
+      if (multiBox) multiBox.hidden = true;
+      const note = $('#tkAiNote');
+      if (note) { note.hidden = false; note.className = 'note-box ok'; note.innerHTML = '✎ 「' + esc(kindOf(l.kind).label + ' ' + (l.code || '')) + '」 구간을 아래 칸에 채웠어요. 고친 뒤 저장해 주세요.'; }
+      FT.UI.toast('구간을 폼에 채웠어요');
+    }
+    if (multiBox) {
+      multiBox.addEventListener('click', (e) => {
+        if (e.target.closest('#tkSaveAll')) { saveAllMulti(); return; }
+        const fb = e.target.closest('[data-fill]');
+        if (fb) { const i = Number(fb.getAttribute('data-fill')); if (multiLegs[i]) fillOneFromLeg(multiLegs[i]); return; }
+        const card = e.target.closest('.tk-mleg');
+        if (!card) return;
+        const i = Number(card.getAttribute('data-i'));
+        if (i >= 0 && i < multiSel.length) { multiSel[i] = !multiSel[i]; refreshMultiSel(); }
+      });
+    }
     async function captureFill() {
       const note = $('#tkAiNote');
       const showNote = (cls, html) => { if (!note) return; note.hidden = false; note.className = 'note-box ' + cls; note.innerHTML = html; };
@@ -297,16 +404,20 @@
       done = true;
       wait.close();
       if (!r) { showNote('err', tkErrText(err)); return; }
-      const filled = [];
-      if (r.kind) { kind = r.kind; sh.body.querySelectorAll('#tkKind button').forEach((x) => x.classList.toggle('on', x.getAttribute('data-v') === kind)); filled.push('어느 쪽'); }
-      if (r.cat) { const sel = $('#tkCat'); if (Array.from(sel.options).some((o) => o.value === r.cat)) { sel.value = r.cat; filled.push('구분'); } }
-      if (r.code) { $('#tkCode').value = r.code; filled.push('편명·차편'); }
-      if (r.depTime) { $('#tkDep').value = r.depTime; filled.push('출발 시각'); }
-      if (r.arrTime) { $('#tkArr').value = r.arrTime; filled.push('도착 시각'); }
-      if (r.from) { $('#tkFrom').value = r.from; filled.push('출발지'); }
-      if (r.to) { $('#tkTo').value = r.to; filled.push('도착지'); }
-      if (r.booking) { $('#tkBooking').value = r.booking; filled.push('예약번호'); }
-      if (r.memo) { $('#tkMemo').value = r.memo; filled.push('메모'); }
+      // v1.2.5 — extractTicket 은 구간 배열을 돌려준다 (예전 단일 객체 응답도 [single] 로 감싸 호환)
+      const legs = Array.isArray(r) ? r : (r && Array.isArray(r.legs) ? r.legs : (r && (r.code || r.from || r.to || r.depTime) ? [r] : []));
+      if (!legs.length) { showNote('warn', '캡처에서 읽은 내용이 없어요. 아래 칸에 직접 적어 주세요.'); return; }
+      if (legs.length >= 2) {
+        multiLegs = legs.map((l) => Object.assign({}, l));
+        multiSel = multiLegs.map(() => true);
+        paintMulti();
+        const bk = multiLegs[0].booking || '';
+        showNote('ok', '✅ 캡처에서 구간 ' + legs.length + '개를 찾았어요. 저장할 구간을 고르고 [모두 저장하기]를 눌러 주세요' + (bk ? ' · 공통 예약번호 ' + esc(bk) : ''));
+        FT.UI.toast('예약 캡처에서 ' + legs.length + '개 구간을 찾았어요');
+        return;
+      }
+      if (multiBox) multiBox.hidden = true;
+      const filled = fillFields(legs[0]);
       if (!filled.length) { showNote('warn', '캡처에서 읽은 내용이 없어요. 아래 칸에 직접 적어 주세요.'); return; }
       showNote('ok', '✅ 캡처에서 ' + esc(filled.join(' · ')) + ' 칸을 채웠어요. 맞는지 확인하고 저장해 주세요.');
       FT.UI.toast('캡처를 읽었어요 · 맞는지 확인하고 저장해 주세요');

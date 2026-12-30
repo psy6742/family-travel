@@ -1071,12 +1071,23 @@
     const sample = code === 'KRW' ? '100엔 = 935원' : S.rateMemoText('935', code);
     return code === 'KRW' ? '예: ' + sample : '예: 935 → ' + sample;
   }
-  function openExpenseForm(expId) {
+  function openExpenseForm(expId, prefill) {
     const t = trip();
     const abroad = t.kind !== 'domestic';
     const ex = expId ? t.expenses.find((x) => x.id === expId) : null;
     const editing = !!ex;
     const base = ex || { cat: activeExpCat(t), date: formDay(t), name: '', amount: '', cur: defaultCur(t), pay: 'cash', memo: '', rateMemo: '', emoji: '' };
+    // v1.2.5 — 💱 환율 계산기 `＋ 이 금액으로 경비 추가` 에서 넘어온 미리 채움 (현지 금액 · 통화 · 환율 메모 · 날짜)
+    if (!editing && prefill && typeof prefill === 'object') {
+      if (prefill.cur) base.cur = String(prefill.cur).toUpperCase();
+      if (prefill.amount != null && prefill.amount !== '') base.amount = prefill.amount;
+      if (prefill.rateMemo != null) base.rateMemo = String(prefill.rateMemo);
+      if (prefill.name != null) base.name = String(prefill.name);
+      if (prefill.memo != null) base.memo = String(prefill.memo);
+      if (prefill.emoji != null) base.emoji = String(prefill.emoji);
+      if (prefill.cat && t.expenseCats.indexOf(prefill.cat) >= 0) base.cat = prefill.cat;
+      if (prefill.date && (prefill.date === S.EXP_BEFORE || prefill.date === S.EXP_AFTER || (t.days || []).indexOf(prefill.date) >= 0)) base.date = prefill.date;
+    }
     const catOpts = t.expenseCats.map((c) => '<option value="' + esc(c) + '"' + (c === base.cat ? ' selected' : '') + '>' + esc(c) + '</option>').join('');
     const sh = FT.UI.openSheet({
       kicker: editing ? '✎ 경비 고치기' : '💰 ' + esc(base.cat) + ' 경비 추가',
@@ -2421,6 +2432,7 @@
     tabPacking: tabPacking,
     tabShopping: tabShopping,
     addPhotos: handleAddPhotos,
+    openExpenseForm: openExpenseForm,
     afterRender: function (t) {
       patchAdultLabels();
       bindDragOnce();

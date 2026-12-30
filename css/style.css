@@ -1356,8 +1356,8 @@ button.ps-geohint{appearance:none;-webkit-appearance:none;font-family:inherit;cu
 .alw-cols{display:flex;flex-direction:column;gap:12px;min-width:0}
 .alw-card{min-width:0;background:var(--card);border:1px solid var(--line);border-radius:22px;box-shadow:var(--shadow-lift);display:flex;flex-direction:column;overflow:hidden}
 .alw-card.exch{padding:14px 14px 12px}
-.alw-card.spend{padding:12px 14px 12px}
-.alw-card-h{flex:none;display:flex;align-items:center;gap:9px;min-width:0}
+.alw-card.spend{padding:14px 14px 12px}
+.alw-card-h{flex:none;display:flex;align-items:center;gap:9px;min-width:0;min-height:42px}
 .alw-h-ico{flex:none;width:38px;height:38px;border-radius:13px;background:var(--soft);display:grid;place-items:center;font-size:19px;line-height:1;font-family:'Noto Color Emoji',sans-serif;box-shadow:inset 0 0 0 1px #F0CDBD}
 .alw-h-t{flex:1;min-width:0}
 .alw-h-t h2{font-family:'MapoPeacefull',sans-serif;font-weight:400;font-size:20px;line-height:1.15;color:var(--ink);white-space:nowrap}
@@ -1371,7 +1371,7 @@ button.ps-geohint{appearance:none;-webkit-appearance:none;font-family:inherit;cu
 .alw-add.wfull{width:100%;height:52px;border-radius:17px;font-size:17px}
 .alw-add.wfull .plus{width:23px;height:23px;font-size:18px}
 
-.alw-exlist{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;margin-top:11px;overflow-y:auto;scrollbar-width:none}
+.alw-exlist{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;margin-top:12px;overflow-y:auto;scrollbar-width:none}
 .alw-exlist::-webkit-scrollbar{display:none}
 .alw-exrow{flex:none;border-radius:18px;background:#FFFBF8;border:1.5px solid #F0CDBD;padding:12px 13px 11px;display:flex;flex-direction:column;gap:9px;text-align:left;min-width:0;width:100%}
 .alw-exrow:active{transform:scale(.995)}
@@ -1397,7 +1397,7 @@ button.ps-geohint{appearance:none;-webkit-appearance:none;font-family:inherit;cu
 .alw-adultnote b{color:var(--deep);font-weight:700;flex:none}
 
 .alw-card.spend .alw-card-h .alw-add{height:40px;padding:0 12px;font-size:14.5px;border-radius:13px;margin-left:2px}
-.alw-list{flex:1;min-height:0;display:flex;flex-direction:column;gap:9px;margin-top:10px;overflow-y:auto;scrollbar-width:none}
+.alw-list{flex:1;min-height:0;display:flex;flex-direction:column;gap:9px;margin-top:12px;overflow-y:auto;scrollbar-width:none}
 .alw-list::-webkit-scrollbar{display:none}
 .alw-sgroup{display:grid;grid-template-columns:64px minmax(0,1fr);gap:8px;align-items:stretch;flex:none}
 .alw-sdate{border-radius:16px;background:linear-gradient(160deg,#FDF3EE 0%,#FCECE6 100%);border:1.5px solid #F0CDBD;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:64px}
@@ -1428,11 +1428,14 @@ button.ps-geohint{appearance:none;-webkit-appearance:none;font-family:inherit;cu
 .alw-mnote .pig svg{display:block;width:32px;height:32px}
 .alw-mnote b{display:block;font-family:'MapoPeacefull',sans-serif;font-size:16.5px;font-weight:700;line-height:1.3;color:#5E4B18;letter-spacing:-.01em}
 .alw-mnote span.alw-mnote-sub{display:block;font-size:12px;color:#7E6630;line-height:1.4;margin-top:1px}
-.alw-mrow{display:grid;grid-template-columns:1fr 1.35fr;gap:8px;margin-top:11px}
-.alw-mf{display:block;min-width:0}
+.alw-mrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:12px;margin-top:11px}
+.alw-mf{display:block;min-width:0;max-width:100%}
 .alw-mf-block{display:block;margin-top:10px}
 .alw-mf-lb{display:flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:5px;white-space:nowrap;line-height:1.2;overflow:hidden;text-overflow:ellipsis}
-.alw-min{width:100%;height:46px;border-radius:14px;border:1.5px solid var(--line);background:#FFFCFA;padding:0 12px;font-size:16px;color:var(--ink);outline:none;font-family:inherit;font-weight:400}
+.alw-min{display:block;width:100%;max-width:100%;min-width:0;height:46px;border-radius:14px;border:1.5px solid var(--line);background:#FFFCFA;padding:0 12px;font-size:16px;color:var(--ink);outline:none;font-family:inherit;font-weight:400;box-sizing:border-box;-webkit-appearance:none;appearance:none}
+/* v1.2.5 — 아이패드(iOS Safari) date 입력칸은 고유 최소 폭 때문에 2열 칸을 넘어 옆 칸을 덮었다 → 최소폭 0 · 100% 폭 · 기본 모양 제거로 칸 안에 가둔다 */
+input[type="date"].alw-min,input[type="date"].alw-sp-in{display:block;width:100%;max-width:100%;min-width:0;-webkit-appearance:none;appearance:none;text-align:left;line-height:normal}
+input[type="date"].alw-min::-webkit-date-and-time-value,input[type="date"].alw-sp-in::-webkit-date-and-time-value{text-align:left}
 .alw-min:focus{border-color:var(--light);box-shadow:0 0 0 3px rgba(213,113,79,.2)}
 .alw-min::placeholder{color:#B79E93}
 .alw-mthree{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:11px}
@@ -1458,6 +1461,29 @@ button.ps-geohint{appearance:none;-webkit-appearance:none;font-family:inherit;cu
 .alw-mbtn.danger{background:var(--danger-soft);border:1.5px solid #E4BEB8;color:var(--danger)}
 .alw-mbtn.primary{background:linear-gradient(160deg,#D5714F 0%,#9E4730 100%);color:#FFFFFF;border:1.5px solid transparent;box-shadow:0 10px 16px -10px rgba(158,71,48,.75), inset 0 1px 0 rgba(255,255,255,.26)}
 .alw-mbtn:active{transform:scale(.985)}
+/* v1.2.5 — 아이 모드 `쓴 돈 추가` 모달 새 디자인: 아담하고 정돈된 3줄 카드형 (피치 크림 톤 · 그림자 최소 · 모서리 둥글기 통일) */
+.alw-sp{display:flex;flex-direction:column;gap:10px}
+.alw-sp-row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.28fr);gap:12px}
+.alw-sp-f{display:block;min-width:0;max-width:100%}
+.alw-sp-lb{display:flex;align-items:center;gap:5px;min-width:0;font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:5px;white-space:nowrap;line-height:1.2;overflow:hidden;text-overflow:ellipsis}
+.alw-sp-lb i{font-style:normal;font-family:'Noto Color Emoji',sans-serif;font-size:13px;line-height:1}
+.alw-sp-in{display:block;width:100%;max-width:100%;min-width:0;height:48px;border-radius:14px;border:1.5px solid var(--line);background:#FFFCFA;padding:0 12px;font-size:16px;color:var(--ink);outline:none;font-family:inherit;font-weight:400;box-sizing:border-box}
+.alw-sp-in:focus{border-color:var(--light);box-shadow:0 0 0 3px rgba(213,113,79,.2)}
+.alw-sp-in::placeholder{color:#B79E93}
+.alw-sp-card{position:relative;border-radius:18px;background:#FFFBF8;border:1.5px solid var(--line);padding:10px 11px 11px;min-width:0}
+.alw-sp-card.money{background:linear-gradient(150deg,#FDF3EE 0%,#FCECE6 100%);border-color:#E8B7A4;box-shadow:inset 0 0 0 1px rgba(194,90,61,.08);padding-bottom:9px}
+.alw-sp-card.money .alw-sp-lb{margin-bottom:2px}
+.alw-sp-whatrow{display:flex;align-items:center;gap:9px;min-width:0}
+.alw-sp-emoji{flex:none;width:48px;height:48px;border-radius:15px;border:1.5px solid #F0CDBD;background:var(--soft);padding:0;text-align:center;font-size:22px;line-height:1;color:var(--ink);outline:none;font-family:'Noto Color Emoji','MapoPeacefull',sans-serif;box-shadow:inset 0 0 0 1px rgba(255,255,255,.7)}
+.alw-sp-emoji::placeholder{font-family:'MapoPeacefull',sans-serif;font-size:16px;font-weight:700;color:#C7A091}
+.alw-sp-emoji:focus{border-color:var(--light);box-shadow:0 0 0 3px rgba(213,113,79,.2);background:#FFFFFF}
+.alw-sp-whatrow .alw-sp-in{flex:1 1 0;min-width:0;width:auto}
+.alw-sp-amtrow{display:flex;align-items:baseline;gap:5px;min-width:0}
+.alw-sp-sym{flex:none;font-family:'MapoPeacefull',sans-serif;font-size:22px;color:var(--deep);line-height:1.2}
+.alw-sp-amtrow input{flex:1 1 0;min-width:0;width:100%;border:0;outline:none;background:transparent;padding:0;font-family:'MapoPeacefull',sans-serif;font-size:32px;line-height:1.15;color:var(--deep);font-variant-numeric:tabular-nums}
+.alw-sp-amtrow input::placeholder{color:#D8B4A5}
+.alw-sp-unit{flex:none;font-family:'MapoPeacefull',sans-serif;font-size:14px;font-weight:700;color:var(--deep);background:#FFFFFF;border:1px solid #F0CDBD;border-radius:9px;padding:2px 8px;line-height:1.25}
+.alw-sp-hint{display:block;font-size:10.5px;color:var(--deep);opacity:.78;line-height:1.35;margin-top:2px}
 
 /* ============================================================
    🖥 아이패드 가로 (1180×820 · 1024) — 아이 모드 💰 용돈 탭: 2열 대시보드 (시안 01 그대로)
@@ -1486,18 +1512,19 @@ button.ps-geohint{appearance:none;-webkit-appearance:none;font-family:inherit;cu
 
   body[data-mode="kid"] .alw-cols{flex:1;min-height:0;display:grid;grid-template-columns:398px minmax(0,1fr);gap:14px}
   body[data-mode="kid"] .alw-card{border-radius:26px}
-  body[data-mode="kid"] .alw-card.exch{padding:16px 18px 13px}
+  /* v1.2.5 — 환전 기록 ↔ 쓴 돈 기록: 카드 패딩 · 헤더 높이 · 안쪽 박스 시작 y 완전 동일 */
+  body[data-mode="kid"] .alw-card.exch{padding:14px 18px 14px}
   body[data-mode="kid"] .alw-card.spend{padding:14px 18px 14px}
-  body[data-mode="kid"] .alw-card-h{gap:10px}
+  body[data-mode="kid"] .alw-card-h{gap:10px;height:44px;min-height:44px}
   body[data-mode="kid"] .alw-h-ico{width:42px;height:42px;border-radius:14px;font-size:21px}
   body[data-mode="kid"] .alw-h-t h2{font-size:23px}
   body[data-mode="kid"] .alw-h-t p{font-size:12.5px}
   body[data-mode="kid"] .alw-count{height:28px;padding:0 11px;font-size:13px}
 
-  body[data-mode="kid"] .alw-card.exch .alw-card-h{padding:0 2px}
-  body[data-mode="kid"] .alw-exrow{margin-top:12px;border-radius:20px;padding:13px 14px 12px;gap:10px}
-  body[data-mode="kid"] .alw-exrow:first-child{margin-top:12px}
-  body[data-mode="kid"] .alw-exlist{margin-top:0}
+  body[data-mode="kid"] .alw-card.exch .alw-card-h{padding:0}
+  body[data-mode="kid"] .alw-exrow{margin-top:0;border-radius:20px;padding:13px 14px 12px;gap:10px}
+  body[data-mode="kid"] .alw-exrow:first-child{margin-top:0}
+  body[data-mode="kid"] .alw-exlist{margin-top:12px}
   body[data-mode="kid"] .alw-datepill{height:28px;padding:0 10px;border-radius:10px;font-size:14.5px}
   body[data-mode="kid"] .alw-ex-place{font-size:16.5px}
   body[data-mode="kid"] .alw-hand{height:26px;padding:0 9px;font-size:11.5px}
@@ -1515,7 +1542,7 @@ button.ps-geohint{appearance:none;-webkit-appearance:none;font-family:inherit;cu
   body[data-mode="kid"] .alw-add.wfull .plus{width:23px;height:23px;font-size:18px}
   body[data-mode="kid"] .alw-card.spend .alw-card-h .alw-add{height:44px;padding:0 16px;font-size:16px;border-radius:14px}
   body[data-mode="kid"] .alw-card.spend .alw-count{margin-left:2px}
-  body[data-mode="kid"] .alw-list{gap:10px;margin-top:11px}
+  body[data-mode="kid"] .alw-list{gap:10px;margin-top:12px}
   body[data-mode="kid"] .alw-sgroup{grid-template-columns:72px minmax(0,1fr);gap:9px}
   body[data-mode="kid"] .alw-sdate{border-radius:18px;min-height:72px}
   body[data-mode="kid"] .alw-sdate b{font-size:22px}
@@ -1542,7 +1569,7 @@ button.ps-geohint{appearance:none;-webkit-appearance:none;font-family:inherit;cu
   .alw-mnote .pig svg{width:34px;height:34px}
   .alw-mnote b{font-size:18px}
   .alw-mnote span.alw-mnote-sub{font-size:12.5px}
-  .alw-mrow{gap:10px;margin-top:12px}
+  .alw-mrow{gap:12px;margin-top:12px}
   .alw-mf-lb{font-size:13px}
   .alw-min{height:48px;padding:0 13px;font-size:17px}
   .alw-mthree{gap:10px;margin-top:13px}
@@ -1556,6 +1583,17 @@ button.ps-geohint{appearance:none;-webkit-appearance:none;font-family:inherit;cu
   .alw-mhint{font-size:12.5px}
   .alw-mfoot{gap:10px;margin-top:13px}
   .alw-mbtn{height:52px;border-radius:16px;font-size:17px}
+  .alw-sp{gap:12px}
+  .alw-sp-row2{gap:12px}
+  .alw-sp-lb{font-size:13px;margin-bottom:6px}
+  .alw-sp-in{height:52px;font-size:17px;padding:0 14px;border-radius:15px}
+  .alw-sp-card{padding:11px 13px 12px;border-radius:20px}
+  .alw-sp-whatrow{gap:10px}
+  .alw-sp-emoji{width:52px;height:52px;border-radius:16px;font-size:24px}
+  .alw-sp-sym{font-size:24px}
+  .alw-sp-amtrow input{font-size:36px}
+  .alw-sp-unit{font-size:15px}
+  .alw-sp-hint{font-size:11.5px}
 }
 
 /* ---------- 좁은 폰: 용돈 모달 3칸은 한 줄에 유지, 글씨만 살짝 줄임 ---------- */
@@ -1567,6 +1605,9 @@ button.ps-geohint{appearance:none;-webkit-appearance:none;font-family:inherit;cu
   .alw-mfields .suf{font-size:11px}
   .alw-mcard-lb{font-size:12.5px}
   .alw-mcard-sub{font-size:9.5px}
+  .alw-sp-in{height:46px;padding:0 10px;font-size:15px}
+  .alw-sp-emoji{width:46px;height:46px;font-size:20px}
+  .alw-sp-amtrow input{font-size:28px}
   .alw-bal{font-size:33px}
   .alw-tile-val{font-size:21px}
   .alw-hero{padding:12px 12px 12px}
@@ -1675,35 +1716,81 @@ body[data-mode="adult"] .view .icards{gap:6px}
 /* v1.2.3 — 설정 ‘아이 용돈 탭’ 한 줄 스위치 */
 .set-switch-row b.set-switch-lb{flex:1;min-width:0;font-size:13.5px;font-weight:700;color:var(--ink);line-height:1.3}
 
-/* v1.2.3 — 💱 환율 계산기 */
-.fx-info{border-radius:18px;padding:11px 13px;background:linear-gradient(135deg,#FDF3EE 0%,#FCECE6 100%);border:1.5px solid #F0CDBD}
-.fx-info-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.fx-lb{font-size:12px;font-weight:700;color:var(--deep);white-space:nowrap}
-.fx-rate{font-family:'MapoPeacefull',sans-serif;font-size:14px;color:var(--deep);white-space:nowrap}
-.fx-rate b{font-weight:400;font-size:24px;color:var(--ink);margin-right:2px}
-.fx-sub{font-size:11px;color:#8A5C4B;margin-top:3px;line-height:1.45}
-.fx-inputrow{display:flex;align-items:center;gap:6px}
-.fx-sym{flex:none;font-family:'MapoPeacefull',sans-serif;font-size:20px;color:var(--deep);width:22px;text-align:center}
-.input.fx-amount{flex:1;font-family:'MapoPeacefull',sans-serif;font-size:20px;height:46px}
-.fx-result{margin-top:10px;border-radius:18px;border:1.5px dashed var(--dash);background:#FFFBF8;padding:11px 13px;text-align:center}
-.fx-result.has{background:var(--card);border-style:solid;border-color:#E8B7A4;box-shadow:var(--shadow)}
-.fx-res-lb{font-size:11.5px;font-weight:700;color:var(--muted)}
-.fx-res-val{font-family:'MapoPeacefull',sans-serif;font-size:32px;line-height:1.15;color:var(--deep);margin-top:1px;white-space:nowrap;font-variant-numeric:tabular-nums}
-.fx-res-sub{font-size:11px;color:var(--muted);margin-top:2px;line-height:1.4}
-.fx-empty .alw-mnote-sub{display:block}
-/* v1.2.4 — 💱 환율 계산기 (용돈과 분리 · 통화 선택 · 오늘 기준환율 · 환율 직접 입력 · 출처) */
-.fx-curblock{margin-bottom:2px}
-.fx-editrow{display:flex;align-items:flex-end;gap:7px}
-.fx-editrow .fx-ratef{flex:1;min-width:0}
-.fx-editrow .fx-ratef > span{white-space:nowrap}
-.fx-rate-reset{flex:none;width:auto;min-width:0;height:40px;padding:0 12px;white-space:nowrap}
-.fx-credit{font-size:10.5px;color:var(--muted);text-align:center;margin-top:8px;line-height:1.45}
+/* v1.2.5 — 💱 환율 계산기 컴팩트 (통화 한 줄 · 금액 큰 칸 · 빠른 금액 칩 4개 · 한 줄 결과 · 작은 출처 줄 · 하단 2버튼) */
+.fx-top{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
+.fx-curfield{display:block;min-width:0}
+.fx-top-lb{display:block;font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:4px;line-height:1.2}
+.fx-cursel{height:46px;font-family:'MapoPeacefull',sans-serif;font-size:16px;padding-right:30px;background-position:right 11px center}
+.fx-tripcur{flex:none;height:46px;padding:0 12px;border-radius:14px;border:1.5px solid #F0CDBD;background:#FFFBF8;color:var(--deep);font-size:12.5px;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center}
+.fx-tripcur:active{transform:scale(.985)}
+.fx-tripcur.on{background:var(--soft);border-color:#DDA08A}
+.fx-tripcur[hidden]{display:none!important}
+.fx-autochip{display:flex;align-items:center;margin-top:7px;min-height:28px;padding:4px 10px;border-radius:10px;background:#F3F8F4;border:1px solid #D9E6DD;color:#3F6650;font-size:11.5px;font-weight:700;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fx-amtfield{display:block;margin-top:11px}
+.fx-amtrow{display:flex;align-items:center;gap:6px;height:56px;padding:0 14px;border-radius:16px;border:1.5px solid var(--line);background:#FFFCFA;box-shadow:inset 0 1px 0 rgba(92,50,32,.03)}
+.fx-amtrow:focus-within{border-color:var(--light);box-shadow:0 0 0 3px rgba(213,113,79,.2)}
+.fx-amt{flex:1;min-width:0;width:100%;border:0;outline:none;background:transparent;padding:0;font-family:'MapoPeacefull',sans-serif;font-size:30px;line-height:1.2;color:var(--ink);font-variant-numeric:tabular-nums}
+.fx-amt::placeholder{color:#CDB6AB;font-size:22px}
+.fx-amt-unit{flex:none;font-family:'MapoPeacefull',sans-serif;font-size:15px;font-weight:700;color:var(--deep);background:var(--soft);border-radius:9px;padding:3px 8px;line-height:1.2}
+.fx-chips{display:flex;gap:6px;margin-top:8px}
+.fx-chip{flex:1 1 0;min-width:0;height:36px;border-radius:12px;border:1.5px solid #F0CDBD;background:#FFFBF8;color:var(--deep);font-family:'MapoPeacefull',sans-serif;font-size:14.5px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.fx-chip:active{transform:scale(.97);background:var(--soft)}
+.fx-chip.on{background:var(--soft);border-color:#DDA08A;box-shadow:inset 0 0 0 1px rgba(194,90,61,.12)}
+.fx-result{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:62px;margin-top:10px;border-radius:16px;border:1.5px dashed var(--dash);background:#FFFBF8;padding:10px 12px;text-align:center}
+.fx-result.has{background:linear-gradient(135deg,#FDF3EE 0%,#FCECE6 100%);border-style:solid;border-color:#E8B7A4;box-shadow:var(--shadow)}
+.fx-res-val{font-family:'MapoPeacefull',sans-serif;font-size:32px;line-height:1.15;color:var(--deep);white-space:nowrap;font-variant-numeric:tabular-nums}
+.fx-result:not(.has) .fx-res-val{font-size:14px;color:var(--muted);font-weight:700;white-space:normal}
+.fx-res-sub{font-size:10.5px;color:var(--muted);margin-top:2px;line-height:1.35;white-space:nowrap}
+.fx-result:not(.has) .fx-res-sub{display:none}
+.fx-credit{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:0 4px;margin-top:8px;font-size:10.5px;color:var(--muted);line-height:1.5;text-align:center}
+.fx-credit-rate{display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:700;color:var(--deep);border-bottom:1px dashed #DDB6A5;padding:0 1px 1px;white-space:nowrap}
+.fx-credit-rate i{font-style:normal;font-size:9.5px;opacity:.8}
 .fx-credit a{color:var(--deep);font-weight:700;text-decoration:underline}
+.fx-credit-dot{color:#C9B1A6}
+.fx-editrow{display:flex;align-items:flex-end;gap:7px;margin-top:7px;padding:8px 10px 10px;border-radius:14px;background:var(--sand-soft);border:1px solid var(--line-soft)}
+.fx-editrow[hidden]{display:none!important}
+.fx-editrow .fx-ratef{flex:1;min-width:0;display:block}
+.fx-editrow .fx-ratef > span{display:block;font-size:11px;font-weight:700;color:var(--muted);margin-bottom:4px;white-space:nowrap}
+.fx-editrow .input{height:40px}
+.fx-rate-reset{flex:none;width:auto;min-width:0;height:40px;padding:0 12px;white-space:nowrap}
+.fx-foot{display:flex;gap:8px;margin-top:11px}
+.fx-close{flex:0 0 34%;min-width:0;height:50px;border-radius:15px;background:#FDF4EF;border:1.5px solid #F0CDBD;color:var(--deep);font-family:'MapoPeacefull',sans-serif;font-size:16px;font-weight:700;white-space:nowrap}
+.fx-add{flex:1 1 0;min-width:0;height:50px;border-radius:15px;background:linear-gradient(160deg,#D5714F 0%,#9E4730 100%);color:#FFFFFF;border:1.5px solid transparent;box-shadow:0 10px 16px -10px rgba(158,71,48,.75), inset 0 1px 0 rgba(255,255,255,.26);font-family:'MapoPeacefull',sans-serif;font-size:15.5px;font-weight:700;white-space:nowrap;padding:0 8px}
+.fx-close:active,.fx-add:active{transform:scale(.985)}
+@media (max-width:360px){
+  .fx-amt{font-size:26px}
+  .fx-chip{font-size:13px;height:34px}
+  .fx-add{font-size:14px}
+  .fx-tripcur{padding:0 9px;font-size:11.5px}
+}
 /* v1.2.4 — 🎫 항공·교통 모달: 📷 캡처로 자동 채우기 */
 .tk-captureblock{display:flex;flex-direction:column;gap:4px;margin-bottom:8px}
 .tk-capture-btn{width:100%;height:40px}
 .tk-captureblock .hint{font-size:10.5px;color:var(--muted);line-height:1.4}
 .tk-captureblock .hint b{color:var(--deep)}
+/* v1.2.5 — 🎫 항공·교통 캡처 왕복·다구간 미리보기 카드 (체크로 골라 [모두 저장하기] 한 번에 등록) */
+.tk-multi{margin-top:9px;padding:10px 10px 11px;border-radius:18px;background:linear-gradient(150deg,#FDF3EE 0%,#FCECE6 100%);border:1.5px solid #F0CDBD}
+.tk-multi[hidden]{display:none!important}
+.tk-multi-head{display:flex;flex-direction:column;gap:2px;margin-bottom:8px;padding:0 2px}
+.tk-multi-head b{font-family:'MapoPeacefull',sans-serif;font-size:16px;color:var(--ink);line-height:1.25}
+.tk-multi-head span{font-size:11px;color:var(--muted);line-height:1.4;word-break:keep-all}
+.tk-mlegs{display:flex;flex-direction:column;gap:8px}
+.tk-mleg{display:flex;align-items:center;gap:8px;padding:9px 9px 9px 8px;border-radius:15px;background:#FFFFFF;border:1.5px solid var(--line);opacity:.55;min-width:0}
+.tk-mleg.on{opacity:1;border-color:#E2B39F;box-shadow:0 3px 8px -6px rgba(158,71,48,.4)}
+.tk-mleg-check{flex:none;width:24px;height:24px;border-radius:8px;border:1.5px solid #DDA08A;background:#FFFBF8;color:#FFFFFF;font-size:13px;font-weight:700;display:grid;place-items:center;line-height:1;padding:0}
+.tk-mleg.on .tk-mleg-check{background:var(--main);border-color:var(--deep)}
+.tk-mleg-body{flex:1;min-width:0}
+.tk-mleg-top{display:flex;align-items:center;gap:5px;min-width:0;flex-wrap:nowrap}
+.tk-mleg-kind{flex:none;font-size:10.5px;font-weight:700;padding:2px 6px;border-radius:7px;background:var(--soft);color:var(--deep);white-space:nowrap;line-height:1.35}
+.tk-mleg-kind.k-back{background:#EAF2FA;color:#346280}
+.tk-mleg-kind.k-via{background:#F3F8F4;color:#3F6650}
+.tk-mleg-top b{flex:0 1 auto;min-width:0;font-family:'MapoPeacefull',sans-serif;font-size:15px;color:var(--ink);line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tk-mleg-date{flex:none;margin-left:auto;font-size:10.5px;font-weight:700;color:var(--muted);white-space:nowrap}
+.tk-mleg-route{margin-top:3px;font-size:13.5px;font-weight:700;color:var(--ink);line-height:1.35;overflow-wrap:anywhere}
+.tk-mleg-meta{margin-top:1px;font-size:10.5px;color:var(--muted);line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tk-mleg-fill{flex:none;align-self:center;height:28px;padding:0 7px;border-radius:9px;background:#FFFBF8;border:1px solid #F0CDBD;color:var(--deep);font-size:10.5px;font-weight:700;white-space:nowrap}
+.tk-multi-foot{display:flex;gap:7px;margin-top:9px}
+.tk-multi-foot .btn{flex:1 1 0;min-width:0;height:44px;font-size:14px}
 .alw-adult-form .note-box{margin-top:10px;font-size:11.5px}
 
 /* v1.2.3 — 🎫 항공·교통 관리 */
@@ -1831,6 +1918,8 @@ body.pdf-open{overflow:hidden}
 .pdf-tl-item{position:relative;display:flex;align-items:flex-start;gap:7px;min-width:0}
 .pdf-tl-item + .pdf-tl-item{margin-top:7px}
 .pdf-tl-time{flex:none;width:48px;height:22px;border-radius:7px;background:#FBF0EA;border:1px solid #F1D9CD;color:#9E4730;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;margin-top:1px}
+/* v1.2.5 — 시간이 비어 있는 일정은 '시간 미정' 없이 시간 칸을 비워 장소 이름만 (어른용·아이용 공통) */
+.pdf-tl-time.none{background:transparent;border-color:transparent}
 .pdf-tl-ico{flex:none;font-family:'Noto Color Emoji',sans-serif;font-size:14px;line-height:22px}
 .pdf-tl-txt{flex:1;min-width:0}
 .pdf-tl-txt b{display:block;font-weight:400;font-size:13.5px;line-height:1.3;color:#2B2521;overflow-wrap:anywhere}
@@ -1896,6 +1985,9 @@ body.pdf-open{overflow:hidden}
 .pdf-kid-main .pdf-sec-head h2{font-size:15px}
 .pdf-kid-day .pdf-pola-img{aspect-ratio:1/1}
 .pdf-place-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+/* v1.2.5 — 아이용 타임라인: 어른용 pdf-timeline 과 같은 세로 1줄(시간 + 이모지 + 장소명 · 긴 이름 줄바꿈) */
+.pdf-kid-timeline{min-width:0}
+.pdf-kid-timeline .pdf-tl-item + .pdf-tl-item{margin-top:8px}
 .pdf-place{display:flex;align-items:center;gap:7px;border:1.5px solid #EADFD8;border-radius:12px;padding:7px 10px;min-width:0;background:#FFFFFF}
 .pdf-place-num{flex:none;font-size:17px;line-height:1;color:#C25A3D}
 .pdf-place-ico{flex:none;font-family:'Noto Color Emoji',sans-serif;font-size:14px;line-height:1}
@@ -1953,8 +2045,9 @@ body.pdf-open{overflow:hidden}
   #printRoot.pdf-root{position:static!important;inset:auto!important;z-index:auto!important;display:block!important;overflow:visible!important;background:#FFFFFF!important;height:auto!important}
   #printRoot .pdf-toolbar{display:none!important}
   #printRoot .pdf-pages{zoom:1!important;padding:0!important}
-  #printRoot .pdf-page{width:210mm;min-height:297mm;margin:0!important;box-shadow:none!important;page-break-after:always;break-after:page}
-  #printRoot .pdf-page.pdf-adult-day,#printRoot .pdf-page.pdf-kid-day,#printRoot .pdf-page.pdf-kid-summary{height:297mm;overflow:hidden}
+  #printRoot .pdf-page{width:210mm;min-height:295mm;margin:0!important;box-shadow:none!important;page-break-after:always;break-after:page}
+  /* v1.2.5 — A4(297mm)에 1.5~2mm 여유(295mm · max 295.5mm)를 두어 삼성 안드로이드 인쇄 미리보기의 반올림으로 생기는 텅 빈 2쪽(1/2)을 막는다 */
+  #printRoot .pdf-page.pdf-adult-summary,#printRoot .pdf-page.pdf-adult-day,#printRoot .pdf-page.pdf-kid-day,#printRoot .pdf-page.pdf-kid-summary{height:295mm;max-height:295.5mm;overflow:hidden}
   #printRoot .pdf-page:last-child{page-break-after:auto;break-after:auto}
   #printRoot .pdf-page *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
   #printRoot .pdf-tile{max-width:none!important}

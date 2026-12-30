@@ -266,6 +266,7 @@
       kind: (x.kind === 'back' || x.kind === 'via') ? x.kind : 'out',
       cat: String(x.cat || '항공').trim() || '항공',
       code: String(x.code || '').trim(),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(String(x.date || '')) ? String(x.date) : '',
       depTime: String(x.depTime || '').trim(),
       arrTime: String(x.arrTime || '').trim(),
       from: String(x.from || '').trim(),
@@ -885,6 +886,7 @@
       kind: (d && (d.kind === 'back' || d.kind === 'via')) ? d.kind : 'out',
       cat: String((d && d.cat) || '항공').trim() || '항공',
       code: String((d && d.code) || '').trim(),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(String((d && d.date) || '')) ? String(d.date) : '',
       depTime: String((d && d.depTime) || '').trim(),
       arrTime: String((d && d.arrTime) || '').trim(),
       from: String((d && d.from) || '').trim(),
@@ -908,6 +910,7 @@
       if (patch && patch[k] != null) it[k] = String(patch[k]).trim();
     });
     if (patch && patch.kind != null) it.kind = (patch.kind === 'back' || patch.kind === 'via') ? patch.kind : 'out';
+    if (patch && patch.date != null) it.date = /^\d{4}-\d{2}-\d{2}$/.test(String(patch.date)) ? String(patch.date) : '';
     if (patch && patch.cat != null && !it.cat) it.cat = '항공';
     it.updatedAt = Date.now();
     trip.updatedAt = Date.now();
