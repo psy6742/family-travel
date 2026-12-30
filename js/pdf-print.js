@@ -1,18 +1,24 @@
 /* ============================================================
-   pdf-print.js — 🖨️ PDF 만들기 (v1.2.3 · v1.2.4 · v1.2.5)
-   · 설정 → 🖨️ PDF 만들기 → 선택 시트(어른용 책자 / 아이용 일기장 / 아이용 1장 요약판)
+   pdf-print.js — 🖨️ PDF 만들기 (v1.2.3 · v1.2.4 · v1.2.5 · v1.2.7)
+   · 설정 → 🖨️ PDF 만들기 → 선택 시트(어른용 책자 / 아이용 일기장 / 아이용 1장 요약판) → 만들기 전 설정 시트
+   · v1.2.7 만들기 전 설정(기기 localStorage 'ft_pdf_prefs_v1' 에만 저장 · 내보내기·드라이브 동기화·AI 전송 0):
+       - 🧒 아이 이름 칸: 넣으면 '아이의 생각' 제목이 '○○의 생각'(예: 민수의 생각) · 비우면 '아이의 생각'
+         (아이용 일기장·1장 요약판 · 어른용 날짜별 PDF 의 생각 칸 모두 같은 제목)
+       - 📷 대표 사진 고르기(1장 요약판): 여행 전체 사진 썸네일에서 최대 4장 직접 체크(0~4장 · 5장째는 안내하고 막음)
+       - 📷 날짜별 사진 고르기(아이용 일기장 · 어른용 책자): 날짜 아코디언마다 그날 사진 중 최대 4장 직접 체크(0~4장)
+       - 고르지 않은 날/요약판은 기존 자동 선택(summaryPhotos(t,4) · collectDayPhotos) 그대로
    · 인쇄 / PDF 저장은 window.print() + @page A4 · 순백색(#FFFFFF) 바탕 인쇄 전용 뷰
    · 용돈 · 추억 지도는 빠지고, 동선 지도는 알록달록한 OpenStreetMap 타일 + 번호 핀(①→②→③→④)
    · 어른용 책자 (v1.2.4): 첫 장 요약(총 경비 + 분류별 합계 · 숙소 · 항공 · 전체 여정 날짜 칩) + 날짜별 1장
-       (DAY N 타임라인 & 사진 4컷 + 💰 그날의 경비 내역 · 🗺️ 그날의 동선 지도 · 🧒 아이의 오늘의 생각
+       (DAY N 타임라인 & 사진 4컷 + 💰 그날의 경비 내역 · 🗺️ 그날의 동선 지도 · 🧒 아이의 생각(이름을 넣으면 ○○의 생각)
         → 아이 글이 없는 날은 🛍️ 쇼핑 대신 경비·지도 2칸이 가로를 꽉 채운다 · 그날 산 쇼핑 완전 삭제)
    · 아이용 일기장 (v1.2.4 · v1.2.5): 날짜별 1장 (제목 배너 + 어른용 틀과 같은 2단 상단: 그날 갔던 곳 | 대표 사진 4컷
-       + 하단 50:50: 왼쪽 🗺️ 그날의 일정 경로 지도 · 오른쪽 📝 아이의 오늘의 생각
+       + 하단 50:50: 왼쪽 🗺️ 그날의 일정 경로 지도 · 오른쪽 📝 아이의 생각(이름을 넣으면 ○○의 생각)
        + 맨 아래 얇은 한 줄 💰 내 용돈으로 산 것 — allowanceOn 이 켜져 있고 그날 쓴 돈이 있을 때만)
    · v1.2.5: 어른용·아이용 날짜별 타임라인 통일(시간 + 이모지 + 장소명 세로 1줄 · 긴 이름 줄바꿈)
        · 시간이 비어 있는 일정은 '시간 미정' 문구 없이 시간 칸을 비우고 장소 이름만 (어른·아이·요약판 전수)
    · 아이용 1장 요약판 (v1.2.4): 순백색 A4 딱 1장 — 제목(여행 기록 요약) · 여행 기간 · 인원 · 대표 사진 2~4컷 ·
-       날짜별로 간 곳 · 아이의 오늘의 생각 모음 · 비용·금액·경비·환율·용돈·결제 정보는 0
+       날짜별로 간 곳 · 아이의 생각(이름을 넣으면 ○○의 생각) 모음 · 비용·금액·경비·환율·용돈·결제 정보는 0
    · 외부 유료 API 0 · 가족 사진 AI 전송 0 (이 파일에는 AI 호출이 한 줄도 없다)
    · 사진은 이 기기에 있는 썸네일(IndexedDB 메모리 캐시)과 예시 여행 그림 엽서만 쓴다
    ============================================================ */
@@ -35,6 +41,59 @@
   }
   function dayLabelOf(t, day) { return (t.dayLabels && t.dayLabels[day]) || S.dayLabel(t, day) || ''; }
   function dayItemsOf(t, day) { return S.dayItems(t, day).filter((it) => it && it.date === day); }
+
+  /* ---------------------------------------------------------- v1.2.7 만들기 전 설정 (기기 localStorage 전용)
+     · 아이 이름과 고른 사진 id 만 이 기기의 'ft_pdf_prefs_v1' 에 둔다 — 내보내기·드라이브 동기화·AI 전송에는 절대 싣지 않는다
+     · sel[tripId].summary: 없음(null) = 자동 summaryPhotos(t,4) · 배열 = 직접 고른 사진 id(0~4장)
+     · sel[tripId].days[날짜]: 없음(null) = 자동 그날 4컷 · 배열 = 직접 고른 사진 id(0~4장) */
+  const PREF_KEY = 'ft_pdf_prefs_v1';
+  const MAX_PICK = 4;
+  let prefsCache = null;
+  function loadPrefs() {
+    if (prefsCache) return prefsCache;
+    let o = {};
+    try { o = JSON.parse(localStorage.getItem(PREF_KEY) || '{}') || {}; } catch (e) { o = {}; }
+    prefsCache = {
+      childName: String(o.childName || '').trim().slice(0, 12),
+      sel: (o.sel && typeof o.sel === 'object' && !Array.isArray(o.sel)) ? o.sel : {}
+    };
+    return prefsCache;
+  }
+  function savePrefs() {
+    try { localStorage.setItem(PREF_KEY, JSON.stringify(prefsCache)); } catch (e) { /* 저장 못 해도 인쇄는 그대로 동작 */ }
+  }
+  function getChildName() { return loadPrefs().childName; }
+  function setChildName(v) {
+    const p = loadPrefs();
+    p.childName = String(v == null ? '' : v).trim().slice(0, 12);
+    savePrefs();
+    return p.childName;
+  }
+  function thoughtTitle(name) {
+    const n = String(name == null ? getChildName() : name).trim();
+    return n ? n + '의 생각' : '아이의 생각';
+  }
+  function storedSummarySel(t) {
+    const tr = loadPrefs().sel[t.id];
+    return (tr && Array.isArray(tr.summary)) ? tr.summary.filter((x) => typeof x === 'string').slice(0, MAX_PICK) : null;
+  }
+  function storedDaySel(t, day) {
+    const tr = loadPrefs().sel[t.id];
+    return (tr && tr.days && Array.isArray(tr.days[day])) ? tr.days[day].filter((x) => typeof x === 'string').slice(0, MAX_PICK) : null;
+  }
+  function writeSummarySel(t, ids) {
+    const p = loadPrefs();
+    const tr = p.sel[t.id] || (p.sel[t.id] = {});
+    if (ids === null) delete tr.summary; else tr.summary = ids.slice(0, MAX_PICK);
+    savePrefs();
+  }
+  function writeDaySel(t, day, ids) {
+    const p = loadPrefs();
+    const tr = p.sel[t.id] || (p.sel[t.id] = {});
+    const days = tr.days || (tr.days = {});
+    if (ids === null) delete days[day]; else days[day] = ids.slice(0, MAX_PICK);
+    savePrefs();
+  }
 
   function placeEmoji(it) {
     if (it && it.emoji) return it.emoji;
@@ -64,7 +123,7 @@
       const src = photoSrc(p);
       if (!src) return;
       seen[p.id] = 1;
-      out.push({ src: src, caption: it.place || '' });
+      out.push({ id: p.id, src: src, caption: it.place || '' });
     }
     items.forEach((it) => {
       const ps = (it.photoIds || []).map((id) => t.photos[id]).filter(Boolean);
@@ -75,8 +134,68 @@
     items.forEach((it) => { (it.photoIds || []).forEach((id) => push(t.photos[id], it)); });
     return out;
   }
-  function polaroidsHTML(photos) {
+  /* v1.2.7 — 날짜별 사진 고르기: 그날 일정 사진 전부(썸네일 있는 것만) · 자동 선택 · 직접 고른 사진 해석 */
+  function dayCandidates(t, day) {
+    const out = [], seen = {};
+    dayItemsOf(t, day).forEach((it) => {
+      (it.photoIds || []).forEach((id) => {
+        if (seen[id]) return;
+        const p = t.photos && t.photos[id];
+        const src = photoSrc(p);
+        if (!src) return;
+        seen[id] = 1;
+        out.push({ id: id, src: src, caption: it.place || '', day: day });
+      });
+    });
+    return out;
+  }
+  /* 여행 전체 기간(날짜가 있는 일정) 사진 전부 — 1장 요약판 대표 사진 고르기 후보 */
+  function allTripPhotos(t) {
+    const out = [], seen = {};
+    (t.days || []).forEach((day) => {
+      dayCandidates(t, day).forEach((c) => {
+        if (seen[c.id]) return;
+        seen[c.id] = 1;
+        out.push(c);
+      });
+    });
+    return out;
+  }
+  function selPhotos(selIds, candidates, max) {
+    const byId = {};
+    candidates.forEach((c) => { byId[c.id] = c; });
+    const out = [], seen = {};
+    (selIds || []).forEach((id) => {
+      const c = byId[id];
+      if (!c || seen[id] || out.length >= max) return;
+      seen[id] = 1;
+      out.push(c);
+    });
+    return out;
+  }
+  /* v1.2.7 — 아이용 1장 요약판 사진: 직접 고른 사진이 있으면 그 사진(0~4장) · 없으면 기존 자동 summaryPhotos(t,4) */
+  function resolveSummaryPhotos(t) {
+    const sel = storedSummarySel(t);
+    if (sel === null) return summaryPhotos(t, MAX_PICK);
+    return selPhotos(sel, allTripPhotos(t), MAX_PICK);
+  }
+  /* v1.2.7 — 날짜별 PDF 사진: 그날 직접 고른 사진(0~4장, custom=true) · 고르지 않은 날은 기존 자동 4컷 */
+  function resolveDayPhotos(t, day) {
+    const sel = storedDaySel(t, day);
+    if (sel === null) return { photos: collectDayPhotos(t, day), custom: false };
+    return { photos: selPhotos(sel, dayCandidates(t, day), MAX_PICK), custom: true };
+  }
+  function polaroidsHTML(photos, custom) {
     let h = '';
+    if (custom) {
+      /* 직접 고른 사진: 고른 장수 그대로(빈 자리표 없음) · 0장이면 안내 한 줄 */
+      if (!photos.length) return '<div class="pdf-none-sm pdf-picked-none">이 날은 고른 사진이 없어요</div>';
+      photos.slice(0, 4).forEach((ph) => {
+        h += '<figure class="pdf-pola"><div class="pdf-pola-img"><img src="' + esc(ph.src) + '" alt=""></div>' +
+          '<figcaption>' + esc(ph.caption) + '</figcaption></figure>';
+      });
+      return '<div class="pdf-photos4 pick n' + Math.min(4, photos.length) + '">' + h + '</div>';
+    }
     for (let i = 0; i < 4; i++) {
       const ph = photos[i];
       if (ph) {
@@ -340,9 +459,10 @@
       '</div>').join('') : '<div class="pdf-none-sm">이 날은 일정이 아직 없어요</div>';
     const label = dayLabelOf(t, day);
     const diary = String((t.diaries && t.diaries[day]) || '').trim();
+    const dayPick = resolveDayPhotos(t, day);
     const bottom = diary
       ? '<div class="pdf-cols3">' + dayExpenseCell(t, day) + dayMapCell(t, day) +
-          '<section class="pdf-cell pdf-cell-diary"><h3>🧒 아이의 오늘의 생각</h3><div class="pdf-diary">' + esc(diary) + '</div></section>' +
+          '<section class="pdf-cell pdf-cell-diary"><h3>🧒 ' + esc(thoughtTitle()) + '</h3><div class="pdf-diary">' + esc(diary) + '</div></section>' +
         '</div>'
       : '<div class="pdf-cols2">' + dayExpenseCell(t, day) + dayMapCell(t, day) + '</div>';
     return '<section class="pdf-page pdf-adult-day">' +
@@ -353,7 +473,7 @@
       '</header>' +
       '<div class="pdf-daymain">' +
         '<div class="pdf-timeline">' + tl + '</div>' +
-        '<div class="pdf-dayphotos">' + polaroidsHTML(collectDayPhotos(t, day)) + '</div>' +
+        '<div class="pdf-dayphotos">' + polaroidsHTML(dayPick.photos, dayPick.custom) + '</div>' +
       '</div>' +
       bottom +
       footerHTML('우리 가족 여행 기록 · 어른용 책자', 'DAY ' + (idx + 1) + ' / ' + total + ' · ' + S.dateWithWeek(day) + ' · ' + (idx + 2) + ' / ' + (total + 1)) +
@@ -402,6 +522,7 @@
     const diaryHTML = diary
       ? '<div class="pdf-kid-diary-text">' + esc(diary) + '</div>'
       : '<div class="pdf-kid-diary-empty"><div class="pdf-diary-line"></div><div class="pdf-diary-line"></div><div class="pdf-diary-line"></div><div class="pdf-diary-line"></div><span>오늘의 생각을 아직 적지 않았어요</span></div>';
+    const dayPick = resolveDayPhotos(t, day);
     // v1.2.4 — 상단(그날 갔던 곳 | 대표 사진 4컷)은 어른용 틀(pdf-daymain 2단)과 같게 · 하단은 왼쪽 지도 / 오른쪽 오늘의 생각 50:50
     return '<section class="pdf-page pdf-kid-day">' +
       '<header class="pdf-kid-banner">' +
@@ -414,11 +535,11 @@
         '<section class="pdf-kid-sec pdf-kid-places"><div class="pdf-sec-head"><h2>📍 그날 갔던 곳</h2><span>' + items.length + '곳</span></div>' +
           '<div class="pdf-timeline pdf-kid-timeline">' + places + '</div></section>' +
         '<section class="pdf-kid-sec pdf-kid-photos"><div class="pdf-sec-head"><h2>📷 대표 사진 4컷</h2><span>오늘의 기억 4컷</span></div>' +
-          polaroidsHTML(collectDayPhotos(t, day)) + '</section>' +
+          polaroidsHTML(dayPick.photos, dayPick.custom) + '</section>' +
       '</div>' +
       '<div class="pdf-kid-bottom">' +
         '<section class="pdf-cell pdf-kid-mapcell"><h3>🗺️ 그날의 일정 경로 지도</h3><div class="pdf-map" data-day="' + esc(day) + '" data-kind="kid"></div></section>' +
-        '<section class="pdf-cell pdf-kid-diary"><h3>📝 아이의 오늘의 생각</h3>' + diaryHTML + '</section>' +
+        '<section class="pdf-cell pdf-kid-diary"><h3>📝 ' + esc(thoughtTitle()) + '</h3>' + diaryHTML + '</section>' +
       '</div>' +
       kidAllowRowHTML(t, day) +
       footerHTML('우리 가족 여행 기록 · 아이용 일기장', 'DAY ' + (idx + 1) + ' / ' + total + ' · ' + S.dateWithWeek(day) + ' · ' + (idx + 1) + ' / ' + total) +
@@ -438,7 +559,7 @@
   function kidSummaryPage(t) {
     const days = t.days || [];
     const nPlaces = t.itinerary.filter((it) => !S.isUndecided(it)).length;
-    const photos = summaryPhotos(t, 4);
+    const photos = resolveSummaryPhotos(t);
     const photoHTML = photos.length
       ? '<div class="pdf-s1-photos n' + photos.length + '">' + photos.map((p) =>
           '<figure class="pdf-s1-photo"><img src="' + esc(p.src) + '" alt=""></figure>').join('') + '</div>'
@@ -468,7 +589,7 @@
       photoHTML +
       '<section class="pdf-s1-sec"><div class="pdf-sec-head"><h2>📅 날짜별로 간 곳</h2><span>' + days.length + '일 · ' + nPlaces + '곳</span></div>' +
         '<div class="pdf-s1-days">' + dayRows + '</div></section>' +
-      '<section class="pdf-s1-sec"><div class="pdf-sec-head"><h2>📝 아이의 오늘의 생각</h2><span>기록한 날 ' + diaries.length + '일</span></div>' +
+      '<section class="pdf-s1-sec"><div class="pdf-sec-head"><h2>📝 ' + esc(thoughtTitle()) + '</h2><span>기록한 날 ' + diaries.length + '일</span></div>' +
         '<div class="pdf-s1-diaries">' + diaryHTML + '</div></section>' +
       footerHTML('여행 기록 요약', days.length + '일 · DAY 1 ~ DAY ' + days.length + ' · 1 / 1') +
     '</section>';
@@ -569,6 +690,148 @@
     return root;
   }
 
+  /* ---------------------------------------------------------- v1.2.7 만들기 전 설정 시트 (아이 이름 + 사진 고르기) */
+  function pickButtonHTML(scope, day, c, on) {
+    return '<button type="button" class="pdf-ph' + (on ? ' on' : '') + '" data-pdf-pick="' + scope + '"' +
+      (day ? ' data-pdf-day="' + esc(day) + '"' : '') + ' data-pick-id="' + esc(c.id) + '"' +
+      ' aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + esc((c.caption || '사진') + ' 사진 ' + (on ? '빼기' : '고르기')) + '">' +
+      '<span class="pdf-ph-img"><img src="' + esc(c.src) + '" alt="" draggable="false"></span>' +
+      '<span class="pdf-ph-check" aria-hidden="true">✓</span>' +
+      '<span class="pdf-ph-cap">' + esc(c.caption || '사진') + '</span>' +
+    '</button>';
+  }
+  function pickCountText(n) { return n + ' / ' + MAX_PICK; }
+
+  /* 아이용 1장 요약판: 여행 전체 기간 사진 중 최대 4장 직접 고르기 (0~4장) */
+  function summaryPickHTML(t) {
+    const cands = allTripPhotos(t);
+    const valid = {}; cands.forEach((c) => { valid[c.id] = 1; });
+    let sel = storedSummarySel(t);
+    if (sel === null) sel = summaryPhotos(t, MAX_PICK).map((p) => p.id);   // 처음엔 기존 자동 선택 4컷이 체크되어 있다
+    sel = sel.filter((id) => valid[id]).slice(0, MAX_PICK);
+    const on = {}; sel.forEach((id) => { on[id] = 1; });
+    const grid = cands.map((c) => pickButtonHTML('summary', '', c, !!on[c.id])).join('');
+    return '<section class="pdf-pick" id="pdfPickSummary" data-pick-scope="summary">' +
+      '<div class="pdf-pick-head"><h3>📷 대표 사진 고르기</h3><span class="pdf-pick-count' + (sel.length >= MAX_PICK ? ' full' : '') + '" id="pdfSummaryCount">' + pickCountText(sel.length) + '</span></div>' +
+      '<p class="pdf-pick-hint">여행 전체 기간 사진 중 1장 요약판에 넣을 사진을 최대 4장까지 골라요 · 체크된 사진 그대로 들어가요 (처음엔 자동 4컷 · 모두 풀면 사진 없이)</p>' +
+      (cands.length
+        ? '<div class="pdf-pick-grid" id="pdfSummaryGrid">' + grid + '</div>'
+        : '<p class="pdf-pick-empty">이 여행에는 아직 사진이 없어요.</p>') +
+      '<div class="pdf-pick-msg" id="pdfSummaryMsg" role="status"></div>' +
+    '</section>';
+  }
+
+  /* 아이용 일기장 · 어른용 책자: 날짜 아코디언마다 그날 사진 중 최대 4장 직접 고르기 (0~4장) */
+  function dayPickHTML(t) {
+    const days = t.days || [];
+    let first = true, any = false;
+    const parts = days.map((day, i) => {
+      const cands = dayCandidates(t, day);
+      if (!cands.length) return '';
+      any = true;
+      const valid = {}; cands.forEach((c) => { valid[c.id] = 1; });
+      let sel = storedDaySel(t, day);
+      if (sel === null) sel = collectDayPhotos(t, day).map((p) => p.id);   // 처음엔 기존 자동 4컷이 체크
+      sel = sel.filter((id) => valid[id]).slice(0, MAX_PICK);
+      const on = {}; sel.forEach((id) => { on[id] = 1; });
+      const label = dayLabelOf(t, day);
+      const grid = cands.map((c) => pickButtonHTML('day', day, c, !!on[c.id])).join('');
+      const open = first ? ' open' : '';
+      first = false;
+      return '<details class="pdf-day-acc" data-pdf-day="' + esc(day) + '"' + open + '>' +
+        '<summary><span class="pdf-day-acc-t"><b>DAY ' + (i + 1) + '</b><span>' + esc(S.dateWithWeek(day)) + '</span>' + (label ? '<em>' + esc(label) + '</em>' : '') + '</span>' +
+          '<span class="pdf-day-acc-n' + (sel.length >= MAX_PICK ? ' full' : '') + '" data-day-count="' + esc(day) + '">' + sel.length + '/' + MAX_PICK + '</span></summary>' +
+        '<div class="pdf-day-acc-body">' +
+          '<div class="pdf-pick-grid">' + grid + '</div>' +
+          '<div class="pdf-pick-msg" data-day-msg="' + esc(day) + '" role="status"></div>' +
+        '</div>' +
+      '</details>';
+    }).filter(Boolean).join('');
+    return '<section class="pdf-pick" id="pdfPickDays" data-pick-scope="day">' +
+      '<div class="pdf-pick-head"><h3>📷 날짜별 사진 고르기</h3><span class="pdf-pick-count" id="pdfDaysCount">' + days.filter((d) => dayCandidates(t, d).length).length + '일</span></div>' +
+      '<p class="pdf-pick-hint">날짜를 펼쳐 그날 사진 중 최대 4장까지 고를 수 있어요 · 체크된 사진 그대로 들어가요 (처음엔 자동 4컷 · 모두 풀면 사진 없이)</p>' +
+      (any ? '<div class="pdf-day-list">' + parts + '</div>' : '<p class="pdf-pick-empty">이 여행에는 아직 사진이 없어요.</p>') +
+    '</section>';
+  }
+
+  function handlePick(t, btn) {
+    const scope = btn.getAttribute('data-pdf-pick');
+    const id = btn.getAttribute('data-pick-id');
+    const day = btn.getAttribute('data-pdf-day') || '';
+    const wrap = btn.closest(scope === 'summary' ? '#pdfPickSummary' : '.pdf-day-acc');
+    if (!wrap) return false;
+    const btns = Array.from(wrap.querySelectorAll('[data-pdf-pick]'));
+    const order = [];
+    btns.forEach((x) => { const pid = x.getAttribute('data-pick-id'); if (order.indexOf(pid) < 0) order.push(pid); });
+    const cur = order.filter((pid) => btns.some((x) => x.getAttribute('data-pick-id') === pid && x.getAttribute('aria-pressed') === 'true'));
+    const isOn = cur.indexOf(id) >= 0;
+    const msgEl = scope === 'summary' ? wrap.querySelector('#pdfSummaryMsg') : wrap.querySelector('[data-day-msg]');
+    if (!isOn && cur.length >= MAX_PICK) {
+      if (msgEl) msgEl.textContent = '최대 4장까지 고를 수 있어요 · 다른 사진을 빼고 골라 주세요';
+      return false;
+    }
+    const next = (isOn ? cur.filter((x) => x !== id) : order.filter((pid) => cur.indexOf(pid) >= 0 || pid === id)).slice(0, MAX_PICK);
+    const nextSet = {}; next.forEach((pid) => { nextSet[pid] = 1; });
+    btns.forEach((x) => {
+      const on = !!nextSet[x.getAttribute('data-pick-id')];
+      x.classList.toggle('on', on);
+      x.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    if (msgEl) msgEl.textContent = '';
+    if (scope === 'summary') {
+      writeSummarySel(t, next);
+      const c = wrap.querySelector('#pdfSummaryCount');
+      if (c) { c.textContent = pickCountText(next.length); c.classList.toggle('full', next.length >= MAX_PICK); }
+    } else {
+      writeDaySel(t, day, next);
+      const c = wrap.querySelector('[data-day-count]');
+      if (c) { c.textContent = next.length + '/' + MAX_PICK; c.classList.toggle('full', next.length >= MAX_PICK); }
+    }
+    return true;
+  }
+
+  function openSetup(type) {
+    const t = S.currentTrip();
+    if (!t) { FT.UI.toast('여행을 먼저 만들어 주세요'); return; }
+    const kind = type === 'kid1' ? 'kid1' : (type === 'kid' ? 'kid' : 'adult');
+    const nameVal = getChildName();
+    const sh = FT.UI.openSheet({
+      kicker: '🖨️ PDF 만들기 전 설정 · A4 하얀 바탕',
+      title: pdfTitleOf(kind) + ' 설정',
+      body: '<label class="field pdf-name-field"><span>🧒 아이 이름 (선택)</span>' +
+          '<input class="input" id="pdfChildName" maxlength="12" placeholder="예: 민수" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(nameVal) + '">' +
+          '<small class="hint">제목 미리보기: <b id="pdfNamePreview">' + esc(thoughtTitle(nameVal)) + '</b> · 비워 두면 ‘아이의 생각’으로 나와요</small>' +
+        '</label>' +
+        (kind === 'kid1' ? summaryPickHTML(t) : dayPickHTML(t)) +
+        '<div class="pdf-pick-note">고른 이름·사진은 이 기기에만 저장되고 내보내기·드라이브 동기화·AI 전송에는 들어가지 않아요.</div>' +
+        '<div class="sheet-foot split">' +
+          '<button class="btn ghost" type="button" id="pdfSetupClose">닫기</button>' +
+          '<button class="btn primary" type="button" id="pdfSetupGo">🖨️ 미리보기</button>' +
+        '</div>'
+    });
+    const body = sh.body;
+    const nameEl = body.querySelector('#pdfChildName');
+    const prevEl = body.querySelector('#pdfNamePreview');
+    const syncName = () => {
+      setChildName(nameEl.value);
+      if (prevEl) prevEl.textContent = thoughtTitle(nameEl.value);
+    };
+    nameEl.addEventListener('input', syncName);
+    nameEl.addEventListener('change', syncName);
+    body.addEventListener('click', (e) => {
+      if (!e.target.closest) return;
+      const pick = e.target.closest('[data-pdf-pick]');
+      if (pick) { e.preventDefault(); handlePick(t, pick); return; }
+      if (e.target.closest('#pdfSetupClose')) { sh.close(); return; }
+      if (e.target.closest('#pdfSetupGo')) {
+        syncName();
+        sh.close();
+        openPreview(kind);
+      }
+    });
+    return sh;
+  }
+
   function openChoice() {
     const t = S.currentTrip();
     if (!t) { FT.UI.toast('여행을 먼저 만들어 주세요'); return; }
@@ -579,17 +842,17 @@
         '<div class="pdf-choice">' +
           '<button class="pdf-opt" type="button" data-pdf="adult">' +
             '<span class="pdf-opt-ico">📘</span>' +
-            '<span class="pdf-opt-txt"><b>어른용 책자</b><small>첫 장 요약(총 경비 · 분류별 합계 · 숙소 · 항공 · 전체 여정 날짜 칩) + 날짜별 1장 — DAY N 타임라인 &amp; 사진 4컷 · 💰 그날의 경비 내역 · 🗺️ 그날의 동선 지도 · 🧒 아이의 오늘의 생각(아이 글이 없는 날은 경비 내역 · 동선 지도 2칸이 가로를 꽉 채워요)</small></span>' +
+            '<span class="pdf-opt-txt"><b>어른용 책자</b><small>첫 장 요약(총 경비 · 분류별 합계 · 숙소 · 항공 · 전체 여정 날짜 칩) + 날짜별 1장 — DAY N 타임라인 &amp; 사진 4컷 · 💰 그날의 경비 내역 · 🗺️ 그날의 동선 지도 · 🧒 아이의 생각(이름을 넣으면 ○○의 생각 · 아이 글이 없는 날은 경비 내역 · 동선 지도 2칸이 가로를 꽉 채워요)</small></span>' +
             '<span class="pdf-opt-go" aria-hidden="true">›</span>' +
           '</button>' +
           '<button class="pdf-opt" type="button" data-pdf="kid">' +
             '<span class="pdf-opt-ico">🧒</span>' +
-            '<span class="pdf-opt-txt"><b>아이용 일기장</b><small>날짜별 1장 — 제목 배너 · 상단 [그날 갔던 곳 세로 타임라인 | 대표 사진 4컷] · 하단 [왼쪽 🗺️ 그날의 일정 경로 지도 | 오른쪽 📝 아이의 오늘의 생각] 50:50 · 맨 아래 💰 내 용돈으로 산 것(용돈 탭 ON이고 그날 쓴 돈이 있을 때만)</small></span>' +
+            '<span class="pdf-opt-txt"><b>아이용 일기장</b><small>날짜별 1장 — 제목 배너 · 상단 [그날 갔던 곳 세로 타임라인 | 대표 사진 4컷] · 하단 [왼쪽 🗺️ 그날의 일정 경로 지도 | 오른쪽 📝 아이의 생각(이름을 넣으면 ○○의 생각)] 50:50 · 맨 아래 💰 내 용돈으로 산 것(용돈 탭 ON이고 그날 쓴 돈이 있을 때만)</small></span>' +
             '<span class="pdf-opt-go" aria-hidden="true">›</span>' +
           '</button>' +
           '<button class="pdf-opt" type="button" data-pdf="kid1">' +
             '<span class="pdf-opt-ico">📄</span>' +
-            '<span class="pdf-opt-txt"><b>아이용 1장 요약판</b><small>순백색 A4 딱 1장 — 제목 · 여행 기간 · 인원 · 대표 사진 2~4컷 · 날짜별로 간 곳 한눈에 · 아이의 오늘의 생각 모음</small></span>' +
+            '<span class="pdf-opt-txt"><b>아이용 1장 요약판</b><small>순백색 A4 딱 1장 — 제목 · 여행 기간 · 인원 · 대표 사진 2~4컷(다음 화면에서 직접 고르기) · 날짜별로 간 곳 한눈에 · 아이의 생각 모음</small></span>' +
             '<span class="pdf-opt-go" aria-hidden="true">›</span>' +
           '</button>' +
         '</div>' +
@@ -600,14 +863,17 @@
       if (!b) return;
       const type = b.getAttribute('data-pdf');
       sh.close();
-      openPreview(type);
+      openSetup(type);
     });
   }
 
   FT.PDF = {
-    openChoice: openChoice, openPreview: openPreview, close: close,
+    openChoice: openChoice, openSetup: openSetup, openPreview: openPreview, close: close,
     buildPages: buildPages, drawAllMaps: drawAllMaps, dayPins: dayPins,
     collectDayPhotos: collectDayPhotos, kidSpendsOf: kidSpendsOf, summaryPhotos: summaryPhotos,
+    dayCandidates: dayCandidates, allTripPhotos: allTripPhotos,
+    resolveDayPhotos: resolveDayPhotos, resolveSummaryPhotos: resolveSummaryPhotos,
+    getChildName: getChildName, setChildName: setChildName, thoughtTitle: thoughtTitle,
     isOpen: function () { return !!(printEl && !printEl.hidden); },
     currentType: function () { return currentType; }
   };

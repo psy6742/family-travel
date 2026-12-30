@@ -1835,6 +1835,40 @@ body[data-mode="adult"] .view .icards{gap:6px}
 .pdf-opt-txt b{display:block;font-family:'MapoPeacefull',sans-serif;font-weight:400;font-size:17px;color:var(--ink);line-height:1.25}
 .pdf-opt-txt small{display:block;font-size:11px;color:var(--muted);line-height:1.4;margin-top:2px}
 .pdf-opt-go{flex:none;font-size:20px;color:var(--deep);line-height:1}
+/* v1.2.7 — 🖨️ PDF 만들기 전 설정 시트 (아이 이름 · 대표 사진/날짜별 사진 최대 4장 고르기) */
+.pdf-name-field{margin-top:2px}
+.pdf-pick{margin-top:12px;border-top:1px solid var(--line);padding-top:11px}
+.pdf-pick-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.pdf-pick-head h3{font-family:'MapoPeacefull',sans-serif;font-weight:400;font-size:15.5px;color:var(--ink);line-height:1.25;margin:0}
+.pdf-pick-count{flex:none;font-size:11px;font-weight:700;color:var(--deep);background:var(--soft);border:1px solid #F0CDBD;border-radius:999px;padding:1px 8px;line-height:1.6;white-space:nowrap}
+.pdf-pick-count.full{background:#FBE7D9;border-color:#E3A586;color:#9E4730}
+.pdf-pick-hint{margin:4px 0 8px;font-size:10.5px;line-height:1.4;color:var(--muted)}
+.pdf-pick-empty{margin:4px 0 0;font-size:11px;line-height:1.4;color:var(--muted)}
+.pdf-pick-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.pdf-ph{position:relative;display:block;width:100%;min-width:0;padding:0;border-radius:10px;border:2px solid var(--line);background:#FFFCFA;overflow:hidden;text-align:left;line-height:1}
+.pdf-ph-img{display:block;width:100%;aspect-ratio:1/1;background:#F6F1EC;overflow:hidden}
+.pdf-ph-img img{display:block;width:100%;height:100%;object-fit:cover}
+.pdf-ph-cap{display:block;padding:3px 4px 4px;font-size:9px;line-height:1.25;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pdf-ph-check{position:absolute;top:3px;right:3px;width:18px;height:18px;border-radius:50%;background:rgba(255,255,255,.9);border:1.5px solid #E1D4CB;color:transparent;font-size:11px;font-weight:700;display:grid;place-items:center;line-height:1;box-shadow:0 1px 2px rgba(70,35,22,.2)}
+.pdf-ph.on{border-color:#C25A3D;box-shadow:0 0 0 2px rgba(194,90,61,.18)}
+.pdf-ph.on .pdf-ph-check{background:#C25A3D;border-color:#C25A3D;color:#FFFFFF}
+.pdf-pick-msg{margin-top:5px;font-size:10.5px;font-weight:700;color:var(--danger);line-height:1.35}
+.pdf-pick-msg:empty{display:none}
+.pdf-pick-note{margin-top:10px;padding:7px 10px;border-radius:12px;background:var(--soft);border:1px solid #F0CDBD;font-size:10.5px;line-height:1.4;color:#7A4433}
+.pdf-day-list{display:flex;flex-direction:column;gap:6px}
+.pdf-day-acc{border:1.5px solid var(--line);border-radius:13px;background:#FFFCFA;overflow:hidden}
+.pdf-day-acc > summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 10px;cursor:pointer;min-height:38px}
+.pdf-day-acc > summary::-webkit-details-marker{display:none}
+.pdf-day-acc > summary::after{content:'';flex:none;width:7px;height:7px;border-right:1.6px solid var(--deep);border-bottom:1.6px solid var(--deep);transform:rotate(45deg);margin:0 3px 3px 2px;transition:transform .15s}
+.pdf-day-acc[open] > summary::after{transform:rotate(-135deg);margin-bottom:-2px}
+.pdf-day-acc-t{flex:1;min-width:0;display:flex;align-items:baseline;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;color:var(--ink)}
+.pdf-day-acc-t b{font-weight:400;font-size:11.5px;color:#C25A3D}
+.pdf-day-acc-t span{font-size:11.5px;color:var(--ink);font-weight:700}
+.pdf-day-acc-t em{font-style:normal;font-size:10.5px;color:#9E4730;overflow:hidden;text-overflow:ellipsis}
+.pdf-day-acc-n{flex:none;font-size:10.5px;font-weight:700;color:var(--deep);background:var(--soft);border-radius:999px;padding:1px 7px;line-height:1.6;white-space:nowrap}
+.pdf-day-acc-n.full{background:#FBE7D9;color:#9E4730}
+.pdf-day-acc-body{padding:0 8px 8px}
+@media (max-width:360px){.pdf-pick-grid{gap:5px}.pdf-ph-cap{font-size:8.5px}}
 
 /* ============================================================
    v1.2.3 — 🖨️ PDF 인쇄 전용 뷰 (순백색 #FFFFFF · A4 세로)
@@ -1927,6 +1961,9 @@ body.pdf-open{overflow:hidden}
 .pdf-tl-txt b{display:block;font-weight:400;font-size:13.5px;line-height:1.3;color:#2B2521;overflow-wrap:anywhere}
 .pdf-tl-txt small{display:block;font-size:10.5px;line-height:1.4;color:#7A6A62;margin-top:1px;overflow-wrap:anywhere}
 .pdf-photos4{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+/* v1.2.7 — 직접 고른 사진: 고른 장수 그대로(빈 자리표 없음 · 1장이면 한 줄 꽉) */
+.pdf-photos4.pick.n1{grid-template-columns:1fr}
+.pdf-picked-none{padding:14px 0}
 .pdf-pola{margin:0;background:#FFFFFF;border:1px solid #EADFD8;border-radius:4px;padding:5px 5px 4px;box-shadow:0 1px 3px rgba(70,35,22,.08)}
 .pdf-pola-img{width:100%;aspect-ratio:4/3;border-radius:2px;overflow:hidden;background:#F6F1EC;display:grid;place-items:center}
 .pdf-pola-img img{width:100%;height:100%;object-fit:cover}
@@ -1998,6 +2035,8 @@ body.pdf-open{overflow:hidden}
 .pdf-place-txt small{display:block;font-size:10px;color:#7A6A62;line-height:1.3}
 .pdf-kid-bottom{display:grid;grid-template-columns:1.08fr 1fr;gap:12px;margin-top:14px;flex:none}
 .pdf-kid-diary h3,.pdf-kid-mapcell h3{font-size:14px}
+/* v1.2.7 — 아이 이름이 길어도 ‘○○의 생각’ 제목이 칸 밖으로 넘지 않게(긴 이름은 두 줄 줄바꿈) */
+.pdf-cell-diary h3,.pdf-kid-diary h3{white-space:normal;overflow-wrap:anywhere}
 .pdf-kid-diary-text{font-size:15px;line-height:1.75;color:#3A322D;white-space:pre-line;overflow-wrap:anywhere}
 .pdf-kid-diary-empty{display:flex;flex-direction:column;gap:16px;padding-top:4px;position:relative;flex:1}
 .pdf-diary-line{height:1px;border-bottom:1.5px dotted #E3D5CC}
@@ -2019,7 +2058,9 @@ body.pdf-open{overflow:hidden}
 .pdf-s1-kicker{font-size:11.5px;font-weight:700;color:#C25A3D;letter-spacing:.04em}
 .pdf-s1-head h1{font-weight:400;font-size:32px;line-height:1.2;color:#2B2521;margin:4px 0 0}
 .pdf-s1-meta{display:flex;flex-wrap:wrap;gap:5px 14px;margin-top:6px;font-size:12.5px;color:#7A6A62}
+/* v1.2.7 — 1장 요약판 사진 1컷도 한 줄 꽉 차게 (n1) */
 .pdf-s1-photos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
+.pdf-s1-photos.n1{grid-template-columns:1fr}
 .pdf-s1-photos.n2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .pdf-s1-photos.n3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .pdf-s1-photo{margin:0;border:1px solid #EADFD8;border-radius:8px;overflow:hidden;background:#F6F1EC}
