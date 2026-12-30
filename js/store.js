@@ -243,6 +243,9 @@
       it.geoLabel = String(it.geoLabel || '').trim();
       // v1.1.9 — 항목별 수정 시각 (동시 수정 병합에서 어느 쪽이 더 늦은지 가린다 · 없으면 0 = 부모 여행 시각으로 비교)
       it.updatedAt = Number(it.updatedAt) || 0;
+      // v1.2.6 — 🎫 항공·교통에서 자동으로 만든 출발·도착 줄: ticketId(티켓 id) · ticketRole('dep' 출발 / 'arr' 도착)
+      it.ticketId = String(it.ticketId || '').trim();
+      it.ticketRole = it.ticketId ? (it.ticketRole === 'arr' ? 'arr' : 'dep') : (it.ticketRole === 'arr' ? 'arr' : (it.ticketRole === 'dep' ? 'dep' : ''));
     });
     // v1.1 — 하루 안의 수동 순서(≡ 드래그)와 숙소 목록
     t.itineraryOrder = (t.itineraryOrder && typeof t.itineraryOrder === 'object' && !Array.isArray(t.itineraryOrder)) ? t.itineraryOrder : {};
@@ -734,6 +737,15 @@
     return it;
   }
   function deleteItineraryItem(trip, itemId) {
+    const removed = removeItineraryNoSave(trip, itemId);
+    if (!removed) return null;
+    trip.updatedAt = Date.now();
+    save('itinerary');
+    return removed;
+  }
+  /** v1.2.6 — 저장은 하지 않고 일정 항목 하나만 목록·순서·tombstone 에서 지운다 (티켓 삭제 연동 등에서 여러 개를 한 번에 지울 때) */
+  function removeItineraryNoSave(trip, itemId) {
+    if (!trip || !Array.isArray(trip.itinerary)) return null;
     const idx = trip.itinerary.findIndex((x) => x.id === itemId);
     if (idx < 0) return null;
     const [removed] = trip.itinerary.splice(idx, 1);
@@ -743,8 +755,6 @@
         if (Array.isArray(trip.itineraryOrder[d])) trip.itineraryOrder[d] = trip.itineraryOrder[d].filter((id) => id !== itemId);
       });
     }
-    trip.updatedAt = Date.now();
-    save('itinerary');
     return removed;
   }
   /** v1.1 — ≡ 드래그로 바꾼 하루 일정 순서를 그대로 저장 */
@@ -879,6 +889,111 @@
     return removed;
   }
   /* ---------------------------------------------------------- v1.2.3 🎫 항공·교통 */
+  /* v1.2.6 — 항공·교통 티켓 1구간 → 일정에 출발·도착 2줄 자동
+     · 출발 줄: ✈️ 항공 🛫 / 기차 🚄 / 버스 🚌 / 배 ⛴️ (렌터카 🚗 · 기타 🎫) + depTime + from
+     · 도착 줄: 항공 🛬 / 기차·버스·배·렌터카·기타는 같은 이모지 + arrTime + to
+     · 날짜(ticket.date)가 비어 있으면 가는 편(out)·경유(via)는 여행 첫날, 오는 편(back)은 여행 마지막 날
+     · 장소명이 빈 쪽은 만들지 않고, 시각이 빈 쪽은 time: ''(시간 미정)으로 만든다
+     · 각 줄에 ticketId · ticketRole('dep'|'arr') 메타 → 티켓을 고치거나 지우면 함께 맞춰지고·지워진다 */
+  const TICKET_EMOJI = {
+    '항공': { dep: '🛫', arr: '🛬' },
+    '기차': { dep: '🚄', arr: '🚄' },
+    '버스': { dep: '🚌', arr: '🚌' },
+    '배': { dep: '⛴️', arr: '⛴️' }
+  };
+  function ticketEmoji(cat, role) {
+    const m = TICKET_EMOJI[String(cat || '').trim()];
+    if (m) return m[role === 'arr' ? 'arr' : 'dep'];
+    return String(cat || '').trim() === '렌터카' ? '🚗' : '🎫';
+  }
+  function ticketDay(trip, tk) {
+    if (tk && /^\d{4}-\d{2}-\d{2}$/.test(String(tk.date || ''))) return String(tk.date);
+    const days = (trip && Array.isArray(trip.days) && trip.days.length) ? trip.days : [];
+    if (tk && tk.kind === 'back') return days.length ? days[days.length - 1] : String((trip && (trip.end || trip.start)) || '');
+    return days.length ? days[0] : String((trip && (trip.start || trip.end)) || '');
+  }
+  function ticketItineraryRows(trip, tk) {
+    if (!tk) return [];
+    const date = ticketDay(trip, tk);
+    const rows = [];
+    const from = String(tk.from || '').trim(), to = String(tk.to || '').trim();
+    if (!date) return rows;
+    if (from) rows.push({ role: 'dep', date: date, time: String(tk.depTime || '').trim(), place: from, emoji: ticketEmoji(tk.cat, 'dep') });
+    if (to) rows.push({ role: 'arr', date: date, time: String(tk.arrTime || '').trim(), place: to, emoji: ticketEmoji(tk.cat, 'arr') });
+    return rows;
+  }
+  function normPlaceText(s) { return String(s || '').replace(/\s+/g, '').toLowerCase(); }
+  function samePlaceLoose(a, b) {
+    const x = normPlaceText(a), y = normPlaceText(b);
+    if (!x || !y) return false;
+    if (x === y) return true;
+    if (Math.min(x.length, y.length) < 2) return false;
+    return x.indexOf(y) >= 0 || y.indexOf(x) >= 0;
+  }
+  /** 티켓 하나의 출발·도착 일정 2줄을 일정(t.itinerary)에 맞춘다 — 이미 있으면 갱신(중복 0) · 없으면 생성 · 필요 없어진 줄은 삭제 */
+  function syncTicketItinerary(trip, tk) {
+    const stat = { added: 0, updated: 0, removed: 0 };
+    if (!trip || !tk || !tk.id) return stat;
+    trip.itinerary = Array.isArray(trip.itinerary) ? trip.itinerary : [];
+    const rows = ticketItineraryRows(trip, tk);
+    const touched = {};
+    const now = Date.now();
+    ['dep', 'arr'].forEach((role) => {
+      const linked = trip.itinerary.filter((it) => it && it.ticketId === tk.id && it.ticketRole === role);
+      const row = rows.find((r) => r.role === role) || null;
+      if (!row) {
+        linked.forEach((it) => { if (removeItineraryNoSave(trip, it.id)) stat.removed++; });
+        return;
+      }
+      let target = linked[0] || null;
+      if (!target) {
+        // 예전에 손으로 넣어 둔 같은 날·같은 시각·같은 장소 일정이 있으면 새로 만들지 않고 그것을 연결한다 (중복 방지)
+        target = trip.itinerary.find((it) => it && !it.ticketId && it.date === row.date && String(it.time || '') === row.time && samePlaceLoose(it.place, row.place)) || null;
+      }
+      if (target) {
+        const oldDate = target.date, oldPlace = String(target.place || '');
+        const changed = oldDate !== row.date || String(target.time || '') !== row.time || oldPlace !== row.place
+          || String(target.emoji || '') !== row.emoji || target.ticketId !== tk.id || target.ticketRole !== role;
+        if (changed) {
+          if (oldDate !== row.date) touched[oldDate] = true;
+          target.date = row.date;
+          target.time = row.time;
+          target.place = row.place;
+          target.emoji = row.emoji;
+          target.ticketId = tk.id;
+          target.ticketRole = role;
+          // 장소가 바뀌면 예전 장소의 좌표는 더 이상 이 일정의 위치가 아니다 (지도에서 새로 찾도록 비움)
+          if (oldPlace !== row.place) { target.lat = null; target.lng = null; target.geoLabel = ''; }
+          target.updatedAt = now;
+          stat.updated++;
+        }
+        touched[row.date] = true;
+        // 같은 ticketId + ticketRole 이 중복으로 있으면 첫 줄만 남기고 정리
+        linked.slice(1).forEach((it) => { if (removeItineraryNoSave(trip, it.id)) stat.removed++; });
+      } else {
+        trip.itinerary.push({
+          id: uid('it'), date: row.date, time: row.time, place: row.place, memo: '', mapUrl: '', photoIds: [], repPhotoId: null,
+          emoji: row.emoji, lat: null, lng: null, geoLabel: '', ticketId: tk.id, ticketRole: role, updatedAt: now
+        });
+        touched[row.date] = true;
+        stat.added++;
+      }
+    });
+    if (stat.added || stat.updated || stat.removed) Object.keys(touched).forEach((d) => { if (d) sortDay(trip, d); });
+    return stat;
+  }
+  /** v1.2.6 — 이미 저장돼 있던 티켓 중 출발·도착 줄이 없는 것들을 안전하게 채운다 (이미 맞는 줄은 그대로 · 중복 0) */
+  function syncAllTicketItineraries(trip) {
+    if (!trip) return 0;
+    let changed = 0;
+    (trip.tickets || []).forEach((tk) => {
+      if (!tk || !tk.id) return;
+      const st = syncTicketItinerary(trip, tk);
+      changed += (st.added || 0) + (st.updated || 0) + (st.removed || 0);
+    });
+    if (changed) { trip.updatedAt = Date.now(); save('itinerary'); }
+    return changed;
+  }
   function addTicket(trip, d) {
     if (!trip) return null;
     const it = {
@@ -898,6 +1013,8 @@
     };
     trip.tickets = Array.isArray(trip.tickets) ? trip.tickets : [];
     trip.tickets.push(it);
+    // v1.2.6 — 저장하면 해당 날짜 일정에 출발·도착 2줄이 자동으로 들어간다
+    syncTicketItinerary(trip, it);
     trip.updatedAt = Date.now();
     save('ticket');
     return it;
@@ -913,6 +1030,8 @@
     if (patch && patch.date != null) it.date = /^\d{4}-\d{2}-\d{2}$/.test(String(patch.date)) ? String(patch.date) : '';
     if (patch && patch.cat != null && !it.cat) it.cat = '항공';
     it.updatedAt = Date.now();
+    // v1.2.6 — 티켓을 고치면 연결된 출발·도착 일정 2줄도 함께 갱신 (날짜가 바뀌면 일정도 새 날짜로 이동 · 중복 0)
+    syncTicketItinerary(trip, it);
     trip.updatedAt = Date.now();
     save('ticket');
     return it;
@@ -921,6 +1040,9 @@
     const i = (trip && trip.tickets || []).findIndex((x) => x.id === id);
     if (i < 0) return null;
     const [removed] = trip.tickets.splice(i, 1);
+    // v1.2.6 — 티켓을 지우면 자동으로 만들어진 출발·도착 일정 2줄도 함께 지운다 (tombstone 포함)
+    const linkedIds = (trip.itinerary || []).filter((it) => it && it.ticketId === id).map((it) => it.id);
+    linkedIds.forEach((itId) => { removeItineraryNoSave(trip, itId); });
     markTomb(trip, id);
     trip.updatedAt = Date.now();
     save('ticket');
@@ -1577,8 +1699,10 @@
     reorderItinerary: reorderItinerary, swapDays: swapDays,
     staysOnDate: staysOnDate, stayForDate: stayForDate, stayMapLink: stayMapLink, stayPeriodLabel: stayPeriodLabel,
     addStay: addStay, updateStay: updateStay, deleteStay: deleteStay,
-    // v1.2.3 — 🎫 항공·교통
+    // v1.2.3 — 🎫 항공·교통 (v1.2.6 출발·도착 일정 자동 연동)
     addTicket: addTicket, updateTicket: updateTicket, deleteTicket: deleteTicket,
+    ticketDay: ticketDay, ticketItineraryRows: ticketItineraryRows, ticketEmoji: ticketEmoji,
+    syncTicketItinerary: syncTicketItinerary, syncAllTicketItineraries: syncAllTicketItineraries,
     mapLinkFor: mapLinkFor, mapsSearchLink: mapsSearchLink, setItemGeo: setItemGeo, setStayGeo: setStayGeo,
     dayLabel: dayLabel, setDayLabel: setDayLabel,
     addExpense: addExpense, updateExpense: updateExpense, deleteExpense: deleteExpense,

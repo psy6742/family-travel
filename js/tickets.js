@@ -122,6 +122,11 @@
   function openManager() {
     const t = S.currentTrip();
     if (!t) { FT.UI.toast('여행을 먼저 만들어 주세요'); return; }
+    // v1.2.6 — 예전에 저장해 둔 티켓 중 출발·도착 일정이 아직 없는 것만 안전하게 채운다 (이미 맞는 줄은 그대로 · 중복 0)
+    if (S.syncAllTicketItineraries) {
+      const filled = S.syncAllTicketItineraries(t);
+      if (filled) FT.UI.toast('항공·교통 ' + sortedTickets(t).length + '건의 출발·도착 일정을 일정표에 맞췄어요');
+    }
     const sh = FT.UI.openSheet({
       kicker: '🎫 항공·교통',
       title: '항공·교통 관리',
@@ -149,15 +154,16 @@
       const act = b.getAttribute('data-t');
       if (act === 'edit') { openForm(id); return; }
       if (act === 'del') {
+        const linkedN = (cur.itinerary || []).filter((it) => it && it.ticketId === id).length;
         const ok = await FT.UI.confirm({
           title: '항공·교통을 지울까요?',
-          message: '「' + esc(kindOf(tk.kind).label + ' · ' + (tk.code || routeText(tk))) + '」 기록을 지워요.',
+          message: '「' + esc(kindOf(tk.kind).label + ' · ' + (tk.code || routeText(tk))) + '」 기록을 지워요.' + (linkedN ? ' 일정표에 자동으로 들어간 출발·도착 ' + linkedN + '줄도 함께 지워져요.' : ''),
           okLabel: '지우기', danger: true
         });
         if (!ok) return;
         S.deleteTicket(cur, id);
         ctx.render();
-        FT.UI.toast('항공·교통을 지웠어요');
+        FT.UI.toast(linkedN ? '항공·교통과 출발·도착 일정 ' + linkedN + '줄을 지웠어요' : '항공·교통을 지웠어요');
       }
     });
   }
@@ -197,6 +203,8 @@
           '<span class="tk-arrow" aria-hidden="true">→</span>' +
           '<input class="input" id="tkTo" maxlength="30" placeholder="예: 나리타공항 T2" aria-label="도착지" value="' + esc(base.to) + '">' +
         '</div></div>' +
+        // v1.2.6 — 저장하면 그 날 일정에 출발(🛫)·도착(🛬) 두 줄이 자동으로 들어간다
+        '<p class="tk-auto-hint">저장하면 이 날 일정에 출발·도착 두 줄이 자동으로 들어가요 (가는 편·경유는 여행 첫날, 오는 편은 마지막 날 · 시각·장소를 고치거나 지우면 일정도 함께 바뀌어요)</p>' +
         '<label class="field"><span>예약번호 (선택)</span><input class="input" id="tkBooking" maxlength="30" placeholder="예: AB12CD" value="' + esc(base.booking) + '"></label>' +
         '<label class="field"><span>모바일 체크인 링크 (선택)</span><input class="input" id="tkUrl" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://..." value="' + esc(base.checkinUrl) + '"></label>' +
         '<label class="field"><span>메모 (선택)</span><input class="input" id="tkMemo" maxlength="60" placeholder="예: 7:30까지 공항 도착" value="' + esc(base.memo) + '"></label>' +
@@ -326,7 +334,7 @@
       });
       if (activeMgr) activeMgr.render();
       sh.close();
-      FT.UI.toast('항공·교통 ' + chosen.length + '건을 추가했어요');
+      FT.UI.toast('항공·교통 ' + chosen.length + '건을 추가했어요 · 일정에 출발·도착 줄을 넣었어요');
     }
     function fillOneFromLeg(l) {
       fillFields(l);
@@ -444,19 +452,20 @@
         S.updateTicket(t, tk.id, data);
         sh.close();
         if (activeMgr) activeMgr.render();
-        FT.UI.toast('항공·교통을 고쳤어요');
+        FT.UI.toast('항공·교통을 고쳤어요 · 일정의 출발·도착 줄도 맞췄어요');
         return;
       }
-      S.addTicket(t, data);
+      const added = S.addTicket(t, data);
+      const linked = (added && t.itinerary) ? t.itinerary.filter((x) => x && x.ticketId === added.id).length : 0;
       if (closeAfter) {
         sh.close();
         if (activeMgr) activeMgr.render();
-        FT.UI.toast('항공·교통을 추가했어요');
+        FT.UI.toast(linked ? '항공·교통을 추가했어요 · 일정에 출발·도착 ' + linked + '줄을 넣었어요' : '항공·교통을 추가했어요 (출발지·도착지를 넣으면 일정에도 들어가요)');
       } else {
         // 계속 추가 — 어느 쪽·구분은 그대로 두고 글자 칸만 비운다
         ['#tkCode', '#tkDep', '#tkArr', '#tkFrom', '#tkTo', '#tkBooking', '#tkUrl', '#tkMemo'].forEach((s) => { const el = $(s); if (el) el.value = ''; });
         if (activeMgr) activeMgr.render();
-        FT.UI.toast('추가했어요!');
+        FT.UI.toast(linked ? '추가했어요! 일정에 출발·도착 ' + linked + '줄을 넣었어요' : '추가했어요!');
         try { $('#tkCode').focus(); } catch (e) { /* ignore */ }
       }
     }
@@ -464,16 +473,17 @@
     if (!editing) $('#tkSaveMore').addEventListener('click', () => save(false));
     if (editing) {
       $('#tkDel').addEventListener('click', async () => {
+        const linkedN = (t.itinerary || []).filter((it) => it && it.ticketId === tk.id).length;
         const ok = await FT.UI.confirm({
           title: '항공·교통을 지울까요?',
-          message: '「' + esc(kindOf(tk.kind).label + ' · ' + (tk.code || routeText(tk))) + '」 기록을 지워요.',
+          message: '「' + esc(kindOf(tk.kind).label + ' · ' + (tk.code || routeText(tk))) + '」 기록을 지워요.' + (linkedN ? ' 일정표에 자동으로 들어간 출발·도착 ' + linkedN + '줄도 함께 지워져요.' : ''),
           okLabel: '지우기', danger: true
         });
         if (!ok) return;
         S.deleteTicket(t, tk.id);
         sh.close();
         if (activeMgr) activeMgr.render();
-        FT.UI.toast('항공·교통을 지웠어요');
+        FT.UI.toast(linkedN ? '항공·교통과 출발·도착 일정 ' + linkedN + '줄을 지웠어요' : '항공·교통을 지웠어요');
       });
     }
     return sh;
