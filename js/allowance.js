@@ -1,7 +1,8 @@
 /* ============================================================
-   allowance.js — 💰 아이 용돈 탭 (v1.2.1 · v1.2.2 어른 컴팩트)
+   allowance.js — 💰 아이 용돈 탭 (v1.2.1 · v1.2.2 어른 컴팩트 · v1.2.4 환율 계산기 독립 + 쓴 돈 모달 이모지)
    · 설정(⚙️)의 '아이 용돈 기능'을 켰을 때만: 아이 모드 상단 [ 💰 용돈 ] 탭 + 어른 모드 경비 분류 줄 끝 [ 아이 용돈 ]
    · v1.2.2 — 어른 모드(폰)는 보통 경비처럼 컴팩트: 슬림 요약 띠 · 경비와 같은 크기의 목록 · 접힌 환전 기록 토글 (아이 모드 💰 용돈 대시보드는 v1.2.1 그대로)
+   · v1.2.4 — 💱 환율 계산기는 아이 용돈과 완전 분리 (환전 기록 없이도 동작 · 오늘 기준환율 자동 + 직접 수정) · 어른 쓴 돈 모달에 이모지 칸
    · 해외 여행: 여행지 통화 자동(바꿀 수 있음) · 환전 기록은 원화·환율·최종 외화 세 칸 전부 수기 입력 (자동 계산 없음)
    · 국내 여행: 원화(₩)만 — 받은 돈 기록 + 쓴 돈 기록 (환율·외화 칸 없음)
    · 쓴 돈 기록: 날짜 · 어디서 · 무엇을 · 얼마
@@ -43,12 +44,13 @@
     SGP: 'SGD', AUS: 'AUD', PHL: 'PHP'
   };
 
-  /** 해외 여행 → 여행지 통화 자동 (여행 제목·숙소·다녀온 나라에서 알아내고, 설정했던 통화가 있으면 그것) */
+  /** 해외 여행 → 여행지 통화 자동 (여행 제목·숙소·다녀온 나라에서 알아내고, 설정했던 통화가 있으면 그것)
+      v1.2.4 — 읽기만 한다 (ensureAllowance 로 용돈 객체를 만들지 않음 → 환율 계산기·어른 화면과 완전 분리) */
   function detectCurrency(t) {
     if (!t) return 'KRW';
     if (t.kind === 'domestic') return 'KRW';
-    const a = S.ensureAllowance(t);
-    if (a.cur && FOREIGN_CURS.indexOf(a.cur) >= 0) return a.cur;
+    const savedCur = (t.allowance && typeof t.allowance === 'object' && t.allowance.cur) ? String(t.allowance.cur).toUpperCase() : '';
+    if (savedCur && FOREIGN_CURS.indexOf(savedCur) >= 0) return savedCur;
     const hay = [t.title || '', t.people || '', ((t.stays || []).map((s) => ((s && s.name) || '') + ' ' + ((s && s.address) || '')).join(' '))].join(' ');
     for (const [re, code] of DEST_RULES) { if (re.test(hay)) return code; }
     const codes = new Set();
@@ -65,87 +67,256 @@
     return !!(typeof document !== 'undefined' && document.body && document.body.getAttribute('data-mode') === 'adult');
   }
 
-  /* v1.2.3 — 💱 환율 계산기: 내가 적은 환전 기록 기준 가중(평균) 환율
-     여러 번 환전했다면 받은 외화로 가중평균 = 바꾼 원화 합계 ÷ 받은 외화 합계 */
-  function fxRateInfo(t) {
-    if (!t) return null;
-    if (t.kind === 'domestic') return { domestic: true, ok: false };
-    const cur = curCode(t);
-    const a = S.ensureAllowance(t);
-    const list = (a.exchanges || []).filter((e) => Number(e.foreign) > 0 && Number(e.krw) > 0 && (!e.cur || e.cur === cur));
-    const foreign = list.reduce((x, e) => x + (Number(e.foreign) || 0), 0);
-    const krw = list.reduce((x, e) => x + (Number(e.krw) || 0), 0);
-    if (!list.length || foreign <= 0 || krw <= 0) return { domestic: false, ok: false, cur: cur, sym: curSymOf(cur), unit: curShort(cur), count: 0 };
-    return {
-      domestic: false, ok: true, cur: cur, sym: curSymOf(cur), unit: curShort(cur),
-      count: list.length, foreign: foreign, krw: krw, rate: krw / foreign
-    };
+  /* ============================================================ v1.2.4 — 💱 환율 계산기 (아이 용돈과 완전 분리)
+     · 환전 기록이 없어도 언제든 바로 작동한다 (경비 탭의 독립 도구 · t.allowance 를 읽지도 쓰지도 않는다)
+     · 오늘 기준환율: 무료·API 키 없음·상업 이용 가능(출처 표기 조건) Open Access API
+         https://open.er-api.com/v6/latest/KRW
+       2026-12-30 직접 확인: HTTP 200 · access-control-allow-origin: * · 응답 rates 166개 통화
+         (JPY·USD·EUR·CNY·TWD·THB·VND·HKD·SGD·GBP·AUD·PHP 모두 포함)
+       · frankfurter(api.frankfurter.app)는 301 로 api.frankfurter.dev/v1 로 넘어가고 v1 deprecation 헤더가 있으며
+         ECB 기준이라 TWD·VND 가 없어 쓰지 않는다
+       · 약관: 캐시 허용 · 재배포 금지 · 출처 링크 필수 → 계산기 아래에 '환율 제공: Exchange Rate API' 링크
+       · 하루 1회 갱신 · 1시간에 1번 이하 요청 권장 → localStorage 'ft_fx_rates_v1' 에 캐시(다음 갱신 시각까지)
+     · 오프라인/실패 → 마지막 저장값 · 저장값도 없으면 내장 참고 기본값(화면에 '기본값' 이라고 표시)
+     · 환율 숫자를 직접 고쳐 쓰면 그 값으로 계산 · '기준값으로' 를 누르면 기준환율로 되돌아간다 */
+  const FX_API = 'https://open.er-api.com/v6/latest/KRW';
+  const FX_CACHE_KEY = 'ft_fx_rates_v1';
+  const FX_LAST_CUR_KEY = 'ft_fx_cur_v1';
+  const FX_TIMEOUT_MS = 8000;
+  const FX_CACHE_MS = 24 * 60 * 60 * 1000;
+  /* 기준환율을 한 번도 받지 못한 기기(오프라인 첫 사용)에서만 쓰는 참고용 기본값 — 원/현지 1단위. 화면에 '기본값'으로 표시 */
+  const FX_FALLBACK = { JPY: 9.0, USD: 1350, EUR: 1450, CNY: 195, TWD: 42, THB: 40, VND: 0.052, HKD: 172, SGD: 1000, GBP: 1750, AUD: 880, PHP: 23 };
+  const FX_SOURCE = 'ExchangeRate-API';
+  const FX_LINK = 'https://www.exchangerate-api.com';
+
+  function fxLoadCache() {
+    try {
+      const o = JSON.parse(localStorage.getItem(FX_CACHE_KEY) || 'null');
+      if (o && o.krwPer && typeof o.krwPer === 'object' && Number(o.fetchedAt) > 0) return o;
+    } catch (e) { /* ignore */ }
+    return null;
   }
+  function fxSaveCache(o) {
+    try { localStorage.setItem(FX_CACHE_KEY, JSON.stringify(o)); } catch (e) { /* ignore */ }
+  }
+  function fxCacheFresh(c) {
+    if (!c) return false;
+    const now = Date.now();
+    if (now - Number(c.fetchedAt) < FX_CACHE_MS * 0.97) {
+      // API 가 알려 준 다음 갱신 시각(+1시간 여유)이 있으면 그 전까지만 신선하다고 본다
+      const next = Number(c.nextUpdate) * 1000;
+      if (!next || now < next + 3600 * 1000) return true;
+    }
+    return false;
+  }
+  function fxFallbackRates() {
+    const krwPer = {};
+    FOREIGN_CURS.forEach((c) => { if (FX_FALLBACK[c]) krwPer[c] = FX_FALLBACK[c]; });
+    return { base: 'KRW', krwPer: krwPer, fetchedAt: 0, nextUpdate: Math.floor(Date.now() / 1000), source: 'fallback' };
+  }
+  /** 지금 쓸 기준환율 묶음: { krwPer, source: 'cache'|'fallback', updatedAt(unix), fetchedAt } */
+  function fxRates() {
+    const c = fxLoadCache();
+    if (c) return Object.assign({}, c, { source: 'cache' });
+    return fxFallbackRates();
+  }
+  /** 기준환율을 API 에서 받아 캐시한다. 실패하면 null (오프라인·차단·형식 오류) */
+  async function fxFetchRates() {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), FX_TIMEOUT_MS) : null;
+    try {
+      const res = await fetch(FX_API, { method: 'GET', cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
+      if (timer) clearTimeout(timer);
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (!data || data.result !== 'success' || !data.rates) return null;
+      const krwPer = {};
+      FOREIGN_CURS.forEach((code) => {
+        const r = Number(data.rates[code]);
+        if (r > 0) krwPer[code] = 1 / r;   // 1 KRW = r 현지통화 → 1 현지통화 = 1/r 원
+      });
+      if (!Object.keys(krwPer).length) return null;
+      const out = {
+        base: 'KRW', krwPer: krwPer,
+        updatedAt: Number(data.time_last_update_unix) || Math.floor(Date.now() / 1000),
+        nextUpdate: Number(data.time_next_update_unix) || 0,
+        fetchedAt: Date.now(), source: 'live'
+      };
+      fxSaveCache(out);
+      return out;
+    } catch (e) {
+      if (timer) clearTimeout(timer);
+      return null;
+    }
+  }
+  /** 원/현지 1단위 환율 표시 문자열 (JPY 8.184 · USD 1,331.56 · VND 0.0513) */
   function fxRateText(rate) {
     const n = Number(rate) || 0;
-    return (Math.round(n * 1000) / 1000).toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
+    const comma = (s) => { const a = s.split('.'); a[0] = a[0].replace(/\B(?=(\d{3})+(?!\d))/g, ','); return a.join('.'); };
+    if (n >= 100) return comma((Math.round(n * 100) / 100).toFixed(2).replace(/\.?0+$/, ''));
+    if (n >= 1) return (Math.round(n * 1000) / 1000).toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
+    return (Math.round(n * 10000) / 10000).toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
   }
-  function fxKrwOf(info, amount) {
-    const v = Number(amount);
-    if (!info || !info.ok || !(v > 0)) return 0;
-    return Math.round(v * info.rate);
+  function fxKrwOf(rate, amount) {
+    const r = Number(rate), v = Number(amount);
+    if (!(r > 0) || !(v > 0)) return 0;
+    return Math.round(v * r);
   }
+  function fxTimeText(unix) {
+    if (!unix) return '';
+    const d = new Date(Number(unix) * 1000);
+    if (isNaN(d.getTime())) return '';
+    const p2 = (x) => String(x).padStart(2, '0');
+    return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+  }
+  function fxCurOptions(sel) {
+    return S.CURRENCIES.filter((c) => c.code !== 'KRW').map((c) =>
+      '<option value="' + c.code + '"' + (c.code === sel ? ' selected' : '') + '>' + esc(c.sym + ' ' + c.name + ' (' + c.code + ')') + '</option>').join('');
+  }
+  function fxDefaultCur(t) {
+    if (t && t.kind !== 'domestic') {
+      const det = detectCurrency(t);
+      if (FOREIGN_CURS.indexOf(det) >= 0) return det;
+    }
+    try {
+      const last = String(localStorage.getItem(FX_LAST_CUR_KEY) || '').toUpperCase();
+      if (FOREIGN_CURS.indexOf(last) >= 0) return last;
+    } catch (e) { /* ignore */ }
+    return 'JPY';
+  }
+  function fxParseAmount(v) {
+    const raw = String(v == null ? '' : v).replace(/[^0-9.]/g, '');
+    if (!raw) return 0;
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }
+  function fxParseRate(v) {
+    const raw = String(v == null ? '' : v).replace(/,/g, '').replace(/[^0-9.]/g, '');
+    if (!raw) return 0;
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }
+
   function openFxCalculator() {
     const t = S.currentTrip();
-    if (!t) return;
-    const info = fxRateInfo(t);
-    let body;
-    if (!info || !info.ok) {
-      const msg = info && info.domestic
-        ? '<b>국내 여행은 원화(₩)로만 써요</b><span class="alw-mnote-sub">해외 여행에서 현지 금액을 우리 돈으로 계산할 수 있어요.</span>'
-        : '<b>환전 기록이 아직 없어요</b><span class="alw-mnote-sub">경비 → 💰 아이의 <b>환전 추가</b>에서 환전 기록을 먼저 넣어 두면, 그 환율로 바로 계산해 드려요.</span>';
-      body = '<div class="alw-mnote fx-empty"><span class="pig">💱</span><div>' + msg + '</div></div>' +
-        '<div class="sheet-foot split"><button class="btn soft" type="button" id="fxClose">닫기</button></div>';
-    } else {
-      body = '<div class="fx-info">' +
-          '<div class="fx-info-top"><span class="fx-lb">내 환전 기록 기준 ' + (info.count > 1 ? '가중평균 환율' : '평균 환율') + '</span>' +
-          '<div class="fx-rate"><b>' + esc(fxRateText(info.rate)) + '</b>원/' + esc(info.unit) + '</div></div>' +
-          '<div class="fx-sub">환전 ' + info.count + '건 · ₩' + fmt(info.krw) + ' → ' + esc(info.sym) + fmt(info.foreign) +
-            (info.count > 1 ? ' (받은 외화로 가중평균)' : '') + '</div>' +
-        '</div>' +
-        '<label class="field"><span>현지 금액 (' + esc(info.sym) + ' ' + esc(info.unit) + ')</span>' +
-          '<div class="fx-inputrow"><span class="fx-sym">' + esc(info.sym) + '</span>' +
-          '<input class="input fx-amount" id="fxAmount" inputmode="decimal" autocomplete="off" placeholder="예: 1,000" aria-label="현지 금액"></div></label>' +
-        '<div class="fx-result" id="fxResult" aria-live="polite">' +
-          '<div class="fx-res-lb">우리 돈(₩)</div>' +
-          '<div class="fx-res-val" id="fxResVal">₩0</div>' +
-          '<div class="fx-res-sub" id="fxResSub">현지 금액을 넣으면 바로 계산돼요</div>' +
-        '</div>' +
-        '<div class="sheet-foot split"><button class="btn soft" type="button" id="fxReset">지우기</button><button class="btn primary" type="button" id="fxClose">닫기</button></div>';
-    }
-    const sh = FT.UI.openSheet({
-      kicker: '💱 환율 계산기',
-      title: '현지 금액 → 우리 돈',
-      body: body
-    });
+    let cur = fxDefaultCur(t);
+    let base = fxRates();             // { krwPer, source, updatedAt, fetchedAt }
+    let loading = false;
+    let fetchFailed = false;
+    let override = 0;                 // 사용자가 직접 고친 환율 (0 = 기준환율 그대로)
+    const body =
+      '<div class="fx-curblock"><label class="field"><span>현지 통화</span><select class="input" id="fxCur" aria-label="현지 통화 고르기">' + fxCurOptions(cur) + '</select></label></div>' +
+      '<div class="fx-info">' +
+        '<div class="fx-info-top"><span class="fx-lb" id="fxLb">오늘 기준환율</span>' +
+          '<div class="fx-rate"><b id="fxRateShown">–</b>원/<span id="fxUnitShown">엔</span></div></div>' +
+        '<div class="fx-sub" id="fxSub">기준환율을 확인하는 중…</div>' +
+      '</div>' +
+      '<div class="fx-editrow">' +
+        '<label class="field fx-ratef"><span>환율 직접 입력 (원/<span id="fxUnitEdit">엔</span>)</span>' +
+          '<input class="input" id="fxRateInput" inputmode="decimal" autocomplete="off" placeholder="예: 9.2" aria-label="환율 직접 입력"></label>' +
+        '<button class="btn soft sm fx-rate-reset" type="button" id="fxRateReset" hidden>기준값으로</button>' +
+      '</div>' +
+      '<label class="field"><span>현지 금액 (<span id="fxSymLb">¥</span> <span id="fxUnitAmt">엔</span>)</span>' +
+        '<div class="fx-inputrow"><span class="fx-sym" id="fxSym">¥</span>' +
+        '<input class="input fx-amount" id="fxAmount" inputmode="decimal" autocomplete="off" placeholder="예: 1,000" aria-label="현지 금액"></div></label>' +
+      '<div class="fx-result" id="fxResult" aria-live="polite">' +
+        '<div class="fx-res-lb">우리 돈(₩)</div>' +
+        '<div class="fx-res-val" id="fxResVal">₩0</div>' +
+        '<div class="fx-res-sub" id="fxResSub">현지 금액을 넣으면 바로 계산돼요</div>' +
+      '</div>' +
+      '<div class="fx-credit">환율 제공: <a href="' + FX_LINK + '" target="_blank" rel="noopener" data-native="1">Exchange Rate API</a> · 하루 1회 갱신 · 실제 환전소 환율과 다를 수 있어요</div>' +
+      '<div class="sheet-foot split"><button class="btn soft" type="button" id="fxReset">지우기</button><button class="btn primary" type="button" id="fxClose">닫기</button></div>';
+    const sh = FT.UI.openSheet({ kicker: '💱 환율 계산기', title: '현지 금액 → 우리 돈', body: body });
     const $ = (q) => sh.sheet.querySelector(q);
-    if ($('#fxClose')) $('#fxClose').addEventListener('click', () => sh.close());
-    if (info && info.ok) {
-      const inp = $('#fxAmount');
-      const resVal = $('#fxResVal'), resSub = $('#fxResSub'), box = $('#fxResult');
-      function update() {
-        const raw = String(inp.value || '').replace(/[^0-9.]/g, '');
-        const amt = raw ? Number(raw) : 0;
-        if (amt > 0) {
-          const krw = fxKrwOf(info, amt);
-          resVal.textContent = '₩' + fmt(krw);
-          resSub.textContent = fmt(amt) + ' ' + info.sym + ' × ' + fxRateText(info.rate) + '원/' + info.unit + ' = ₩' + fmt(krw);
-          box.classList.add('has');
-        } else {
-          resVal.textContent = '₩0';
-          resSub.textContent = '현지 금액을 넣으면 바로 계산돼요';
-          box.classList.remove('has');
-        }
+    const elCur = $('#fxCur'), elBase = $('#fxRateShown'), elSub = $('#fxSub'), elLb = $('#fxLb');
+    const elRateIn = $('#fxRateInput'), elRateReset = $('#fxRateReset'), elAmount = $('#fxAmount');
+    const elResVal = $('#fxResVal'), elResSub = $('#fxResSub'), elBox = $('#fxResult');
+
+    function baseRateFor(code) {
+      const r = base && base.krwPer ? Number(base.krwPer[code]) : 0;
+      return r > 0 ? r : 0;
+    }
+    function effectiveRate() { return override > 0 ? override : baseRateFor(cur); }
+    function paintLabels() {
+      const sym = curSymOf(cur), unit = curShort(cur);
+      $('#fxUnitShown').textContent = unit;
+      $('#fxUnitEdit').textContent = unit;
+      $('#fxUnitAmt').textContent = unit;
+      $('#fxSymLb').textContent = sym;
+      $('#fxSym').textContent = sym;
+    }
+    function paintInfo(keepInput) {
+      paintLabels();
+      const b = baseRateFor(cur);
+      elBase.textContent = b > 0 ? fxRateText(b) : '–';
+      const src = base ? base.source : 'fallback';
+      const when = base && base.updatedAt ? fxTimeText(base.updatedAt) + ' 기준' : '';
+      if (loading) {
+        elLb.textContent = '오늘 기준환율';
+        elSub.textContent = '오늘 기준환율을 불러오는 중…';
+      } else if (override > 0) {
+        elLb.textContent = '기준환율 (참고)';
+        elSub.innerHTML = (when ? esc(when) + ' · ' : '') + esc(FX_SOURCE) + ' · 지금은 <b>직접 입력한 환율</b>로 계산해요';
+      } else if (src === 'live' || src === 'cache') {
+        elLb.textContent = src === 'live' ? '오늘 기준환율' : '저장된 기준환율';
+        elSub.innerHTML = (when ? esc(when) + ' · ' : '') + esc(FX_SOURCE) + (fetchFailed ? ' · 지금은 불러오지 못해 저장된 값을 써요' : ' · 하루 1회 갱신');
+      } else {
+        elLb.textContent = '기본값 (참고용)';
+        elSub.innerHTML = (fetchFailed ? '오늘 기준환율을 불러오지 못했어요 · ' : '') + '내장 <b>기본값</b>이에요 — 환율을 직접 확인해 주세요';
       }
-      inp.addEventListener('input', update);
-      const rb = $('#fxReset');
-      if (rb) rb.addEventListener('click', () => { inp.value = ''; update(); try { inp.focus(); } catch (e) { /* ignore */ } });
+      elRateReset.hidden = !(override > 0);
+      if (!keepInput) {
+        if (override > 0) elRateIn.value = String(override);
+        else elRateIn.value = b > 0 ? fxRateText(b) : '';
+      }
+    }
+    function update() {
+      const amt = fxParseAmount(elAmount.value);
+      const rate = effectiveRate();
+      if (amt > 0) {
+        const krw = fxKrwOf(rate, amt);
+        elResVal.textContent = '₩' + fmt(krw);
+        elResSub.textContent = rate > 0 ? (fmt(amt) + ' ' + curSymOf(cur) + ' × ' + fxRateText(rate) + '원/' + curShort(cur) + ' = ₩' + fmt(krw)) : '환율을 먼저 넣어 주세요';
+        elBox.classList.add('has');
+      } else {
+        elResVal.textContent = '₩0';
+        elResSub.textContent = '현지 금액을 넣으면 바로 계산돼요';
+        elBox.classList.remove('has');
+      }
+    }
+    function refreshAll() { paintInfo(false); update(); }
+
+    elCur.addEventListener('change', () => {
+      cur = FOREIGN_CURS.indexOf(elCur.value) >= 0 ? elCur.value : 'JPY';
+      override = 0;
+      try { localStorage.setItem(FX_LAST_CUR_KEY, cur); } catch (e) { /* ignore */ }
+      refreshAll();
+    });
+    elRateIn.addEventListener('input', () => {
+      const r = fxParseRate(elRateIn.value);
+      const b = baseRateFor(cur);
+      // 기준환율과 같은 숫자로 고친 것이면 덮어쓰기로 보지 않는다
+      override = (r > 0 && Math.abs(r - b) > 1e-9) ? r : 0;
+      paintInfo(true);
       update();
+    });
+    elRateReset.addEventListener('click', () => { override = 0; refreshAll(); try { elRateIn.focus(); } catch (e) { /* ignore */ } });
+    elAmount.addEventListener('input', update);
+    $('#fxReset').addEventListener('click', () => { elAmount.value = ''; update(); try { elAmount.focus(); } catch (e) { /* ignore */ } });
+    $('#fxClose').addEventListener('click', () => sh.close());
+
+    refreshAll();
+    // 캐시가 신선하면 그대로 쓰고, 아니면 오늘 기준환율을 한 번 받아 온다 (실패해도 저장값/기본값으로 계속 동작)
+    const cached = fxLoadCache();
+    if (!fxCacheFresh(cached)) {
+      loading = true; paintInfo(false);
+      fxFetchRates().then((fresh) => {
+        loading = false;
+        if (sh.closed) return;
+        if (fresh) { base = fresh; fetchFailed = false; }
+        else { fetchFailed = true; }
+        refreshAll();
+      });
     }
     return sh;
   }
@@ -698,7 +869,7 @@
     const sp = spId ? a.spends.find((x) => x.id === spId) : null;
     const editing = !!sp;
     const defDate = defaultDate(t);
-    const base = sp || { date: defDate, place: '', item: '', amount: '' };
+    const base = sp || { date: defDate, place: '', item: '', amount: '', emoji: '' };
     const adult = isAdultMode();
     const footHTML = adult
       ? (editing
@@ -714,8 +885,12 @@
           '<label class="field"><span>날짜</span><input class="input" id="alwSpDate" type="date" value="' + esc(base.date) + '" aria-label="쓴 날짜"></label>' +
           '<label class="field"><span>어디서 샀나요</span><input class="input" id="alwSpPlace" maxlength="30" value="' + esc(base.place) + '" placeholder="예: 포켓몬센터 도쿄역" aria-label="어디서 샀나요" autocomplete="off"></label>' +
         '</div>' +
-        '<label class="field"><span>무엇을 샀나요?</span><input class="input" id="alwSpItem" maxlength="40" value="' + esc(base.item) + '" placeholder="예: 피카츄 키링" aria-label="무엇을 샀나요" autocomplete="off"></label>' +
         '<label class="field"><span>얼마 (' + esc(sym) + ' ' + esc(unit) + ')</span><input class="input" id="alwSpAmt" inputmode="numeric" value="' + (editing ? fmt(sp.amount) : '') + '" placeholder="예: 1,320" aria-label="얼마"></label>' +
+        // v1.2.4 — 경비 모달과 같은 자리(무엇을 샀나요 왼쪽)에 이모지 입력/선택 칸 — 비워 두면 어울리는 이모지로 보여요
+        '<div class="field"><span>무엇을 샀나요?</span><div class="place-row">' +
+          '<input class="input place-emoji exp-emoji" id="alwSpEmoji" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="≡" aria-label="쓴 돈 이모지 (선택 · 한 글자)" title="이모지 1개 (선택 · 비워 두면 어울리는 이모지로 보여요)" value="' + esc(base.emoji || '') + '">' +
+          '<input class="input place-name" id="alwSpItem" maxlength="40" value="' + esc(base.item) + '" placeholder="예: 피카츄 키링" aria-label="무엇을 샀나요" autocomplete="off">' +
+        '</div></div>' +
         '<div class="note-box">' + (dom ? '원화(₩)로 직접 적어요.' : '실제로 낸 금액 그대로 적어요.') + '</div>' +
         footHTML
       : '<div class="alw-mrow">' +
@@ -743,23 +918,39 @@
     if (!adult) sh.sheet.classList.add('alw-modal');
     else sh.sheet.classList.add('alw-adult-form');
     const $ = (q) => sh.sheet.querySelector(q);
+    // v1.2.4 — 이모지 칸은 경비 모달과 같은 규칙: 첫 grapheme cluster 1개만 (비어 있으면 자동 이모지)
+    let emojiEl = null;
+    if (adult) {
+      emojiEl = $('#alwSpEmoji');
+      const tidyEmoji = () => {
+        const g = S.firstGrapheme(emojiEl.value);
+        if (emojiEl.value !== g) emojiEl.value = g;
+      };
+      emojiEl.addEventListener('input', (e) => { if (e.isComposing) return; tidyEmoji(); });
+      emojiEl.addEventListener('compositionend', tidyEmoji);
+      emojiEl.addEventListener('blur', tidyEmoji);
+    }
 
     function save(closeAfter) {
       const date = $('#alwSpDate').value || defDate;
       const place = String($('#alwSpPlace').value || '').trim();
       const item = String($('#alwSpItem').value || '').trim();
       const amount = numOf($('#alwSpAmt').value);
+      const emoji = emojiEl ? S.firstGrapheme(emojiEl.value) : '';
       if (!place) { FT.UI.toast('어디서 샀는지 적어 주세요'); return; }
       if (!item) { FT.UI.toast('무엇을 샀는지 적어 주세요'); return; }
       if (!amount) { FT.UI.toast('얼마인지 적어 주세요'); return; }
       if (editing) {
-        S.updateAllowSpend(t, sp.id, { date: date, place: place, item: item, amount: amount });
+        const patch = { date: date, place: place, item: item, amount: amount };
+        if (adult) patch.emoji = emoji;
+        S.updateAllowSpend(t, sp.id, patch);
         sh.close(); FT.UI.toast('쓴 돈 기록을 고쳤어요');
         return;
       }
-      S.addAllowSpend(t, { date: date, place: place, item: item, amount: amount, emoji: '', cur: cur });
+      S.addAllowSpend(t, { date: date, place: place, item: item, amount: amount, emoji: emoji, cur: cur });
       if (closeAfter) { sh.close(); FT.UI.toast('쓴 돈 기록을 추가했어요'); return; }
       $('#alwSpAmt').value = ''; $('#alwSpItem').value = '';
+      if (emojiEl) emojiEl.value = '';
       FT.UI.toast('추가했어요!');
       try { $('#alwSpItem').focus(); } catch (e) { /* ignore */ }
     }
@@ -789,7 +980,7 @@
     'allow-spend-edit': function (el) { openSpendForm(el.getAttribute('data-id')); },
     // v1.2.2 — 어른 모드 환전 기록(국내: 받은 돈 기록) 접힌 줄 펼치기/접기
     'allow-toggle-x': function () { adultXOpen = !adultXOpen; FT.App.render(); },
-    // v1.2.3 — 💱 환율 계산기 (내 환전 기록 기준 가중/평균 환율)
+    // v1.2.4 — 💱 환율 계산기 (아이 용돈과 무관한 독립 계산기 · 오늘 기준환율 자동 + 직접 수정)
     'open-fx-calc': function () { openFxCalculator(); }
   });
 
@@ -808,8 +999,15 @@
     heroHTML: heroHTML, exchangeCardHTML: exchangeCardHTML, receiveCardHTML: receiveCardHTML, spendCardHTML: spendCardHTML,
     openExchangeForm: openExchangeForm, openReceiveForm: openReceiveForm, openSpendForm: openSpendForm,
     curCode: curCode, detectCurrency: detectCurrency, totals: totals, spendEmoji: spendEmoji,
-    // v1.2.3 — 💱 환율 계산기
-    openFxCalculator: openFxCalculator, fxRateInfo: fxRateInfo, fxKrwOf: fxKrwOf, fxRateText: fxRateText,
+    // v1.2.4 — 💱 환율 계산기 (용돈과 완전 분리 · 오늘 기준환율 자동 + 직접 수정)
+    openFxCalculator: openFxCalculator, fxRateText: fxRateText, fxKrwOf: fxKrwOf,
     FOREIGN_CURS: FOREIGN_CURS
+  };
+  // v1.2.4 — 환율 계산기 전용 공개(테스트·검증용)
+  FT.FX = {
+    API: FX_API, CACHE_KEY: FX_CACHE_KEY, SOURCE: FX_SOURCE, LINK: FX_LINK, FALLBACK: FX_FALLBACK,
+    loadCache: fxLoadCache, saveCache: fxSaveCache, cacheFresh: fxCacheFresh, fetchRates: fxFetchRates,
+    rates: fxRates, formatRate: fxRateText, krwOf: fxKrwOf, defaultCur: fxDefaultCur,
+    clearCache: function () { try { localStorage.removeItem(FX_CACHE_KEY); } catch (e) { /* ignore */ } }
   };
 })(window.FT = window.FT || {});

@@ -1,12 +1,16 @@
 /* ============================================================
-   pdf-print.js — 🖨️ PDF 만들기 (v1.2.3)
-   · 설정 → 🖨️ PDF 만들기 → 선택 시트(어른용 책자 / 아이용 일기장)
+   pdf-print.js — 🖨️ PDF 만들기 (v1.2.3 · v1.2.4)
+   · 설정 → 🖨️ PDF 만들기 → 선택 시트(어른용 책자 / 아이용 일기장 / 아이용 1장 요약판)
    · 인쇄 / PDF 저장은 window.print() + @page A4 · 순백색(#FFFFFF) 바탕 인쇄 전용 뷰
    · 용돈 · 추억 지도는 빠지고, 동선 지도는 알록달록한 OpenStreetMap 타일 + 번호 핀(①→②→③→④)
-   · 어른용 책자: 첫 장 요약(총 경비 · 숙소 · 항공 · 전체 여정 날짜 칩) + 날짜별 1장
-       (DAY N 타임라인 & 사진 4컷 + 💰 그날의 경비 내역 · 🗺️ 그날의 동선 지도 · 🧒 아이의 오늘의 생각 / 없으면 🛍️ 그날 산 쇼핑)
-   · 아이용 일기장: 날짜별 1장 (제목 배너 + 대표 사진 4컷 폴라로이드 + 그날 갔던 곳 ①~④
-       + 왼쪽 아이의 오늘의 생각 / 오른쪽 🗺️ 그날의 일정 경로 지도)
+   · 어른용 책자 (v1.2.4): 첫 장 요약(총 경비 + 분류별 합계 · 숙소 · 항공 · 전체 여정 날짜 칩) + 날짜별 1장
+       (DAY N 타임라인 & 사진 4컷 + 💰 그날의 경비 내역 · 🗺️ 그날의 동선 지도 · 🧒 아이의 오늘의 생각
+        → 아이 글이 없는 날은 🛍️ 쇼핑 대신 경비·지도 2칸이 가로를 꽉 채운다 · 그날 산 쇼핑 완전 삭제)
+   · 아이용 일기장 (v1.2.4): 날짜별 1장 (제목 배너 + 어른용 틀과 같은 2단 상단: 그날 갔던 곳 | 대표 사진 4컷
+       + 하단 50:50: 왼쪽 🗺️ 그날의 일정 경로 지도 · 오른쪽 📝 아이의 오늘의 생각
+       + 맨 아래 얇은 한 줄 💰 내 용돈으로 산 것 — allowanceOn 이 켜져 있고 그날 쓴 돈이 있을 때만)
+   · 아이용 1장 요약판 (v1.2.4): 순백색 A4 딱 1장 — 제목(여행 기록 요약) · 여행 기간 · 인원 · 대표 사진 2~4컷 ·
+       날짜별로 간 곳 · 아이의 오늘의 생각 모음 · 비용·금액·경비·환율·용돈·결제 정보는 0
    · 외부 유료 API 0 · 가족 사진 AI 전송 0 (이 파일에는 AI 호출이 한 줄도 없다)
    · 사진은 이 기기에 있는 썸네일(IndexedDB 메모리 캐시)과 예시 여행 그림 엽서만 쓴다
    ============================================================ */
@@ -228,6 +232,28 @@
   }
 
   /* ---------------------------------------------------------- 어른용: 첫 장 요약 */
+  /* v1.2.4 — 분류별 합계 (분류별 합계 금액만 · 개별 상세 내역 없음 · 건수와 원화/외화는 통화별로 나누어 표시) */
+  function catTotalsHTML(t) {
+    const cats = [];
+    (t.expenseCats || []).forEach((c) => { if (c && cats.indexOf(c) < 0) cats.push(c); });
+    (t.expenses || []).forEach((e) => { if (e && e.cat && cats.indexOf(e.cat) < 0) cats.push(e.cat); });
+    const fallbackIco = { '식비': '🍙', '교통': '🚃', '숙소': '🏨', '입장료': '🎟️', '쇼핑': '🛍️', '기타': '🧾' };
+    const cards = cats.map((c) => {
+      const list = (t.expenses || []).filter((e) => e.cat === c);
+      if (!list.length) return '';
+      const tot = S.totalsByCur(t, list);
+      const ico = fallbackIco[c] || '🧾';
+      return '<div class="pdf-cat">' +
+          '<div class="pdf-cat-top"><span class="pdf-cat-ico">' + ico + '</span><b>' + esc(c) + '</b><em class="pdf-cat-cnt">' + list.length + '건</em></div>' +
+          '<div class="pdf-cat-amts">' + tot.map((x) => '<span><i>' + esc(S.curName(x.cur)) + '</i><b>' + esc(S.curSym(x.cur)) + S.fmtNum(x.total) + '</b></span>').join('') + '</div>' +
+        '</div>';
+    }).filter(Boolean).join('');
+    if (!cards) return '';
+    return '<section class="pdf-catsum">' +
+        '<div class="pdf-sec-head"><h2>📊 분류별 합계</h2><span>분류별 합계만 · 건수 · 원화/외화 구분</span></div>' +
+        '<div class="pdf-cat-grid">' + cards + '</div>' +
+      '</section>';
+  }
   function adultSummaryPage(t) {
     const days = t.days || [];
     const totals = S.totalsByCur(t);
@@ -272,6 +298,7 @@
         '<section class="pdf-sumcard"><h3>🏨 숙소</h3>' + stayHTML + '</section>' +
         '<section class="pdf-sumcard"><h3>🎫 항공</h3>' + airHTML + '</section>' +
       '</div>' +
+      catTotalsHTML(t) +
       '<section class="pdf-journey">' +
         '<div class="pdf-sec-head"><h2>전체 여정</h2><span>' + days.length + '일 · ' + nPlaces + '곳</span></div>' +
         '<div class="pdf-chips">' + chips + '</div>' +
@@ -285,24 +312,21 @@
   function dayExpenses(t, day) {
     return S.sortExpenses((t.expenses || []).filter((e) => e.date === day));
   }
-  function adultDiaryOrShopping(t, day) {
-    const diary = String((t.diaries && t.diaries[day]) || '').trim();
-    if (diary) {
-      return '<h3>🧒 아이의 오늘의 생각</h3><div class="pdf-diary">' + esc(diary) + '</div>';
-    }
-    const list = (t.shopping || []).slice();
-    const bought = list.filter((s) => s.bought), rest = list.filter((s) => !s.bought);
-    let inner = '';
-    if (bought.length) {
-      inner += '<div class="pdf-shop-sub">산 것 ' + bought.length + '개</div>' +
-        bought.slice(0, 5).map((s) => '<div class="pdf-shop-row bought"><span>✅</span><b>' + esc(s.nameKo) + '</b><small>' + esc(s.store || '') + '</small><em>' + esc(S.money(s.cur, s.price || 0)) + '</em></div>').join('');
-    }
-    if (rest.length) {
-      inner += '<div class="pdf-shop-sub">아직 안 산 것 ' + rest.length + '개</div>' +
-        rest.slice(0, 5).map((s) => '<div class="pdf-shop-row"><span>·</span><b>' + esc(s.nameKo) + '</b><small>' + esc(s.store || '') + '</small><em>' + esc(s.price != null ? S.money(s.cur, s.price) : '') + '</em></div>').join('');
-    }
-    if (!inner) inner = '<div class="pdf-none-sm">쇼핑 목록이 비어 있어요</div>';
-    return '<h3>🛍️ 그날 산 쇼핑</h3><div class="pdf-shopping">' + inner + '</div>';
+  /* v1.2.4 — 아이 글(오늘의 생각)이 있는 날만 3칸 (경비 · 동선 지도 · 아이의 생각),
+     없는 날은 🛍️ 그날 산 쇼핑을 완전히 빼고 2칸 (경비 · 동선 지도)이 가로를 꽉 채운다 */
+  function dayExpenseCell(t, day) {
+    const exp = dayExpenses(t, day);
+    const expTotals = S.totalsByCur(t, exp);
+    const expHTML = exp.length
+      ? exp.map((e) => '<div class="pdf-exp-row"><span class="pdf-exp-ico">' + esc(expEmoji(e)) + '</span>' +
+          '<span class="pdf-exp-txt"><b>' + esc(e.name) + '</b><small>' + esc(e.cat || '') + '</small></span>' +
+          '<em>' + esc(S.money(e.cur, e.amount)) + '</em></div>').join('') +
+        '<div class="pdf-exp-total"><span>합계</span><b>' + esc(totalsText(expTotals)) + '</b></div>'
+      : '<div class="pdf-none-sm">이 날 적은 경비가 없어요</div>';
+    return '<section class="pdf-cell pdf-cell-exp"><h3>💰 그날의 경비 내역</h3><div class="pdf-exp-list">' + expHTML + '</div></section>';
+  }
+  function dayMapCell(t, day) {
+    return '<section class="pdf-cell pdf-cell-map"><h3>🗺️ 그날의 동선 지도</h3><div class="pdf-map" data-day="' + esc(day) + '" data-kind="adult"></div></section>';
   }
   function adultDayPage(t, day, idx, total, days) {
     const items = dayItemsOf(t, day);
@@ -312,15 +336,13 @@
         '<span class="pdf-tl-ico" aria-hidden="true">' + esc(placeEmoji(it)) + '</span>' +
         '<div class="pdf-tl-txt"><b>' + esc(it.place) + '</b>' + (it.memo ? '<small>' + esc(it.memo) + '</small>' : '') + '</div>' +
       '</div>').join('') : '<div class="pdf-none-sm">이 날은 일정이 아직 없어요</div>';
-    const exp = dayExpenses(t, day);
-    const expTotals = S.totalsByCur(t, exp);
-    const expHTML = exp.length
-      ? exp.map((e) => '<div class="pdf-exp-row"><span class="pdf-exp-ico">' + esc(expEmoji(e)) + '</span>' +
-          '<span class="pdf-exp-txt"><b>' + esc(e.name) + '</b><small>' + esc(e.cat || '') + '</small></span>' +
-          '<em>' + esc(S.money(e.cur, e.amount)) + '</em></div>').join('') +
-        '<div class="pdf-exp-total"><span>합계</span><b>' + esc(totalsText(expTotals)) + '</b></div>'
-      : '<div class="pdf-none-sm">이 날 적은 경비가 없어요</div>';
     const label = dayLabelOf(t, day);
+    const diary = String((t.diaries && t.diaries[day]) || '').trim();
+    const bottom = diary
+      ? '<div class="pdf-cols3">' + dayExpenseCell(t, day) + dayMapCell(t, day) +
+          '<section class="pdf-cell pdf-cell-diary"><h3>🧒 아이의 오늘의 생각</h3><div class="pdf-diary">' + esc(diary) + '</div></section>' +
+        '</div>'
+      : '<div class="pdf-cols2">' + dayExpenseCell(t, day) + dayMapCell(t, day) + '</div>';
     return '<section class="pdf-page pdf-adult-day">' +
       '<header class="pdf-dayhead">' +
         '<span class="pdf-daybadge">DAY ' + (idx + 1) + '</span>' +
@@ -331,16 +353,39 @@
         '<div class="pdf-timeline">' + tl + '</div>' +
         '<div class="pdf-dayphotos">' + polaroidsHTML(collectDayPhotos(t, day)) + '</div>' +
       '</div>' +
-      '<div class="pdf-cols3">' +
-        '<section class="pdf-cell pdf-cell-exp"><h3>💰 그날의 경비 내역</h3><div class="pdf-exp-list">' + expHTML + '</div></section>' +
-        '<section class="pdf-cell pdf-cell-map"><h3>🗺️ 그날의 동선 지도</h3><div class="pdf-map" data-day="' + esc(day) + '" data-kind="adult"></div></section>' +
-        '<section class="pdf-cell pdf-cell-diary">' + adultDiaryOrShopping(t, day) + '</section>' +
-      '</div>' +
+      bottom +
       footerHTML('우리 가족 여행 기록 · 어른용 책자', 'DAY ' + (idx + 1) + ' / ' + total + ' · ' + S.dateWithWeek(day) + ' · ' + (idx + 2) + ' / ' + (total + 1)) +
     '</section>';
   }
 
-  /* ---------------------------------------------------------- 아이용 일기장: 날짜별 1장 */
+  /* ---------------------------------------------------------- 아이용 일기장: 날짜별 1장 (v1.2.4) */
+  /* 그날 아이가 용돈으로 산 것 — allowanceOn 이 켜져 있고 그날 쓴 돈 기록이 있을 때만 보여 준다 (어른 경비·환전 금액은 넣지 않음) */
+  function allowanceOn() { return S.getSettings().allowanceOn === true; }
+  function kidSpendsOf(t, day) {
+    if (!allowanceOn()) return [];
+    const a = t.allowance;
+    if (!a || !Array.isArray(a.spends)) return [];
+    const cur = (FT.Allowance && FT.Allowance.curCode) ? FT.Allowance.curCode(t) : 'JPY';
+    return a.spends.filter((s) => s && s.date === day).map((s) => {
+      const emoji = (s.emoji && String(s.emoji).trim()) || (FT.Allowance && FT.Allowance.spendEmoji ? FT.Allowance.spendEmoji(s) : '🛍️');
+      const code = String(s.cur || cur || 'JPY').toUpperCase();
+      return { emoji: emoji, item: String(s.item || '기념품'), amountText: S.curSym(code) + S.fmtNum(s.amount) };
+    });
+  }
+  function kidAllowRowHTML(t, day) {
+    const list = kidSpendsOf(t, day);
+    if (!list.length) return '';
+    const MAX = 10;
+    const shown = list.slice(0, MAX);
+    const more = list.length > MAX ? '<span class="pdf-kid-allow-more">+' + (list.length - MAX) + '개</span>' : '';
+    return '<section class="pdf-kid-allow" aria-label="내 용돈으로 산 것">' +
+        '<div class="pdf-kid-allow-lb">💰 내 용돈으로 산 것</div>' +
+        '<div class="pdf-kid-allow-chips">' +
+          shown.map((x) => '<span class="pdf-kid-allow-chip"><i aria-hidden="true">' + esc(x.emoji) + '</i><b>' + esc(x.item) + '</b><em>' + esc(x.amountText) + '</em></span>').join('') +
+          more +
+        '</div>' +
+      '</section>';
+  }
   function kidDayPage(t, day, idx, total) {
     const items = dayItemsOf(t, day);
     const label = dayLabelOf(t, day);
@@ -353,6 +398,7 @@
     const diaryHTML = diary
       ? '<div class="pdf-kid-diary-text">' + esc(diary) + '</div>'
       : '<div class="pdf-kid-diary-empty"><div class="pdf-diary-line"></div><div class="pdf-diary-line"></div><div class="pdf-diary-line"></div><div class="pdf-diary-line"></div><span>오늘의 생각을 아직 적지 않았어요</span></div>';
+    // v1.2.4 — 상단(그날 갔던 곳 | 대표 사진 4컷)은 어른용 틀(pdf-daymain 2단)과 같게 · 하단은 왼쪽 지도 / 오른쪽 오늘의 생각 50:50
     return '<section class="pdf-page pdf-kid-day">' +
       '<header class="pdf-kid-banner">' +
         '<div class="pdf-kid-banner-l"><div class="pdf-kid-kicker">🧒 나의 여행 일기</div>' +
@@ -360,17 +406,70 @@
           '<div class="pdf-kid-meta">' + esc(S.rangeLabel(t)) + (t.people ? ' · ' + esc(t.people) : '') + '</div></div>' +
         '<div class="pdf-kid-datebadge"><b>DAY ' + (idx + 1) + '</b><span>' + esc(S.dateWithWeek(day)) + '</span>' + (label ? '<em>' + esc(label) + '</em>' : '') + '</div>' +
       '</header>' +
-      '<section class="pdf-kid-sec pdf-kid-photos"><div class="pdf-sec-head"><h2>📷 대표 사진 4컷</h2><span>오늘의 기억 4컷</span></div>' +
-        polaroidsHTML(collectDayPhotos(t, day)) + '</section>' +
-      '<section class="pdf-kid-sec pdf-kid-places"><div class="pdf-sec-head"><h2>📍 그날 갔던 곳</h2><span>' + items.length + '곳</span></div>' +
-        '<div class="pdf-place-grid">' + places + '</div></section>' +
-      '<div class="pdf-kid-bottom">' +
-        '<section class="pdf-cell pdf-kid-diary"><h3>📝 아이의 오늘의 생각</h3>' + diaryHTML + '</section>' +
-        '<section class="pdf-cell pdf-kid-mapcell"><h3>🗺️ 그날의 일정 경로 지도</h3><div class="pdf-map" data-day="' + esc(day) + '" data-kind="kid"></div></section>' +
+      '<div class="pdf-daymain pdf-kid-main">' +
+        '<section class="pdf-kid-sec pdf-kid-places"><div class="pdf-sec-head"><h2>📍 그날 갔던 곳</h2><span>' + items.length + '곳</span></div>' +
+          '<div class="pdf-place-grid">' + places + '</div></section>' +
+        '<section class="pdf-kid-sec pdf-kid-photos"><div class="pdf-sec-head"><h2>📷 대표 사진 4컷</h2><span>오늘의 기억 4컷</span></div>' +
+          polaroidsHTML(collectDayPhotos(t, day)) + '</section>' +
       '</div>' +
+      '<div class="pdf-kid-bottom">' +
+        '<section class="pdf-cell pdf-kid-mapcell"><h3>🗺️ 그날의 일정 경로 지도</h3><div class="pdf-map" data-day="' + esc(day) + '" data-kind="kid"></div></section>' +
+        '<section class="pdf-cell pdf-kid-diary"><h3>📝 아이의 오늘의 생각</h3>' + diaryHTML + '</section>' +
+      '</div>' +
+      kidAllowRowHTML(t, day) +
       footerHTML('우리 가족 여행 기록 · 아이용 일기장', 'DAY ' + (idx + 1) + ' / ' + total + ' · ' + S.dateWithWeek(day) + ' · ' + (idx + 1) + ' / ' + total) +
     '</section>';
   }
+
+  /* ---------------------------------------------------------- 아이용 1장 요약판 (v1.2.4)
+     · 순백색 A4 딱 1장 · 비용·금액·경비·환율·용돈·결제 정보 0 · 부연 설명 문구 0 (제목은 '여행 기록 요약'만) */
+  function summaryPhotos(t, max) {
+    const days = t.days || [];
+    const out = [], seen = {};
+    const add = (ph) => { if (ph && ph.src && !seen[ph.src] && out.length < max) { seen[ph.src] = 1; out.push(ph); } };
+    days.forEach((d) => { add(collectDayPhotos(t, d)[0]); });   // 하루에 1컷씩 먼저
+    if (out.length < max) days.forEach((d) => { collectDayPhotos(t, d).forEach(add); });  // 모자라면 나머지 사진으로
+    return out.slice(0, max);
+  }
+  function kidSummaryPage(t) {
+    const days = t.days || [];
+    const nPlaces = t.itinerary.filter((it) => !S.isUndecided(it)).length;
+    const photos = summaryPhotos(t, 4);
+    const photoHTML = photos.length
+      ? '<div class="pdf-s1-photos n' + photos.length + '">' + photos.map((p) =>
+          '<figure class="pdf-s1-photo"><img src="' + esc(p.src) + '" alt=""></figure>').join('') + '</div>'
+      : '';
+    const dayRows = days.map((d, i) => {
+      const items = dayItemsOf(t, d);
+      const label = dayLabelOf(t, d);
+      const acts = items.map((it) => (it.time ? it.time + ' ' : '') + it.place).join(' · ');
+      return '<div class="pdf-s1-day">' +
+          '<div class="pdf-s1-day-l"><b>DAY ' + (i + 1) + '</b><span>' + esc(S.dateWithWeek(d)) + '</span>' + (label ? '<em>' + esc(label) + '</em>' : '') + '</div>' +
+          '<div class="pdf-s1-day-r">' + esc(acts || '이 날은 정한 일정이 없어요') + '</div>' +
+        '</div>';
+    }).join('');
+    const diaries = days.map((d) => ({ d: d, text: String((t.diaries && t.diaries[d]) || '').trim() })).filter((x) => x.text);
+    const diaryHTML = diaries.length
+      ? diaries.map((x) => {
+          const i = days.indexOf(x.d);
+          return '<div class="pdf-s1-diary"><b>DAY ' + (i + 1) + ' · ' + esc(S.dateWithWeek(x.d)) + '</b><p>' + esc(x.text) + '</p></div>';
+        }).join('')
+      : '<div class="pdf-none-sm">아직 적은 오늘의 생각이 없어요</div>';
+    return '<section class="pdf-page pdf-kid-summary">' +
+      '<header class="pdf-s1-head">' +
+        '<div class="pdf-s1-kicker">우리 가족 여행 기록</div>' +
+        '<h1>여행 기록 요약</h1>' +
+        '<div class="pdf-s1-meta"><span>📅 ' + esc(S.rangeLabel(t)) + '</span>' + (t.people ? '<span>👨‍👩‍👦 ' + esc(t.people) + '</span>' : '') + '<span>🧳 ' + esc(t.title) + '</span></div>' +
+      '</header>' +
+      photoHTML +
+      '<section class="pdf-s1-sec"><div class="pdf-sec-head"><h2>📅 날짜별로 간 곳</h2><span>' + days.length + '일 · ' + nPlaces + '곳</span></div>' +
+        '<div class="pdf-s1-days">' + dayRows + '</div></section>' +
+      '<section class="pdf-s1-sec"><div class="pdf-sec-head"><h2>📝 아이의 오늘의 생각</h2><span>기록한 날 ' + diaries.length + '일</span></div>' +
+        '<div class="pdf-s1-diaries">' + diaryHTML + '</div></section>' +
+      footerHTML('여행 기록 요약', days.length + '일 · DAY 1 ~ DAY ' + days.length + ' · 1 / 1') +
+    '</section>';
+  }
+
 
   /* ---------------------------------------------------------- 미리보기 / 인쇄 */
   let printEl = null;
@@ -431,21 +530,27 @@
 
   function buildPages(t, type) {
     const days = t.days || [];
+    if (type === 'kid1') return kidSummaryPage(t);
     if (type === 'kid') return days.map((d, i) => kidDayPage(t, d, i, days.length)).join('');
     return adultSummaryPage(t) + days.map((d, i) => adultDayPage(t, d, i, days.length, days)).join('');
+  }
+  function pdfTitleOf(kind) {
+    if (kind === 'kid1') return '아이용 1장 요약판';
+    if (kind === 'kid') return '아이용 일기장';
+    return '어른용 책자';
   }
 
   function openPreview(type) {
     const t = S.currentTrip();
     if (!t) { FT.UI.toast('여행을 먼저 만들어 주세요'); return; }
-    const kind = type === 'kid' ? 'kid' : 'adult';
+    const kind = type === 'kid1' ? 'kid1' : (type === 'kid' ? 'kid' : 'adult');
     const root = ensureRoot();
     bindOnce();
     root.hidden = false;
     root.setAttribute('data-type', kind);
     root.innerHTML =
       '<div class="pdf-toolbar">' +
-        '<div class="pdf-tb-txt"><b>🖨️ ' + (kind === 'kid' ? '아이용 일기장' : '어른용 책자') + '</b>' +
+        '<div class="pdf-tb-txt"><b>🖨️ ' + pdfTitleOf(kind) + '</b>' +
           '<span>' + esc(t.title) + ' · A4 하얀 바탕 · 인쇄 창에서 "PDF로 저장"을 고르세요</span></div>' +
         '<div class="pdf-tb-btns"><button class="pdf-print-btn" type="button" id="pdfPrintBtn">🖨️ 인쇄 · PDF 저장</button>' +
           '<button class="pdf-close-btn" type="button" id="pdfCloseBtn">닫기</button></div>' +
@@ -470,16 +575,21 @@
         '<div class="pdf-choice">' +
           '<button class="pdf-opt" type="button" data-pdf="adult">' +
             '<span class="pdf-opt-ico">📘</span>' +
-            '<span class="pdf-opt-txt"><b>어른용 책자</b><small>첫 장 요약(총 경비 · 숙소 · 항공 · 전체 여정 날짜 칩) + 날짜별 1장 — DAY N 타임라인 &amp; 사진 4컷 · 💰 그날의 경비 내역 · 🗺️ 그날의 동선 지도 · 🧒 아이의 오늘의 생각(없으면 🛍️ 그날 산 쇼핑)</small></span>' +
+            '<span class="pdf-opt-txt"><b>어른용 책자</b><small>첫 장 요약(총 경비 · 분류별 합계 · 숙소 · 항공 · 전체 여정 날짜 칩) + 날짜별 1장 — DAY N 타임라인 &amp; 사진 4컷 · 💰 그날의 경비 내역 · 🗺️ 그날의 동선 지도 · 🧒 아이의 오늘의 생각(아이 글이 없는 날은 경비 내역 · 동선 지도 2칸이 가로를 꽉 채워요)</small></span>' +
             '<span class="pdf-opt-go" aria-hidden="true">›</span>' +
           '</button>' +
           '<button class="pdf-opt" type="button" data-pdf="kid">' +
             '<span class="pdf-opt-ico">🧒</span>' +
-            '<span class="pdf-opt-txt"><b>아이용 일기장</b><small>날짜별 1장 — 제목 배너 · 대표 사진 4컷(폴라로이드) · 그날 갔던 곳 ①~④ · 아이의 오늘의 생각 · 🗺️ 그날의 일정 경로 지도</small></span>' +
+            '<span class="pdf-opt-txt"><b>아이용 일기장</b><small>날짜별 1장 — 제목 배너 · 상단 [그날 갔던 곳 | 대표 사진 4컷] · 하단 [왼쪽 🗺️ 그날의 일정 경로 지도 | 오른쪽 📝 아이의 오늘의 생각] 50:50 · 맨 아래 💰 내 용돈으로 산 것(용돈 탭 ON이고 그날 쓴 돈이 있을 때만)</small></span>' +
+            '<span class="pdf-opt-go" aria-hidden="true">›</span>' +
+          '</button>' +
+          '<button class="pdf-opt" type="button" data-pdf="kid1">' +
+            '<span class="pdf-opt-ico">📄</span>' +
+            '<span class="pdf-opt-txt"><b>아이용 1장 요약판</b><small>순백색 A4 딱 1장 — 제목 · 여행 기간 · 인원 · 대표 사진 2~4컷 · 날짜별로 간 곳 한눈에 · 아이의 오늘의 생각 모음</small></span>' +
             '<span class="pdf-opt-go" aria-hidden="true">›</span>' +
           '</button>' +
         '</div>' +
-        '<div class="note-box">🖨️ 인쇄 / PDF 저장은 브라우저의 <b>window.print()</b>로 해요 · 외부 유료 API 0 · 가족 사진은 이 기기 안에서만 인쇄 뷰에 들어가고 어디에도 보내지 않아요.<br>용돈 · 추억 지도는 빠지고, 지도는 알록달록한 <b>OpenStreetMap + 번호 핀(①→②→③→④)</b> 그대로예요.</div>'
+        '<div class="note-box">🖨️ 인쇄 / PDF 저장은 브라우저의 <b>window.print()</b>로 해요 · 외부 유료 API 0 · 가족 사진은 이 기기 안에서만 인쇄 뷰에 들어가고 어디에도 보내지 않아요.<br>지도는 알록달록한 <b>OpenStreetMap + 번호 핀(①→②→③→④)</b> 그대로이고, 추억 지도와 어른 경비·쇼핑 목록은 빠져요.</div>'
     });
     sh.body.addEventListener('click', (e) => {
       const b = e.target.closest('[data-pdf]');
@@ -493,7 +603,8 @@
   FT.PDF = {
     openChoice: openChoice, openPreview: openPreview, close: close,
     buildPages: buildPages, drawAllMaps: drawAllMaps, dayPins: dayPins,
-    collectDayPhotos: collectDayPhotos, isOpen: function () { return !!(printEl && !printEl.hidden); },
+    collectDayPhotos: collectDayPhotos, kidSpendsOf: kidSpendsOf, summaryPhotos: summaryPhotos,
+    isOpen: function () { return !!(printEl && !printEl.hidden); },
     currentType: function () { return currentType; }
   };
 })(window.FT = window.FT || {});

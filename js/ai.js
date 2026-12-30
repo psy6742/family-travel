@@ -3,6 +3,7 @@
 
      ① 📷 쇼핑 캡쳐 올리기 (Gemini 분석 → extractShopping)
      ② 📷 영수증 인식 (Gemini → parseReceipt)
+     ②-b 🎫 항공·교통 예약 캡처 자동 채우기 (Gemini → extractTicket, v1.2.4 — 예약 캡처 1장)
      ③ ✨ 추천 일정 (글자 조건만 → recommendItinerary, v1.1.5 — 사진 0장)
      ④ ⚙️ 설정 → 🔍 Gemini 연결 테스트 (짧은 텍스트 1회 — ping)
 
@@ -843,6 +844,85 @@
     };
   }
 
+  /* ---------------------------------------------------------- ②-b 항공·교통 예약 캡처 → extractTicket (v1.2.4)
+     · 사용자가 항공·교통 추가/수정 모달에서 '📷 캡처로 자동 채우기'를 누르고 그 자리에서 고른
+       예약·탑승권·모바일 티켓 캡처 1장만 보낸다 (가족 여행 사진·photos.js 와는 무관)
+     · 읽을 수 있는 칸만 채우고 나머지는 사용자가 직접 적는다 */
+  function tkNormTime(v) {
+    const s = String(v == null ? '' : v).trim();
+    if (!s) return '';
+    const m = /^(\d{1,2})\s*(?::|시|\.|\s)\s*(\d{0,2})\s*분?$/.exec(s.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)));
+    if (!m) return '';
+    const h = +m[1], mi = (m[2] === '' || m[2] === undefined) ? 0 : +m[2];
+    if (h >= 0 && h <= 23 && mi >= 0 && mi <= 59) return String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
+    return '';
+  }
+  async function extractTicket(opts) {
+    const o = opts || {};
+    const started = Date.now();
+    emitProgress(o, started, { phase: 'compress', message: '예약 캡처를 가볍게 줄이는 중…', model: currentModel() });
+    let img;
+    if (o.file) {
+      img = await shrinkImage(o.file);
+    } else {
+      const sp = splitDataUrl(o.dataUrl);
+      img = { mime: sp.mime || 'image/jpeg', base64: sp.base64 };
+    }
+    if (o.signal && o.signal.aborted) throw cancelErr();
+    const prompt = [
+      '너는 여행 항공·기차·버스 예약 캡처(항공권·예약 확인서·탑승권·모바일 티켓·기차·버스 예매 내역 캡처)에서 교통 정보를 뽑는 도우미야.',
+      '이미지에 보이는 한 건의 교통 예약에 대해 아래 JSON만 답해.',
+      '- kind: "out"(가는 편 · 출국·목적지로 이동) · "back"(오는 편 · 귀국·집으로 돌아오는 편) · "via"(경유·환승·공항에서 시내까지 기차·버스·지하철 같은 이동). 어느 쪽인지 분명하지 않으면 "out".',
+      '- cat: "항공" · "기차" · "버스" · "렌터카" · "배" · "기타" 중 하나.',
+      '- code: 편명·차편(예: "KE703", "NEX 41", "리무진 25"). 없으면 빈 문자열.',
+      '- depTime: 출발 시각 24시간 "HH:MM" (예: "08:45"). 오전·오후 표시는 24시간으로 바꿔. 없으면 빈 문자열.',
+      '- arrTime: 도착 시각 24시간 "HH:MM". 없으면 빈 문자열.',
+      '- from: 출발지 (공항·역 이름을 짧게 · 예: "인천공항 T2", "나리타공항"). 없으면 빈 문자열.',
+      '- to: 도착지 (예: "나리타공항 T2", "도쿄역"). 없으면 빈 문자열.',
+      '- booking: 예약번호·PNR (영문·숫자). 없으면 빈 문자열.',
+      '- memo: 좌석·터미널·게이트·수하물 같은 짧은 한국어 메모 한 줄. 없으면 빈 문자열.',
+      '이미지 속 글자를 빠짐없이 읽어. 여러 구간이 보이면 가장 크게 보이는 한 건만 골라.'
+    ].join('\n');
+    const schema = {
+      type: 'OBJECT',
+      properties: {
+        kind: { type: 'STRING' },
+        cat: { type: 'STRING' },
+        code: { type: 'STRING' },
+        depTime: { type: 'STRING' },
+        arrTime: { type: 'STRING' },
+        from: { type: 'STRING' },
+        to: { type: 'STRING' },
+        booking: { type: 'STRING' },
+        memo: { type: 'STRING' }
+      },
+      required: ['kind', 'cat', 'code', 'depTime', 'arrTime', 'from', 'to', 'booking', 'memo']
+    };
+    const out = await callGemini([
+      { inlineData: { mimeType: img.mime, data: img.base64 } },
+      { text: prompt }
+    ], schema, { signal: o.signal, onProgress: o.onProgress, startedAt: started });
+    emitProgress(o, started, { phase: 'done', message: '예약 캡처를 다 읽었어요!', model: lastModel || lastAttemptModel });
+    const KNOWN_KINDS = ['out', 'back', 'via'];
+    const CATS = ['항공', '기차', '버스', '렌터카', '배', '기타'];
+    let kind = String(out.kind || '').trim().toLowerCase();
+    if (KNOWN_KINDS.indexOf(kind) < 0) kind = 'out';
+    let cat = String(out.cat || '').trim();
+    if (CATS.indexOf(cat) < 0) cat = /^\d+\s*$/i.test(String(out.code || '')) && /버스|리무진/.test(String(out.code || '')) ? '버스' : '항공';
+    const s30 = (v) => String(v == null ? '' : v).trim().slice(0, 30);
+    return {
+      kind: kind,
+      cat: cat,
+      code: s30(out.code),
+      depTime: tkNormTime(out.depTime),
+      arrTime: tkNormTime(out.arrTime),
+      from: s30(out.from),
+      to: s30(out.to),
+      booking: s30(out.booking),
+      memo: String(out.memo == null ? '' : out.memo).trim().slice(0, 60)
+    };
+  }
+
   /* ---------------------------------------------------------- ③ 추천 일정 → recommendItinerary (v1.1.5)
      · 글자 정보만 보낸다 — parts 는 text 하나뿐, 가족 사진·이미지(inlineData)는 절대 보내지 않는다
      · 조건: 지역·시기·기간·테마·추가 요청 + (켜면) 이미 넣은 일정 목록 '날짜 · 시간 · 제목' 텍스트와 숙소 텍스트
@@ -1002,6 +1082,7 @@
     hasKey: hasKey,
     extractShopping: extractShopping,
     parseReceipt: parseReceipt,
+    extractTicket: extractTicket,
     recommendItinerary: recommendItinerary,
     ping: ping,
     listModels: listModels,

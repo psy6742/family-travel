@@ -121,7 +121,12 @@
 
   function payloadState() {
     const st = FT.Store.realState();
-    return { v: 1, trips: st.trips, currentTripId: st.currentTripId, updatedAt: st.updatedAt };
+    // v1.2.4 — 아이 용돈 탭 ON/OFF(prefs)도 함께 올려 폰↔패드에서 같은 값으로 자동 반영된다
+    const pr = st.prefs || {};
+    return {
+      v: 1, trips: st.trips, currentTripId: st.currentTripId, updatedAt: st.updatedAt,
+      prefs: { allowanceOn: pr.allowanceOn === true, allowanceOnAt: Number(pr.allowanceOnAt) || 0 }
+    };
   }
 
   /** v1.1.9 — 가벼운 원격 메타(rev·updatedAt)만 먼저 확인한다 (family_meta) */
@@ -255,7 +260,7 @@
   FT.Sync = {
     cfg: cfg, isConfigured: isConfigured, getStatus: getStatus, setStatus: setStatus, statusText: statusText,
     isOfflineError: isOfflineError,
-    getJson: getJson, postJson: postJson,
+    getJson: getJson, postJson: postJson, payloadState: payloadState,
     health: health, pushNow: pushNow, pullNow: pullNow, schedulePush: schedulePush,
     checkRemoteNewer: checkRemoteNewer, metaNow: metaNow
   };

@@ -214,7 +214,7 @@
   let active = 'real';
   const listeners = [];
 
-  function blankState() { return { v: 1, trips: [], currentTripId: null, updatedAt: 0 }; }
+  function blankState() { return { v: 1, trips: [], currentTripId: null, updatedAt: 0, prefs: { allowanceOn: false, allowanceOnAt: 0 } }; }
 
   function ensureTrip(t) {
     if (!t || typeof t !== 'object') return t;
@@ -310,6 +310,9 @@
     if (!st.trips.some((t) => t.id === st.currentTripId)) st.currentTripId = st.trips.length ? st.trips[st.trips.length - 1].id : null;
     st.updatedAt = Number(st.updatedAt) || 0;
     st.deletedTrips = (st.deletedTrips && typeof st.deletedTrips === 'object' && !Array.isArray(st.deletedTrips)) ? st.deletedTrips : {};
+    // v1.2.4 — 기기 간 함께 동기화되는 앱 설정: 아이 용돈 탭 ON/OFF(allowanceOn) + 바꾼 시각(allowanceOnAt)
+    const pr = (st.prefs && typeof st.prefs === 'object' && !Array.isArray(st.prefs)) ? st.prefs : {};
+    st.prefs = { allowanceOn: pr.allowanceOn === true, allowanceOnAt: Number(pr.allowanceOnAt) || 0 };
     return st;
   }
 
@@ -522,7 +525,14 @@
       if (tomb && tomb >= (Number(t.updatedAt) || 0)) return; // 삭제가 더 늦다
       trips.push(t);
     });
-    const out = { v: 1, trips: trips, currentTripId: a.currentTripId, updatedAt: Math.max(Number(a.updatedAt) || 0, Number(b.updatedAt) || 0), deletedTrips: deletedTrips };
+    // v1.2.4 — 아이 용돈 탭 ON/OFF(prefs)는 바꾼 시각(allowanceOnAt)이 더 늦은 쪽을 따른다 (폰에서 켜면 패드에도 켜짐)
+    const pa = a.prefs || {}, pb = b.prefs || {};
+    const atA = Number(pa.allowanceOnAt) || 0, atB = Number(pb.allowanceOnAt) || 0;
+    let prefs;
+    if (atA === 0 && atB === 0) prefs = { allowanceOn: false, allowanceOnAt: 0 };
+    else if (atB > atA) prefs = { allowanceOn: pb.allowanceOn === true, allowanceOnAt: atB };
+    else prefs = { allowanceOn: pa.allowanceOn === true, allowanceOnAt: atA };
+    const out = { v: 1, trips: trips, currentTripId: a.currentTripId, updatedAt: Math.max(Number(a.updatedAt) || 0, Number(b.updatedAt) || 0), deletedTrips: deletedTrips, prefs: prefs };
     if (!trips.some((t) => t.id === out.currentTripId)) out.currentTripId = (trips.some((t) => t.id === b.currentTripId) ? b.currentTripId : (trips[0] ? trips[0].id : null));
     return out;
   }
@@ -538,7 +548,13 @@
     real = loadKey(REAL_KEY) || blankState();
     demo = loadKey(DEMO_KEY);
     active = 'real';
-    getSettings();
+    const stg = getSettings();
+    // v1.2.4 — 예전 버전(v1.2.3 이하)에서 이 기기 설정에만 켜 두었던 아이 용돈 탭을 공유 prefs 의 첫 값으로 옮긴다
+    // (이미 prefs 에 값이 있으면 건드리지 않는다 — 다른 기기에서 바꾼 값과 시각으로 견준다)
+    if (real && Number(real.prefs.allowanceOnAt) === 0 && stg.allowanceOn === true) {
+      real.prefs = { allowanceOn: true, allowanceOnAt: Number(real.updatedAt) || Date.now() };
+      try { localStorage.setItem(REAL_KEY, JSON.stringify(real)); } catch (e) { /* ignore */ }
+    }
     return state();
   }
   function state() { return active === 'demo' ? (demo || (demo = FT.Demo ? FT.Demo.state() : blankState())) : real; }
@@ -1459,10 +1475,32 @@
     return reg;
   }
 
+  /* ---------------------------------------------------------- v1.2.4 아이 용돈 탭 ON/OFF 기기 간 동기화
+     · 설정(localStorage ft_settings_v1)·공유 state(prefs) 양쪽에 쓰고 드라이브 동기화를 예약한다
+     · 병합(mergeFromSync)·드라이브에서 불러오기(replaceRealFromSync) 뒤에는 applyPrefsToSettings() 로 이 기기 설정에 반영 */
+  function applyPrefsToSettings(st) {
+    const p = (st && st.prefs) || null;
+    if (!p || !(Number(p.allowanceOnAt) > 0)) return false;
+    const want = p.allowanceOn === true;
+    if (getSettings().allowanceOn === want) return false;
+    setSettings({ allowanceOn: want });
+    return true;
+  }
+  function setAllowanceOn(on) {
+    const v = on === true;
+    setSettings({ allowanceOn: v });
+    if (active === 'real' && real) {
+      real.prefs = { allowanceOn: v, allowanceOnAt: Date.now() };
+      persistActive();   // 저장 + (설정돼 있으면) 드라이브 동기화 예약
+      emit('allowanceOn');
+    }
+    return v;
+  }
+
   /* ---------------------------------------------------------- export / import */
   function exportJson() {
     const st = state();
-    return JSON.stringify({ app: 'family-travel', version: 1, exportedAt: new Date().toISOString(), state: { v: 1, trips: st.trips, currentTripId: st.currentTripId, updatedAt: st.updatedAt } }, null, 1);
+    return JSON.stringify({ app: 'family-travel', version: 1, exportedAt: new Date().toISOString(), state: { v: 1, trips: st.trips, currentTripId: st.currentTripId, updatedAt: st.updatedAt, prefs: st.prefs } }, null, 1);
   }
   function importJson(text) {
     let obj = null;
@@ -1489,6 +1527,7 @@
     const clean = ensureState(remoteState);
     real = clean;
     try { localStorage.setItem(REAL_KEY, JSON.stringify(real)); } catch (e) { /* ignore */ }
+    applyPrefsToSettings(real);   // v1.2.4 — 드라이브의 아이 용돈 탭 ON/OFF 를 이 기기 설정에도 반영
     emit('sync');
   }
   /** v1.1.9 — 드라이브 최신 상태와 이 기기 기록을 항목(id)별로 자동 합치기
@@ -1497,20 +1536,24 @@
   function mergeFromSync(remoteState, opts) {
     if (!real) real = blankState();
     const remoteClean = remoteState ? ensureState(JSON.parse(JSON.stringify(remoteState))) : blankState();
-    const beforeLocal = JSON.stringify({ trips: real.trips, currentTripId: real.currentTripId });
-    const beforeRemote = JSON.stringify({ trips: remoteClean.trips, currentTripId: remoteClean.currentTripId });
+    const beforeLocal = JSON.stringify({ trips: real.trips, currentTripId: real.currentTripId, prefs: real.prefs });
+    const beforeRemote = JSON.stringify({ trips: remoteClean.trips, currentTripId: remoteClean.currentTripId, prefs: remoteClean.prefs });
     const merged = mergeStates(real, remoteClean);
-    const after = JSON.stringify({ trips: merged.trips, currentTripId: merged.currentTripId });
+    const after = JSON.stringify({ trips: merged.trips, currentTripId: merged.currentTripId, prefs: merged.prefs });
     const changed = beforeLocal !== after;
     const localExtra = beforeRemote !== after; // 이 기기에만 있던 내용이 원격에 없는 경우
     real = ensureState(merged);
     if (changed) real.updatedAt = Date.now();
     try { localStorage.setItem(REAL_KEY, JSON.stringify(real)); } catch (e) { /* ignore */ }
+    // v1.2.4 — 합친 prefs(아이 용돈 탭 ON/OFF)를 이 기기 설정에도 반영
+    const prefsApplied = applyPrefsToSettings(real);
     if (changed) {
       if (!(opts && opts.noSchedule) && FT.Sync && FT.Sync.schedulePush) FT.Sync.schedulePush();
       emit('sync');
+    } else if (prefsApplied) {
+      emit('sync');
     }
-    return { changed: changed, localExtra: localExtra };
+    return { changed: changed, localExtra: localExtra, prefsApplied: prefsApplied };
   }
 
   FT.Store = {
@@ -1523,7 +1566,7 @@
     rangeLabel: rangeLabel, todayIso: todayIso,
     init: init, state: state, isDemo: isDemo, realState: realState, demoState: demoState,
     setActive: setActive, clearDemo: clearDemo, save: save, saveQuiet: saveQuiet, subscribe: subscribe, emit: emit,
-    getSettings: getSettings, setSettings: setSettings,
+    getSettings: getSettings, setSettings: setSettings, setAllowanceOn: setAllowanceOn, applyPrefsToSettings: applyPrefsToSettings,
     getTrip: getTrip, currentTrip: currentTrip, setCurrentTrip: setCurrentTrip,
     createTrip: createTrip, updateTrip: updateTrip, deleteTrip: deleteTrip,
     sortDay: sortDay, dayItems: dayItems, addItinerary: addItinerary, updateItineraryItem: updateItineraryItem,

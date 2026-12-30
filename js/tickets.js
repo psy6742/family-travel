@@ -1,12 +1,13 @@
 /* ============================================================
-   tickets.js — 🎫 항공·교통 관리 (v1.2.3)
+   tickets.js — 🎫 항공·교통 관리 (v1.2.3 · v1.2.4 캡처 자동 채우기)
    · 어른 폰 상단 헤더 ⚙️ 왼쪽 🎫 버튼 → 항공·교통 관리 시트
    · [+ 항공·교통 추가] → 항공·교통 추가/수정 모달
      (가는 편 · 오는 편 · 경유·이동 칩 / 구분 / 편명·차편 / 출발 시각 / 도착 시각 /
       출발지→도착지 / 예약번호 / 모바일 체크인 링크 / 메모)
+   · v1.2.4 — 모달의 '📷 캡처로 자동 채우기': 사용자가 고른 항공·기차·버스 예약·티켓 캡처 1장만
+     그 순간에 Gemini(FT.AI.extractTicket)로 읽어 빈 칸을 채워 준다 · 가족 사진은 거치지 않는다
    · 목록에서 고치기 · 삭제(확인) · 모바일 체크인 링크 열기
    · 데이터는 여행 state(t.tickets) 안 → 드라이브 백업·항목(id)별 자동 합치기와 그대로 호환
-   · 사진·AI 와 무관 (이 파일에는 AI 호출이 한 줄도 없다)
    ============================================================ */
 (function (FT) {
   'use strict';
@@ -170,6 +171,12 @@
       kicker: '🎫 항공·교통',
       title: editing ? '항공·교통 고치기' : '항공·교통 추가',
       body: '' +
+        // v1.2.4 — 예약·티켓 캡처 1장으로 빈 칸을 자동으로 채운다 (가족 사진이 아닌 예약 캡처 전용)
+        '<div class="tk-captureblock">' +
+          '<button class="btn soft sm tk-capture-btn" type="button" id="tkCapture">📷 캡처로 자동 채우기</button>' +
+          '<small class="hint">항공권·기차·버스 예약 캡처 1장만 Gemini로 읽어 칸을 채워요 · <b>가족 사진은 올리지 마세요</b></small>' +
+        '</div>' +
+        '<div class="note-box" id="tkAiNote" hidden></div>' +
         '<div class="field"><span>어느 쪽인가요?</span><div class="seg seg3" id="tkKind">' +
           KINDS.map((k) => '<button type="button" data-v="' + k.v + '" class="' + (base.kind === k.v ? 'on' : '') + '">' + k.ico + ' ' + esc(k.label) + '</button>').join('') +
         '</div></div>' +
@@ -217,6 +224,95 @@
       el.addEventListener('blur', () => fmtTime(el));
       el.addEventListener('change', () => fmtTime(el));
     });
+    /* v1.2.4 — 📷 캡처로 자동 채우기 (예약 캡처 1장 → Gemini → 빈 칸 자동 채움) */
+    function tkErrText(e) {
+      const code = e && e.code;
+      const status = e && e.status;
+      if (code === 'NO_KEY') return 'Gemini API 키가 없어요. 설정(⚙️) → 🔑 Gemini API 키에 넣으면 예약 캡처를 자동으로 읽어 드려요.';
+      if (code === 'CANCELLED') return '분석을 취소했어요. 아래 칸에 직접 적어 주세요.';
+      if (code === 'TIMEOUT') return '시간이 오래 걸려 자동 분석을 멈췄어요. 아래 칸에 직접 적어 주세요.';
+      if (code === 'EMPTY') return '캡처에서 읽은 내용이 비어 있어요. 아래 칸에 직접 적어 주세요.';
+      if (status === 429) return 'Gemini 무료 한도를 잠시 넘었어요. 잠시 뒤 다시 해 보거나 아래 칸에 직접 적어 주세요.';
+      if (status === 404) return '지금 쓸 수 있는 Gemini 모델을 찾지 못했어요. 아래 칸에 직접 적어 주세요.';
+      if (status === 400 || status === 403) return (e && e.message) || 'Gemini API 키를 확인해 주세요.';
+      if (code === 'NETWORK') return '인터넷에 연결하지 못했어요. 연결을 확인하거나 아래 칸에 직접 적어 주세요.';
+      if (code === 'BLOCKED') return 'Gemini가 이 이미지를 읽지 않았어요. 아래 칸에 직접 적어 주세요.';
+      return (e && e.message) ? e.message : '캡처를 분석하지 못했습니다. 아래 칸에 직접 적어 주세요.';
+    }
+    async function captureFill() {
+      const note = $('#tkAiNote');
+      const showNote = (cls, html) => { if (!note) return; note.hidden = false; note.className = 'note-box ' + cls; note.innerHTML = html; };
+      if (!FT.AI || !FT.AI.extractTicket) { showNote('warn', 'AI 기능을 불러오지 못했어요. 아래 칸에 직접 적어 주세요.'); return; }
+      if (!FT.AI.hasKey()) {
+        showNote('warn', '<b>Gemini API 키가 없어요.</b> 설정(⚙️) → 🔑 Gemini API 키에 키를 넣으면 항공·기차·버스 예약 캡처를 자동으로 읽어 드려요. 지금은 아래 칸에 직접 적어 주세요.');
+        FT.UI.toast('설정(⚙️)에서 Gemini API 키를 먼저 넣어 주세요');
+        return;
+      }
+      const files = await FT.UI.pickFiles({ accept: 'image/*', multiple: false });
+      if (!files.length) return;
+      const file = files[0];
+      let thumb = null;
+      try { thumb = await FT.Photos.makeThumb(file, 800, 0.72); } catch (e) { thumb = null; }
+      const started = Date.now();
+      const ctrl = new AbortController();
+      let done = false, cancelled = false, userClosed = false;
+      const wait = FT.UI.openSheet({
+        kicker: '📷 예약 캡처 분석',
+        title: '예약 캡처에서 정보를 읽고 있어요',
+        body: (thumb ? '<div class="ai-wait-thumb"><img src="' + esc(thumb.dataUrl) + '" alt="올린 예약 캡처"></div>' : '') +
+          '<div class="ai-wait"><div class="ai-spin" aria-hidden="true"></div>' +
+          '<div class="ai-wait-main"><b>분석 중… <span id="tkCapSec">0</span>초</b><span id="tkCapPhase">이미지를 가볍게 줄이는 중…</span></div></div>' +
+          '<div class="ai-model" id="tkCapModel">모델: ' + esc(FT.AI.currentModel ? FT.AI.currentModel() : '') + '</div>' +
+          '<div class="note-box">예약 캡처 1장만 Gemini로 읽어요 · 가족 사진은 올리지 마세요.</div>' +
+          '<div class="sheet-foot"><button class="btn ghost" type="button" id="tkCapCancel">취소하고 직접 입력</button></div>',
+        onClose: () => { if (!done) { userClosed = true; try { ctrl.abort(); } catch (e) { /* ignore */ } } }
+      });
+      const tick = setInterval(() => {
+        const el = wait.body.querySelector('#tkCapSec');
+        if (el) el.textContent = String(Math.floor((Date.now() - started) / 1000));
+      }, 250);
+      wait.body.querySelector('#tkCapCancel').addEventListener('click', () => {
+        if (done) return;
+        cancelled = true; done = true;
+        try { ctrl.abort(); } catch (e) { /* ignore */ }
+        clearInterval(tick);
+        wait.close();
+        showNote('warn', '분석을 취소했어요. 아래 칸에 직접 적어 주세요.');
+        FT.UI.toast('분석을 취소했어요 — 직접 적어 주세요');
+      });
+      let r = null, err = null;
+      try {
+        const img = await FT.AI.shrinkImage(file);
+        if (cancelled || userClosed) throw Object.assign(new Error('cancelled'), { code: 'CANCELLED' });
+        r = await FT.AI.extractTicket({
+          dataUrl: img.dataUrl, signal: ctrl.signal,
+          onProgress: (p) => {
+            const ph = wait.body.querySelector('#tkCapPhase'); if (ph && p && p.message) ph.textContent = p.message;
+            const md = wait.body.querySelector('#tkCapModel'); if (md && p && p.model) md.textContent = '모델: ' + p.model;
+          }
+        });
+      } catch (e) { err = e; }
+      clearInterval(tick);
+      if (cancelled || userClosed || done) return;
+      done = true;
+      wait.close();
+      if (!r) { showNote('err', tkErrText(err)); return; }
+      const filled = [];
+      if (r.kind) { kind = r.kind; sh.body.querySelectorAll('#tkKind button').forEach((x) => x.classList.toggle('on', x.getAttribute('data-v') === kind)); filled.push('어느 쪽'); }
+      if (r.cat) { const sel = $('#tkCat'); if (Array.from(sel.options).some((o) => o.value === r.cat)) { sel.value = r.cat; filled.push('구분'); } }
+      if (r.code) { $('#tkCode').value = r.code; filled.push('편명·차편'); }
+      if (r.depTime) { $('#tkDep').value = r.depTime; filled.push('출발 시각'); }
+      if (r.arrTime) { $('#tkArr').value = r.arrTime; filled.push('도착 시각'); }
+      if (r.from) { $('#tkFrom').value = r.from; filled.push('출발지'); }
+      if (r.to) { $('#tkTo').value = r.to; filled.push('도착지'); }
+      if (r.booking) { $('#tkBooking').value = r.booking; filled.push('예약번호'); }
+      if (r.memo) { $('#tkMemo').value = r.memo; filled.push('메모'); }
+      if (!filled.length) { showNote('warn', '캡처에서 읽은 내용이 없어요. 아래 칸에 직접 적어 주세요.'); return; }
+      showNote('ok', '✅ 캡처에서 ' + esc(filled.join(' · ')) + ' 칸을 채웠어요. 맞는지 확인하고 저장해 주세요.');
+      FT.UI.toast('캡처를 읽었어요 · 맞는지 확인하고 저장해 주세요');
+    }
+    const capBtn = $('#tkCapture');
+    if (capBtn) capBtn.addEventListener('click', () => { captureFill(); });
     function collect() {
       const dep = normalizeTime($('#tkDep').value);
       const arr = normalizeTime($('#tkArr').value);

@@ -647,7 +647,8 @@
     if (allowBtn) {
       allowBtn.addEventListener('click', () => {
         const now = !(S.getSettings().allowanceOn === true);
-        S.setSettings({ allowanceOn: now });
+        // v1.2.4 — 설정(이 기기) + 공유 state(prefs)에 함께 저장해 드라이브 동기화로 폰↔패드 양쪽에 반영
+        if (S.setAllowanceOn) S.setAllowanceOn(now); else S.setSettings({ allowanceOn: now });
         allowBtn.classList.toggle('on', now);
         allowBtn.setAttribute('aria-checked', now ? 'true' : 'false');
         try { render(); } catch (e) { /* ignore */ }

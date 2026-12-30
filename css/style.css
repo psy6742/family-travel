@@ -1691,6 +1691,19 @@ body[data-mode="adult"] .view .icards{gap:6px}
 .fx-res-val{font-family:'MapoPeacefull',sans-serif;font-size:32px;line-height:1.15;color:var(--deep);margin-top:1px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .fx-res-sub{font-size:11px;color:var(--muted);margin-top:2px;line-height:1.4}
 .fx-empty .alw-mnote-sub{display:block}
+/* v1.2.4 — 💱 환율 계산기 (용돈과 분리 · 통화 선택 · 오늘 기준환율 · 환율 직접 입력 · 출처) */
+.fx-curblock{margin-bottom:2px}
+.fx-editrow{display:flex;align-items:flex-end;gap:7px}
+.fx-editrow .fx-ratef{flex:1;min-width:0}
+.fx-editrow .fx-ratef > span{white-space:nowrap}
+.fx-rate-reset{flex:none;width:auto;min-width:0;height:40px;padding:0 12px;white-space:nowrap}
+.fx-credit{font-size:10.5px;color:var(--muted);text-align:center;margin-top:8px;line-height:1.45}
+.fx-credit a{color:var(--deep);font-weight:700;text-decoration:underline}
+/* v1.2.4 — 🎫 항공·교통 모달: 📷 캡처로 자동 채우기 */
+.tk-captureblock{display:flex;flex-direction:column;gap:4px;margin-bottom:8px}
+.tk-capture-btn{width:100%;height:40px}
+.tk-captureblock .hint{font-size:10.5px;color:var(--muted);line-height:1.4}
+.tk-captureblock .hint b{color:var(--deep)}
 .alw-adult-form .note-box{margin-top:10px;font-size:11.5px}
 
 /* v1.2.3 — 🎫 항공·교통 관리 */
@@ -1774,7 +1787,19 @@ body.pdf-open{overflow:hidden}
 .pdf-tk b{font-weight:400;font-size:14px;color:#2B2521}
 .pdf-tk small{display:block;font-size:10.5px;color:#7A6A62;line-height:1.4;margin-top:2px;overflow-wrap:anywhere}
 .pdf-none-sm{font-size:11.5px;color:#8D7D74;line-height:1.45}
-.pdf-journey{flex:1;margin-top:18px}
+.pdf-journey{flex:1;margin-top:14px}
+/* v1.2.4 — 분류별 합계 (첫 장 요약 · 분류별 합계 금액만 · 건수 · 통화별 구분) */
+.pdf-catsum{margin-top:14px}
+.pdf-cat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.pdf-cat{border:1.5px solid #EADFD8;border-radius:12px;padding:7px 10px 8px;background:#FFFFFF;min-width:0}
+.pdf-cat-top{display:flex;align-items:center;gap:5px;min-width:0}
+.pdf-cat-ico{flex:none;font-size:13px;line-height:1.2}
+.pdf-cat-top b{flex:1;min-width:0;font-weight:400;font-size:12.5px;color:#9E4730;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pdf-cat-cnt{flex:none;font-style:normal;font-size:9.5px;font-weight:700;color:#7A6A62;background:#FBF0EA;border-radius:6px;padding:0 5px;line-height:1.6}
+.pdf-cat-amts{display:flex;flex-wrap:wrap;gap:2px 10px;margin-top:4px}
+.pdf-cat-amts span{display:inline-flex;align-items:baseline;gap:3px;white-space:nowrap}
+.pdf-cat-amts i{font-style:normal;font-size:9px;color:#8D7D74}
+.pdf-cat-amts b{font-weight:400;font-size:14px;color:#2B2521;line-height:1.2}
 .pdf-sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px}
 .pdf-sec-head h2{font-weight:400;font-size:18px;color:#2B2521;line-height:1.2}
 .pdf-sec-head span{font-size:11px;color:#7A6A62;white-space:nowrap}
@@ -1817,6 +1842,8 @@ body.pdf-open{overflow:hidden}
 .pdf-pola.empty .pdf-pola-img{border:1.5px dashed #E3D5CC;background:#FCFAF8;color:#B8A99F;font-size:18px}
 .pdf-pola figcaption{font-size:10px;color:#5C524A;text-align:center;line-height:1.3;padding:3px 1px 1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pdf-cols3{display:grid;grid-template-columns:1fr 1.16fr 1fr;gap:10px;margin-top:14px;flex:none}
+/* v1.2.4 — 아이 글이 없는 날: 경비 내역 · 동선 지도 2칸이 가로를 꽉 채운다 */
+.pdf-cols2{display:grid;grid-template-columns:1fr 1.16fr;gap:10px;margin-top:14px;flex:none}
 .pdf-cell{border:1.5px solid #EADFD8;border-radius:14px;padding:10px 11px 11px;background:#FFFFFF;min-width:0;display:flex;flex-direction:column}
 .pdf-cell h3{font-weight:400;font-size:13px;color:#9E4730;line-height:1.25;margin:0 0 7px;white-space:nowrap}
 .pdf-exp-list{flex:1;min-width:0}
@@ -1862,13 +1889,12 @@ body.pdf-open{overflow:hidden}
 .pdf-kid-datebadge span{display:block;font-weight:400;font-size:22px;color:#2B2521;line-height:1.2;white-space:nowrap}
 .pdf-kid-datebadge em{display:block;font-style:normal;font-size:12px;font-weight:700;color:#9E4730;margin-top:2px}
 .pdf-kid-sec{margin-top:14px}
-.pdf-kid-photos .pdf-photos4{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.pdf-kid-photos .pdf-pola{padding:6px 6px 5px;border-radius:5px}
-.pdf-kid-photos .pdf-pola figcaption{font-size:11px;padding-top:4px}
-.pdf-kid-photos .pdf-pola:nth-child(1){transform:rotate(-.8deg)}
-.pdf-kid-photos .pdf-pola:nth-child(2){transform:rotate(.6deg)}
-.pdf-kid-photos .pdf-pola:nth-child(3){transform:rotate(-.4deg)}
-.pdf-kid-photos .pdf-pola:nth-child(4){transform:rotate(.8deg)}
+/* v1.2.4 — 아이용 상단을 어른용 틀(pdf-daymain 2단)과 같게: 왼쪽 그날 갔던 곳 | 오른쪽 대표 사진 4컷(2×2 · 폴라로이드 기울임 없음 · 1:1) */
+.pdf-kid-main{margin-top:14px;align-items:start}
+.pdf-kid-main .pdf-kid-sec{margin-top:0;min-width:0}
+.pdf-kid-main .pdf-sec-head{margin-bottom:7px}
+.pdf-kid-main .pdf-sec-head h2{font-size:15px}
+.pdf-kid-day .pdf-pola-img{aspect-ratio:1/1}
 .pdf-place-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 .pdf-place{display:flex;align-items:center;gap:7px;border:1.5px solid #EADFD8;border-radius:12px;padding:7px 10px;min-width:0;background:#FFFFFF}
 .pdf-place-num{flex:none;font-size:17px;line-height:1;color:#C25A3D}
@@ -1883,6 +1909,41 @@ body.pdf-open{overflow:hidden}
 .pdf-diary-line{height:1px;border-bottom:1.5px dotted #E3D5CC}
 .pdf-kid-diary-empty span{position:absolute;left:0;right:0;bottom:12px;text-align:center;font-size:11px;color:#A89A91}
 .pdf-kid-mapcell .pdf-map{width:100%;height:360px;flex:none}
+/* v1.2.4 — 맨 아래 얇은 가로 줄: 💰 내 용돈으로 산 것 (allowanceOn ON · 그날 쓴 돈이 있을 때만 · 어른 경비·환전 금액 없음) */
+.pdf-kid-allow{display:flex;align-items:center;gap:8px;margin-top:10px;border:1.5px dashed #F0CDBD;border-radius:12px;padding:5px 10px;background:#FFFFFF;min-width:0;flex:none}
+.pdf-kid-allow-lb{flex:none;font-size:11.5px;font-weight:700;color:#9E4730;white-space:nowrap}
+.pdf-kid-allow-chips{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:4px 5px;align-items:center}
+.pdf-kid-allow-chip{display:inline-flex;align-items:center;gap:4px;border:1px solid #F1D9CD;border-radius:999px;padding:1px 8px 2px;background:#FDF5F1;font-size:11px;line-height:1.5;white-space:nowrap}
+.pdf-kid-allow-chip i{font-style:normal;font-family:'Noto Color Emoji',sans-serif;font-size:12px;line-height:1.3}
+.pdf-kid-allow-chip b{font-weight:400;color:#2B2521}
+.pdf-kid-allow-chip em{font-style:normal;font-weight:700;color:#9E4730}
+.pdf-kid-allow-more{font-size:10.5px;color:#7A6A62;font-weight:700}
+
+/* v1.2.4 — 아이용 1장 요약판 (순백색 A4 딱 1장 · 비용·금액·경비·환율·용돈·결제 정보 0) */
+.pdf-page.pdf-kid-summary{padding:34px 38px 24px}
+.pdf-s1-head{border-bottom:2px solid #C25A3D;padding-bottom:12px}
+.pdf-s1-kicker{font-size:11.5px;font-weight:700;color:#C25A3D;letter-spacing:.04em}
+.pdf-s1-head h1{font-weight:400;font-size:32px;line-height:1.2;color:#2B2521;margin:4px 0 0}
+.pdf-s1-meta{display:flex;flex-wrap:wrap;gap:5px 14px;margin-top:6px;font-size:12.5px;color:#7A6A62}
+.pdf-s1-photos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
+.pdf-s1-photos.n2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pdf-s1-photos.n3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pdf-s1-photo{margin:0;border:1px solid #EADFD8;border-radius:8px;overflow:hidden;background:#F6F1EC}
+.pdf-s1-photo img{width:100%;height:132px;object-fit:cover}
+.pdf-s1-photos.n2 .pdf-s1-photo img{height:190px}
+.pdf-s1-photos.n3 .pdf-s1-photo img{height:160px}
+.pdf-s1-sec{margin-top:14px}
+.pdf-s1-days{border-top:1px solid #F0E7E1}
+.pdf-s1-day{display:flex;align-items:flex-start;gap:10px;padding:5px 2px;border-bottom:1px dashed #EDE3DD}
+.pdf-s1-day-l{flex:none;width:190px;display:flex;align-items:baseline;gap:5px;min-width:0;white-space:nowrap;overflow:hidden}
+.pdf-s1-day-l b{font-weight:400;font-size:12px;color:#C25A3D}
+.pdf-s1-day-l span{font-size:11px;color:#7A6A62;font-weight:700}
+.pdf-s1-day-l em{font-style:normal;font-size:10.5px;color:#9E4730;overflow:hidden;text-overflow:ellipsis}
+.pdf-s1-day-r{flex:1;min-width:0;font-size:11.5px;line-height:1.45;color:#3A322D;overflow-wrap:anywhere}
+.pdf-s1-diaries{display:flex;flex-direction:column;gap:7px}
+.pdf-s1-diary{border:1.5px solid #EADFD8;border-radius:12px;padding:8px 11px}
+.pdf-s1-diary b{display:block;font-weight:700;font-size:11px;color:#9E4730;line-height:1.3}
+.pdf-s1-diary p{margin:3px 0 0;font-size:12px;line-height:1.55;color:#3A322D;white-space:pre-line;overflow-wrap:anywhere}
 
 /* ---------- 인쇄 (A4 세로 · 순백색) ---------- */
 @media print{
@@ -1893,7 +1954,7 @@ body.pdf-open{overflow:hidden}
   #printRoot .pdf-toolbar{display:none!important}
   #printRoot .pdf-pages{zoom:1!important;padding:0!important}
   #printRoot .pdf-page{width:210mm;min-height:297mm;margin:0!important;box-shadow:none!important;page-break-after:always;break-after:page}
-  #printRoot .pdf-page.pdf-adult-day,#printRoot .pdf-page.pdf-kid-day{height:297mm;overflow:hidden}
+  #printRoot .pdf-page.pdf-adult-day,#printRoot .pdf-page.pdf-kid-day,#printRoot .pdf-page.pdf-kid-summary{height:297mm;overflow:hidden}
   #printRoot .pdf-page:last-child{page-break-after:auto;break-after:auto}
   #printRoot .pdf-page *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
   #printRoot .pdf-tile{max-width:none!important}
