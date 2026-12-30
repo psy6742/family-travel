@@ -197,6 +197,8 @@
           '<div class="brand-s">' + (demo ? '예시 여행 둘러보기' : (trip && trip.kind === 'domestic' ? '국내 가족 여행 노트' : '가족 여행 노트 · 피치 크림')) + '</div></div></div>' +
         '<div class="head-tools">' +
           '<button class="mode-chip" type="button" data-act="mode-kid" title="아이 모드로 바꾸기"><i class="dot"></i>어른 모드</button>' +
+          // v1.2.3 — ⚙️ 바로 왼쪽에 🎫 (항공·교통 관리 · 건수 배지 없음)
+          '<button class="icon-btn ticket-btn" type="button" data-act="open-tickets" aria-label="항공·교통 관리" title="항공·교통 관리">🎫</button>' +
           '<button class="icon-btn" type="button" data-act="open-settings" aria-label="설정">⚙️</button>' +
         '</div>' +
       '</header>' +
@@ -266,7 +268,7 @@
           '<button class="pad-tab' + (App.ui.kidTab === 'map' ? ' on' : '') + '" type="button" data-act="kid-tab" data-tab="map"><span class="ti">🗺️</span>추억 지도</button>' +
           // v1.1.9 — 상단 🗺️ 지도 버튼 삭제 → 일정 카드 좌측 하단 🧭 일정 버튼으로 이동
           // v1.2.1 — 설정에서 아이 용돈 기능을 켰을 때만 세 번째 탭 [ 💰 용돈 ]
-          (allowanceOn() ? '<button class="pad-tab' + (App.ui.kidTab === 'allowance' ? ' on' : '') + '" type="button" data-act="kid-tab" data-tab="allowance"><span class="ti">💰</span>용돈</button>' : '') +
+          (allowanceOn() ? '<button class="pad-tab' + (App.ui.kidTab === 'allowance' ? ' on' : '') + '" type="button" data-act="kid-tab" data-tab="allowance"><span class="ti">💰</span>아이</button>' : '') +
         '</nav>' +
         '<div class="pad-right">' +
           '<span class="pad-privacy"><span class="lk">🔒</span>우리 가족만 보는 사진이에요</span>' +
@@ -590,11 +592,9 @@
       kicker: '⚙️ 설정',
       title: '내 기기 설정',
       body: '' +
-        // v1.2.1 — 💰 아이 용돈 기능 ON/OFF (기본 OFF · 켜면 아이 모드 💰 용돈 탭 + 어른 모드 경비 맨 끝 아이 용돈 탭)
-        '<div class="field"><span>💰 아이 용돈 기능</span>' +
-          '<div class="set-switch-row"><div class="set-switch-txt"><b>아이 용돈 탭 켜기</b>' +
-            '<small>켜면 아이 모드에 <b>💰 용돈</b> 탭이 생기고, 어른 모드 <b>경비</b> 맨 끝에 <b>아이 용돈</b> 탭이 붙어요. 환전·쓴 돈은 전부 직접 적어요 (자동 계산 없음).</small></div>' +
-            '<button class="switch' + (s.allowanceOn ? ' on' : '') + '" type="button" id="setAllow" role="switch" aria-checked="' + (s.allowanceOn ? 'true' : 'false') + '" aria-label="아이 용돈 기능 켜기"><i></i></button></div></div>' +
+        // v1.2.3 — 설정의 아이 용돈 탭 박스 단순화: 라벨 ‘아이 용돈 탭’ + ON/OFF 스위치만 한 줄
+        '<div class="set-switch-row"><b class="set-switch-lb">아이 용돈 탭</b>' +
+          '<button class="switch' + (s.allowanceOn ? ' on' : '') + '" type="button" id="setAllow" role="switch" aria-checked="' + (s.allowanceOn ? 'true' : 'false') + '" aria-label="아이 용돈 탭 켜기"><i></i></button></div>' +
         '<div class="field"><span>🔑 Gemini API 키</span>' +
           '<input class="input" id="setGemini" type="password" autocomplete="off" spellcheck="false" placeholder="AIza..." value="' + esc(s.geminiKey) + '">' +
           '<small class="hint">오직 <b>쇼핑 캡쳐 분석</b>·<b>영수증 인식</b> 버튼을 직접 눌렀을 때만, 그때 고른 사진 1장에 한해 이 키로 Gemini에 보내요. 가족 사진에는 절대 쓰지 않고, 키는 이 기기에만 저장돼요.</small>' +
@@ -623,6 +623,12 @@
           '4. 생긴 주소(.../exec)를 위에 붙여넣고 가족 코드를 넣으면 끝!' +
           '</div></details>' +
         '<div style="margin-top:12px;border-top:1px dashed var(--line);padding-top:4px">' +
+          // v1.2.3 — 🖨️ PDF 만들기 (어른용 책자 · 아이용 일기장) — A4 하얀 바탕 인쇄 뷰
+          '<div class="field"><span>🖨️ PDF 만들기</span>' +
+          '<button class="btn soft sm" type="button" id="btnPdf" style="width:100%">🖨️ PDF 만들기 · 어른용 책자 / 아이용 일기장</button>' +
+          '<small class="hint">하얀 A4로 인쇄·PDF 저장해요 · 용돈·추억 지도는 빠지고, 가족 사진은 이 기기 안에서만 인쇄 뷰에 들어가요 (AI·외부 전송 0).</small></div>' +
+        '</div>' +
+        '<div style="margin-top:12px;border-top:1px dashed var(--line);padding-top:4px">' +
           '<div class="field"><span>📤 내보내기 · 가져오기</span></div>' +
           '<div class="btn-row">' +
             '<button class="btn dash sm" type="button" id="btnExpJson">JSON 내보내기</button>' +
@@ -645,7 +651,7 @@
         allowBtn.classList.toggle('on', now);
         allowBtn.setAttribute('aria-checked', now ? 'true' : 'false');
         try { render(); } catch (e) { /* ignore */ }
-        toast(now ? '아이 용돈 기능을 켰어요 · 아이 모드에 💰 용돈 탭이 생겨요' : '아이 용돈 기능을 껐어요');
+        toast(now ? '아이 용돈 탭을 켰어요 · 아이 모드에 💰 아이 탭이 생겨요' : '아이 용돈 탭을 껐어요');
       });
     }
     // v1.1.3 — 모델 선택 드롭다운: 'auto' 또는 사용자가 고른 모델 ID (ft_gemini_model_choice)
@@ -754,6 +760,14 @@
     $('#btnExpJson').addEventListener('click', () => downloadExport('json'));
     $('#btnExpTxt').addEventListener('click', () => downloadExport('txt'));
     $('#btnImport').addEventListener('click', () => { sh.close(); doImport(); });
+    // v1.2.3 — 🖨️ PDF 만들기: 어른용 책자 / 아이용 일기장 선택 시트
+    const btnPdf = $('#btnPdf');
+    if (btnPdf) btnPdf.addEventListener('click', () => {
+      grab();
+      sh.close();
+      if (FT.PDF) FT.PDF.openChoice();
+      else toast('PDF 기능을 불러오지 못했어요');
+    });
   }
 
   function downloadExport(kind) {

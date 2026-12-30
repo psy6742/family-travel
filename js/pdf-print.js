@@ -1,0 +1,499 @@
+/* ============================================================
+   pdf-print.js — 🖨️ PDF 만들기 (v1.2.3)
+   · 설정 → 🖨️ PDF 만들기 → 선택 시트(어른용 책자 / 아이용 일기장)
+   · 인쇄 / PDF 저장은 window.print() + @page A4 · 순백색(#FFFFFF) 바탕 인쇄 전용 뷰
+   · 용돈 · 추억 지도는 빠지고, 동선 지도는 알록달록한 OpenStreetMap 타일 + 번호 핀(①→②→③→④)
+   · 어른용 책자: 첫 장 요약(총 경비 · 숙소 · 항공 · 전체 여정 날짜 칩) + 날짜별 1장
+       (DAY N 타임라인 & 사진 4컷 + 💰 그날의 경비 내역 · 🗺️ 그날의 동선 지도 · 🧒 아이의 오늘의 생각 / 없으면 🛍️ 그날 산 쇼핑)
+   · 아이용 일기장: 날짜별 1장 (제목 배너 + 대표 사진 4컷 폴라로이드 + 그날 갔던 곳 ①~④
+       + 왼쪽 아이의 오늘의 생각 / 오른쪽 🗺️ 그날의 일정 경로 지도)
+   · 외부 유료 API 0 · 가족 사진 AI 전송 0 (이 파일에는 AI 호출이 한 줄도 없다)
+   · 사진은 이 기기에 있는 썸네일(IndexedDB 메모리 캐시)과 예시 여행 그림 엽서만 쓴다
+   ============================================================ */
+(function (FT) {
+  'use strict';
+  const S = FT.Store;
+  const esc = S.esc;
+
+  const CIRCLED = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩', '⑪', '⑫', '⑬', '⑭', '⑮', '⑯', '⑰', '⑱', '⑲', '⑳'];
+  function circled(n) { return CIRCLED[n - 1] || (n + '.'); }
+  function photoSrc(p) {
+    if (!p) return '';
+    if (p.demo && p.src) return p.src;
+    return (FT.Photos && FT.Photos.peekThumb) ? (FT.Photos.peekThumb(p.id) || '') : '';
+  }
+  function longKo(iso) {
+    const d = S.parseIso(iso);
+    if (!d) return String(iso || '');
+    return (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일 ' + S.weekdayOf(iso) + '요일';
+  }
+  function dayLabelOf(t, day) { return (t.dayLabels && t.dayLabels[day]) || S.dayLabel(t, day) || ''; }
+  function dayItemsOf(t, day) { return S.dayItems(t, day).filter((it) => it && it.date === day); }
+
+  function placeEmoji(it) {
+    if (it && it.emoji) return it.emoji;
+    const p = String((it && it.place) || '');
+    const map = [
+      [/공항|나리타|인천공항/, '✈️'], [/호텔|숙소/, '🏨'], [/디즈니|캐슬/, '🏰'], [/퍼레이드/, '🎠'], [/불꽃/, '🎆'],
+      [/수족관|아쿠아/, '🐬'], [/시장/, '🛍️'], [/사원|센소지|절|신사|아사쿠사/, '⛩️'], [/공원/, '🌳'],
+      [/타워/, '🗼'], [/박물관/, '🏛️'], [/쇼핑|백화점|긴자/, '🛍️'], [/포켓몬/, '⚡'], [/라멘|우동|소바/, '🍜'],
+      [/지하철|스카이라이너|모노레일|전철|기차|브리지/, '🚃'], [/캐릭터/, '🎁'], [/브리지|바다|해변/, '🌊']
+    ];
+    for (const [re, e] of map) { if (re.test(p)) return e; }
+    return '📍';
+  }
+  function expEmoji(e) {
+    const custom = S.firstGrapheme((e && e.emoji) || '');
+    if (custom) return custom;
+    const map = { '식비': '🍙', '교통': '🚃', '숙소': '🏨', '입장료': '🎟️', '쇼핑': '🛍️', '기타': '🧾' };
+    return map[e && e.cat] || '🧾';
+  }
+
+  /* ---------------------------------------------------------- 사진 4컷 */
+  function collectDayPhotos(t, day) {
+    const items = dayItemsOf(t, day);
+    const out = [], seen = {};
+    function push(p, it) {
+      if (out.length >= 4 || !p || seen[p.id]) return;
+      const src = photoSrc(p);
+      if (!src) return;
+      seen[p.id] = 1;
+      out.push({ src: src, caption: it.place || '' });
+    }
+    items.forEach((it) => {
+      const ps = (it.photoIds || []).map((id) => t.photos[id]).filter(Boolean);
+      if (!ps.length) return;
+      const rep = ps.find((p) => p.id === it.repPhotoId) || ps[0];
+      push(rep, it);
+    });
+    items.forEach((it) => { (it.photoIds || []).forEach((id) => push(t.photos[id], it)); });
+    return out;
+  }
+  function polaroidsHTML(photos) {
+    let h = '';
+    for (let i = 0; i < 4; i++) {
+      const ph = photos[i];
+      if (ph) {
+        h += '<figure class="pdf-pola"><div class="pdf-pola-img"><img src="' + esc(ph.src) + '" alt=""></div>' +
+          '<figcaption>' + esc(ph.caption) + '</figcaption></figure>';
+      } else {
+        h += '<figure class="pdf-pola empty"><div class="pdf-pola-img"><span>📷</span></div><figcaption>사진</figcaption></figure>';
+      }
+    }
+    return '<div class="pdf-photos4">' + h + '</div>';
+  }
+
+  /* ---------------------------------------------------------- 정적 OSM 지도 (번호 핀 + 점선 동선) */
+  function project(lat, lng, z) {
+    const n = Math.pow(2, z) * 256;
+    const x = (lng + 180) / 360 * n;
+    const s = Math.sin(lat * Math.PI / 180);
+    const y = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n;
+    return { x: x, y: y };
+  }
+  /* travel-map.js 와 같은 숙소 동선 규칙: 첫날 일정→숙소 · 중간날 숙소→일정→숙소 · 마지막날 숙소→일정 */
+  function dayPins(t, day) {
+    const items = dayItemsOf(t, day);
+    const days = t.days || [];
+    const idx = days.indexOf(day);
+    const first = idx <= 0, last = idx === days.length - 1;
+    const stay = S.stayForDate(t, day);
+    const stayCoord = (stay && stay.lat != null && stay.lng != null) ? { lat: Number(stay.lat), lng: Number(stay.lng) } : null;
+    const pins = [], chain = [];
+    let sp = null;
+    if (stay && stayCoord) {
+      sp = { kind: 'stay', num: null, short: stay.name || '숙소', coord: stayCoord };
+      pins.push(sp);
+      if (!first) chain.push(sp);
+    }
+    items.forEach((it, i) => {
+      let c = (it.lat != null && it.lng != null) ? { lat: Number(it.lat), lng: Number(it.lng) } : null;
+      if (!c && stayCoord && (String(it.emoji || '').indexOf('🏨') >= 0 || String(it.place || '').indexOf('숙소') >= 0)) c = stayCoord;
+      const p = { kind: 'item', num: i + 1, short: it.place || '', coord: c };
+      pins.push(p); chain.push(p);
+    });
+    if (sp && !last) chain.push(sp);
+    return { pins: pins, chain: chain, items: items };
+  }
+  function shortLabel(v, max) {
+    const s = String(v || '').trim();
+    const n = max || 7;
+    return s.length > n ? s.slice(0, n) + '…' : s;
+  }
+  function drawMap(el, t, day, kind) {
+    const W = el.offsetWidth || (kind === 'kid' ? 300 : 220);
+    const H = el.offsetHeight || (kind === 'kid' ? 250 : 150);
+    const data = dayPins(t, day);
+    const located = data.pins.filter((p) => p.coord);
+    if (!located.length) {
+      el.classList.add('pdf-map-empty');
+      el.innerHTML = '<div class="pdf-map-none"><span>📍</span>위치를 찾은 곳이 없어요</div>';
+      return;
+    }
+    const lats = located.map((p) => p.coord.lat), lngs = located.map((p) => p.coord.lng);
+    const latMax = Math.min(85, Math.max.apply(null, lats)), latMin = Math.max(-85, Math.min.apply(null, lats));
+    const lngMin = Math.min.apply(null, lngs), lngMax = Math.max.apply(null, lngs);
+    const padX = kind === 'kid' ? 34 : 20, padY = kind === 'kid' ? 44 : 26;
+    let z = 16, left = 0, top = 0, tiles = 1;
+    for (; z >= 3; z--) {
+      const a = project(latMax, lngMin, z), b = project(latMin, lngMax, z);
+      const w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
+      if (w <= Math.max(10, W - padX * 2) && h <= Math.max(10, H - padY * 2)) break;
+    }
+    if (z < 3) z = 3;
+    for (; z >= 3; z--) {
+      const a = project(latMax, lngMin, z), b = project(latMin, lngMax, z);
+      const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+      left = cx - W / 2; top = cy - H / 2;
+      const x0 = Math.floor(left / 256), x1 = Math.floor((left + W) / 256);
+      const y0 = Math.floor(top / 256), y1 = Math.floor((top + H) / 256);
+      tiles = (x1 - x0 + 1) * (y1 - y0 + 1);
+      if (tiles <= 12) break;
+    }
+    const maxTile = Math.pow(2, z) - 1;
+    const x0 = Math.max(0, Math.floor(left / 256)), x1 = Math.min(maxTile, Math.floor((left + W) / 256));
+    const y0 = Math.max(0, Math.floor(top / 256)), y1 = Math.min(maxTile, Math.floor((top + H) / 256));
+    let html = '<div class="pdf-tiles">';
+    for (let ty = y0; ty <= y1; ty++) {
+      for (let tx = x0; tx <= x1; tx++) {
+        const src = 'https://tile.openstreetmap.org/' + z + '/' + tx + '/' + ty + '.png';
+        html += '<img class="pdf-tile" src="' + src + '" alt="" draggable="false" style="left:' + (tx * 256 - left).toFixed(1) + 'px;top:' + (ty * 256 - top).toFixed(1) + 'px">';
+      }
+    }
+    html += '</div>';
+    const toXY = (coord) => { const q = project(coord.lat, coord.lng, z); return [q.x - left, q.y - top]; };
+    const pts = data.chain.filter((p) => p.coord).map((p) => toXY(p.coord));
+    let svg = '<svg class="pdf-map-svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">';
+    if (pts.length > 1) {
+      const d = pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+      svg += '<polyline points="' + d + '" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-opacity=".85" stroke-linejoin="round" stroke-linecap="round"/>' +
+        '<polyline points="' + d + '" fill="none" stroke="#C25A3D" stroke-width="3" stroke-dasharray="2 7" stroke-linejoin="round" stroke-linecap="round"/>';
+    }
+    svg += '</svg>';
+    html += svg;
+    // 핀 위치: 같은 자리에 겹치는 핀들은 살짝 둘레로 퍼뜨려 번호가 모두 보이게 한다
+    const usedXY = [];
+    located.forEach((p) => {
+      const base = toXY(p.coord);
+      let xy = [base[0], base[1]], tries = 0;
+      while (tries < 24 && usedXY.some((u) => Math.hypot(u[0] - xy[0], u[1] - xy[1]) < 17)) {
+        const ang = (Math.PI * 2 / 8) * ((tries % 8) + 1);
+        const rad = 15 + Math.floor(tries / 8) * 9;
+        xy = [base[0] + Math.cos(ang) * rad, base[1] + Math.sin(ang) * rad];
+        tries++;
+      }
+      usedXY.push(xy);
+      p._xy = xy;
+    });
+    // 라벨은 서로 겹치거나 지도 밖으로 나가면 생략한다 (번호·목록으로 알 수 있다)
+    const placedRects = [];
+    const fs = kind === 'kid' ? 9 : 8.5;
+    located.forEach((p) => {
+      const xy = p._xy;
+      html += '<div class="pdf-pin ' + (p.kind === 'stay' ? 'stay' : 'item') + '" style="left:' + xy[0].toFixed(1) + 'px;top:' + xy[1].toFixed(1) + 'px">' +
+        '<span class="pdf-pin-dot">' + (p.kind === 'stay' ? '🏨' : esc(String(p.num))) + '</span>';
+      const lb = shortLabel(p.short, kind === 'kid' ? 9 : 7);
+      const w = Math.min(130, lb.length * fs * 0.98 + 10);
+      const rect = [xy[0] - w / 2, xy[1] + 11, xy[0] + w / 2, xy[1] + 24];
+      const inBox = rect[0] >= 2 && rect[2] <= W - 2 && rect[1] >= 0 && rect[3] <= H - 2;
+      const hit = placedRects.some((r) => !(rect[2] < r[0] || rect[0] > r[2] || rect[3] < r[1] || rect[1] > r[3]));
+      if (inBox && !hit) {
+        placedRects.push(rect);
+        html += '<span class="pdf-pin-lb">' + esc(lb) + '</span>';
+      }
+      html += '</div>';
+    });
+    html += '<div class="pdf-map-credit">© OpenStreetMap contributors</div>';
+    el.classList.remove('pdf-map-empty');
+    el.innerHTML = html;
+  }
+  function drawAllMaps(root, t) {
+    root.querySelectorAll('.pdf-map[data-day]').forEach((el) => {
+      drawMap(el, t, el.getAttribute('data-day'), el.getAttribute('data-kind') || 'adult');
+    });
+  }
+
+  /* ---------------------------------------------------------- 공통 조각 */
+  function footerHTML(left, right) {
+    return '<footer class="pdf-foot"><span>' + esc(left) + '</span><span>' + esc(right) + '</span></footer>';
+  }
+  function totalsText(list) {
+    if (!list || !list.length) return '0';
+    return list.map((x) => S.curSym(x.cur) + S.fmtNum(x.total)).join(' · ');
+  }
+  function stayPeriod(st) { return S.stayPeriodLabel ? S.stayPeriodLabel(st) : ''; }
+  function ticketLines(t) {
+    const list = (FT.Tickets && FT.Tickets.sortedTickets) ? FT.Tickets.sortedTickets(t) : ((t.tickets || []).slice());
+    return list;
+  }
+
+  /* ---------------------------------------------------------- 어른용: 첫 장 요약 */
+  function adultSummaryPage(t) {
+    const days = t.days || [];
+    const totals = S.totalsByCur(t);
+    const nPlaces = t.itinerary.filter((it) => !S.isUndecided(it)).length;
+    const costHTML = totals.length
+      ? '<div class="pdf-cost-main">' + totals.map((x) => '<span><b>' + esc(S.curSym(x.cur)) + S.fmtNum(x.total) + '</b></span>').join('') + '</div>' +
+        '<div class="pdf-cost-sub">' + totals.map((x) => esc(S.curName(x.cur)) + ' ' + x.count + '건').join(' · ') + '</div>'
+      : '<div class="pdf-cost-sub">아직 적은 경비가 없어요</div>';
+    const stayHTML = (t.stays || []).length
+      ? (t.stays || []).map((st) => '<div class="pdf-stay"><span class="pdf-stay-ico">🏨</span><div><b>' + esc(st.name) + '</b>' +
+          '<small>' + esc(stayPeriod(st)) + (st.address ? ' · ' + esc(st.address) : '') + '</small></div></div>').join('')
+      : '<div class="pdf-none-sm">등록한 숙소가 없어요</div>';
+    const tks = ticketLines(t);
+    const airHTML = tks.length
+      ? tks.map((tk) => {
+          const k = FT.Tickets ? FT.Tickets.kindOf(tk.kind) : { ico: '🎫', label: '' };
+          const tr = [tk.depTime, tk.from].filter(Boolean).join(' ');
+          const ar = [tk.arrTime, tk.to].filter(Boolean).join(' ');
+          return '<div class="pdf-tk"><span class="pdf-tk-k">' + k.ico + ' ' + esc(k.label) + '</span>' +
+            '<b>' + esc(tk.code || '') + '</b>' +
+            '<small>' + esc([tr, ar].filter(Boolean).join(' → ')) + (tk.booking ? ' · 예약 ' + esc(tk.booking) : '') + '</small></div>';
+        }).join('')
+      : '<div class="pdf-none-sm">등록한 항공·교통이 없어요</div>';
+    const chips = days.map((d, i) => '<div class="pdf-chip"><b>DAY ' + (i + 1) + '</b><span>' + esc(S.dateWithWeek(d)) + '</span>' +
+      (dayLabelOf(t, d) ? '<em>' + esc(dayLabelOf(t, d)) + '</em>' : '') + '</div>').join('');
+    const overview = days.map((d, i) => {
+      const items = dayItemsOf(t, d);
+      const places = items.map((it) => it.place).filter(Boolean);
+      return '<div class="pdf-ov">' +
+        '<div class="pdf-ov-l"><b>DAY ' + (i + 1) + '</b><span>' + esc(S.dateWithWeek(d)) + (dayLabelOf(t, d) ? ' · ' + esc(dayLabelOf(t, d)) : '') + '</span></div>' +
+        '<div class="pdf-ov-r"><b>' + items.length + '곳</b><span>' + esc(places.length ? places.join(' · ') : '이 날 일정이 아직 없어요') + '</span></div>' +
+      '</div>';
+    }).join('');
+    return '<section class="pdf-page pdf-adult-summary">' +
+      '<header class="pdf-cover">' +
+        '<div class="pdf-cover-tag">우리 가족 여행 기록 · 어른용 책자</div>' +
+        '<h1>' + esc(t.title) + '</h1>' +
+        '<div class="pdf-cover-meta">' + esc(S.rangeLabel(t)) + (t.people ? ' · ' + esc(t.people) : '') + '</div>' +
+      '</header>' +
+      '<div class="pdf-sum3">' +
+        '<section class="pdf-sumcard"><h3>💰 총 경비</h3>' + costHTML + '</section>' +
+        '<section class="pdf-sumcard"><h3>🏨 숙소</h3>' + stayHTML + '</section>' +
+        '<section class="pdf-sumcard"><h3>🎫 항공</h3>' + airHTML + '</section>' +
+      '</div>' +
+      '<section class="pdf-journey">' +
+        '<div class="pdf-sec-head"><h2>전체 여정</h2><span>' + days.length + '일 · ' + nPlaces + '곳</span></div>' +
+        '<div class="pdf-chips">' + chips + '</div>' +
+        '<div class="pdf-ov-list">' + overview + '</div>' +
+      '</section>' +
+      footerHTML('우리 가족 여행 기록 · 어른용 책자', '요약 · ' + days.length + '일 · 1 / ' + (days.length + 1)) +
+    '</section>';
+  }
+
+  /* ---------------------------------------------------------- 어른용: 날짜별 1장 */
+  function dayExpenses(t, day) {
+    return S.sortExpenses((t.expenses || []).filter((e) => e.date === day));
+  }
+  function adultDiaryOrShopping(t, day) {
+    const diary = String((t.diaries && t.diaries[day]) || '').trim();
+    if (diary) {
+      return '<h3>🧒 아이의 오늘의 생각</h3><div class="pdf-diary">' + esc(diary) + '</div>';
+    }
+    const list = (t.shopping || []).slice();
+    const bought = list.filter((s) => s.bought), rest = list.filter((s) => !s.bought);
+    let inner = '';
+    if (bought.length) {
+      inner += '<div class="pdf-shop-sub">산 것 ' + bought.length + '개</div>' +
+        bought.slice(0, 5).map((s) => '<div class="pdf-shop-row bought"><span>✅</span><b>' + esc(s.nameKo) + '</b><small>' + esc(s.store || '') + '</small><em>' + esc(S.money(s.cur, s.price || 0)) + '</em></div>').join('');
+    }
+    if (rest.length) {
+      inner += '<div class="pdf-shop-sub">아직 안 산 것 ' + rest.length + '개</div>' +
+        rest.slice(0, 5).map((s) => '<div class="pdf-shop-row"><span>·</span><b>' + esc(s.nameKo) + '</b><small>' + esc(s.store || '') + '</small><em>' + esc(s.price != null ? S.money(s.cur, s.price) : '') + '</em></div>').join('');
+    }
+    if (!inner) inner = '<div class="pdf-none-sm">쇼핑 목록이 비어 있어요</div>';
+    return '<h3>🛍️ 그날 산 쇼핑</h3><div class="pdf-shopping">' + inner + '</div>';
+  }
+  function adultDayPage(t, day, idx, total, days) {
+    const items = dayItemsOf(t, day);
+    const tl = items.length ? items.map((it) =>
+      '<div class="pdf-tl-item">' +
+        '<span class="pdf-tl-time">' + esc(it.time || '시간 미정') + '</span>' +
+        '<span class="pdf-tl-ico" aria-hidden="true">' + esc(placeEmoji(it)) + '</span>' +
+        '<div class="pdf-tl-txt"><b>' + esc(it.place) + '</b>' + (it.memo ? '<small>' + esc(it.memo) + '</small>' : '') + '</div>' +
+      '</div>').join('') : '<div class="pdf-none-sm">이 날은 일정이 아직 없어요</div>';
+    const exp = dayExpenses(t, day);
+    const expTotals = S.totalsByCur(t, exp);
+    const expHTML = exp.length
+      ? exp.map((e) => '<div class="pdf-exp-row"><span class="pdf-exp-ico">' + esc(expEmoji(e)) + '</span>' +
+          '<span class="pdf-exp-txt"><b>' + esc(e.name) + '</b><small>' + esc(e.cat || '') + '</small></span>' +
+          '<em>' + esc(S.money(e.cur, e.amount)) + '</em></div>').join('') +
+        '<div class="pdf-exp-total"><span>합계</span><b>' + esc(totalsText(expTotals)) + '</b></div>'
+      : '<div class="pdf-none-sm">이 날 적은 경비가 없어요</div>';
+    const label = dayLabelOf(t, day);
+    return '<section class="pdf-page pdf-adult-day">' +
+      '<header class="pdf-dayhead">' +
+        '<span class="pdf-daybadge">DAY ' + (idx + 1) + '</span>' +
+        '<div class="pdf-daytitle"><h2>' + esc(S.dateWithWeek(day)) + (label ? ' <em>' + esc(label) + '</em>' : '') + '</h2>' +
+          '<small>' + esc(longKo(day)) + ' · 일정 ' + items.length + '곳</small></div>' +
+      '</header>' +
+      '<div class="pdf-daymain">' +
+        '<div class="pdf-timeline">' + tl + '</div>' +
+        '<div class="pdf-dayphotos">' + polaroidsHTML(collectDayPhotos(t, day)) + '</div>' +
+      '</div>' +
+      '<div class="pdf-cols3">' +
+        '<section class="pdf-cell pdf-cell-exp"><h3>💰 그날의 경비 내역</h3><div class="pdf-exp-list">' + expHTML + '</div></section>' +
+        '<section class="pdf-cell pdf-cell-map"><h3>🗺️ 그날의 동선 지도</h3><div class="pdf-map" data-day="' + esc(day) + '" data-kind="adult"></div></section>' +
+        '<section class="pdf-cell pdf-cell-diary">' + adultDiaryOrShopping(t, day) + '</section>' +
+      '</div>' +
+      footerHTML('우리 가족 여행 기록 · 어른용 책자', 'DAY ' + (idx + 1) + ' / ' + total + ' · ' + S.dateWithWeek(day) + ' · ' + (idx + 2) + ' / ' + (total + 1)) +
+    '</section>';
+  }
+
+  /* ---------------------------------------------------------- 아이용 일기장: 날짜별 1장 */
+  function kidDayPage(t, day, idx, total) {
+    const items = dayItemsOf(t, day);
+    const label = dayLabelOf(t, day);
+    const diary = String((t.diaries && t.diaries[day]) || '').trim();
+    const places = items.length
+      ? items.map((it, i) => '<div class="pdf-place"><span class="pdf-place-num">' + circled(i + 1) + '</span>' +
+          '<span class="pdf-place-ico" aria-hidden="true">' + esc(placeEmoji(it)) + '</span>' +
+          '<span class="pdf-place-txt"><b>' + esc(it.place) + '</b>' + (it.time ? '<small>' + esc(it.time) + '</small>' : '') + '</span></div>').join('')
+      : '<div class="pdf-none-sm">이 날은 간 곳이 아직 없어요</div>';
+    const diaryHTML = diary
+      ? '<div class="pdf-kid-diary-text">' + esc(diary) + '</div>'
+      : '<div class="pdf-kid-diary-empty"><div class="pdf-diary-line"></div><div class="pdf-diary-line"></div><div class="pdf-diary-line"></div><div class="pdf-diary-line"></div><span>오늘의 생각을 아직 적지 않았어요</span></div>';
+    return '<section class="pdf-page pdf-kid-day">' +
+      '<header class="pdf-kid-banner">' +
+        '<div class="pdf-kid-banner-l"><div class="pdf-kid-kicker">🧒 나의 여행 일기</div>' +
+          '<h1>' + esc(t.title) + '</h1>' +
+          '<div class="pdf-kid-meta">' + esc(S.rangeLabel(t)) + (t.people ? ' · ' + esc(t.people) : '') + '</div></div>' +
+        '<div class="pdf-kid-datebadge"><b>DAY ' + (idx + 1) + '</b><span>' + esc(S.dateWithWeek(day)) + '</span>' + (label ? '<em>' + esc(label) + '</em>' : '') + '</div>' +
+      '</header>' +
+      '<section class="pdf-kid-sec pdf-kid-photos"><div class="pdf-sec-head"><h2>📷 대표 사진 4컷</h2><span>오늘의 기억 4컷</span></div>' +
+        polaroidsHTML(collectDayPhotos(t, day)) + '</section>' +
+      '<section class="pdf-kid-sec pdf-kid-places"><div class="pdf-sec-head"><h2>📍 그날 갔던 곳</h2><span>' + items.length + '곳</span></div>' +
+        '<div class="pdf-place-grid">' + places + '</div></section>' +
+      '<div class="pdf-kid-bottom">' +
+        '<section class="pdf-cell pdf-kid-diary"><h3>📝 아이의 오늘의 생각</h3>' + diaryHTML + '</section>' +
+        '<section class="pdf-cell pdf-kid-mapcell"><h3>🗺️ 그날의 일정 경로 지도</h3><div class="pdf-map" data-day="' + esc(day) + '" data-kind="kid"></div></section>' +
+      '</div>' +
+      footerHTML('우리 가족 여행 기록 · 아이용 일기장', 'DAY ' + (idx + 1) + ' / ' + total + ' · ' + S.dateWithWeek(day) + ' · ' + (idx + 1) + ' / ' + total) +
+    '</section>';
+  }
+
+  /* ---------------------------------------------------------- 미리보기 / 인쇄 */
+  let printEl = null;
+  let currentType = null;
+  let bound = false;
+
+  function ensureRoot() {
+    if (printEl && printEl.parentNode) return printEl;
+    printEl = document.getElementById('printRoot');
+    if (!printEl) {
+      printEl = document.createElement('div');
+      printEl.id = 'printRoot';
+      printEl.className = 'pdf-root';
+      document.body.appendChild(printEl);
+    }
+    printEl.hidden = true;
+    return printEl;
+  }
+  function fitZoom() {
+    if (!printEl) return;
+    const z = Math.min(1, Math.max(0.28, (window.innerWidth - 10) / 794));
+    printEl.style.setProperty('--pdf-zoom', z.toFixed(4));
+  }
+  function waitImages(root) {
+    const imgs = Array.from(root.querySelectorAll('img'));
+    const loaded = Promise.all(imgs.map((im) => (im.complete ? Promise.resolve() : new Promise((res) => {
+      im.addEventListener('load', res, { once: true });
+      im.addEventListener('error', res, { once: true });
+    }))));
+    return Promise.race([loaded, new Promise((res) => setTimeout(res, 6000))]);
+  }
+  function close() {
+    if (printEl) printEl.hidden = true;
+    document.body.classList.remove('pdf-open');
+    currentType = null;
+  }
+  function bindOnce() {
+    if (bound) return;
+    bound = true;
+    document.addEventListener('click', (e) => {
+      if (!printEl || printEl.hidden) return;
+      const t = e.target;
+      if (t.closest && t.closest('#pdfCloseBtn')) { close(); return; }
+      if (t.closest && t.closest('#pdfPrintBtn')) {
+        const root = printEl, trip = S.currentTrip();
+        (async () => {
+          await waitImages(root);
+          try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (err) { /* ignore */ }
+          try { window.print(); } catch (err) { /* ignore */ }
+        })();
+      }
+    }, true);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && printEl && !printEl.hidden) { close(); e.preventDefault(); }
+    });
+    window.addEventListener('resize', () => { if (printEl && !printEl.hidden) fitZoom(); });
+  }
+
+  function buildPages(t, type) {
+    const days = t.days || [];
+    if (type === 'kid') return days.map((d, i) => kidDayPage(t, d, i, days.length)).join('');
+    return adultSummaryPage(t) + days.map((d, i) => adultDayPage(t, d, i, days.length, days)).join('');
+  }
+
+  function openPreview(type) {
+    const t = S.currentTrip();
+    if (!t) { FT.UI.toast('여행을 먼저 만들어 주세요'); return; }
+    const kind = type === 'kid' ? 'kid' : 'adult';
+    const root = ensureRoot();
+    bindOnce();
+    root.hidden = false;
+    root.setAttribute('data-type', kind);
+    root.innerHTML =
+      '<div class="pdf-toolbar">' +
+        '<div class="pdf-tb-txt"><b>🖨️ ' + (kind === 'kid' ? '아이용 일기장' : '어른용 책자') + '</b>' +
+          '<span>' + esc(t.title) + ' · A4 하얀 바탕 · 인쇄 창에서 "PDF로 저장"을 고르세요</span></div>' +
+        '<div class="pdf-tb-btns"><button class="pdf-print-btn" type="button" id="pdfPrintBtn">🖨️ 인쇄 · PDF 저장</button>' +
+          '<button class="pdf-close-btn" type="button" id="pdfCloseBtn">닫기</button></div>' +
+      '</div>' +
+      '<div class="pdf-pages">' + buildPages(t, kind) + '</div>';
+    document.body.classList.add('pdf-open');
+    currentType = kind;
+    drawAllMaps(root, t);
+    fitZoom();
+    root.scrollTop = 0;
+    try { window.scrollTo(0, 0); } catch (e) { /* ignore */ }
+    return root;
+  }
+
+  function openChoice() {
+    const t = S.currentTrip();
+    if (!t) { FT.UI.toast('여행을 먼저 만들어 주세요'); return; }
+    const sh = FT.UI.openSheet({
+      kicker: '🖨️ PDF 만들기 · A4 하얀 바탕',
+      title: '어떤 책자로 만들까요?',
+      body: '<p class="pdf-choice-lead">' + esc(t.title) + ' · ' + esc(S.rangeLabel(t)) + '</p>' +
+        '<div class="pdf-choice">' +
+          '<button class="pdf-opt" type="button" data-pdf="adult">' +
+            '<span class="pdf-opt-ico">📘</span>' +
+            '<span class="pdf-opt-txt"><b>어른용 책자</b><small>첫 장 요약(총 경비 · 숙소 · 항공 · 전체 여정 날짜 칩) + 날짜별 1장 — DAY N 타임라인 &amp; 사진 4컷 · 💰 그날의 경비 내역 · 🗺️ 그날의 동선 지도 · 🧒 아이의 오늘의 생각(없으면 🛍️ 그날 산 쇼핑)</small></span>' +
+            '<span class="pdf-opt-go" aria-hidden="true">›</span>' +
+          '</button>' +
+          '<button class="pdf-opt" type="button" data-pdf="kid">' +
+            '<span class="pdf-opt-ico">🧒</span>' +
+            '<span class="pdf-opt-txt"><b>아이용 일기장</b><small>날짜별 1장 — 제목 배너 · 대표 사진 4컷(폴라로이드) · 그날 갔던 곳 ①~④ · 아이의 오늘의 생각 · 🗺️ 그날의 일정 경로 지도</small></span>' +
+            '<span class="pdf-opt-go" aria-hidden="true">›</span>' +
+          '</button>' +
+        '</div>' +
+        '<div class="note-box">🖨️ 인쇄 / PDF 저장은 브라우저의 <b>window.print()</b>로 해요 · 외부 유료 API 0 · 가족 사진은 이 기기 안에서만 인쇄 뷰에 들어가고 어디에도 보내지 않아요.<br>용돈 · 추억 지도는 빠지고, 지도는 알록달록한 <b>OpenStreetMap + 번호 핀(①→②→③→④)</b> 그대로예요.</div>'
+    });
+    sh.body.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pdf]');
+      if (!b) return;
+      const type = b.getAttribute('data-pdf');
+      sh.close();
+      openPreview(type);
+    });
+  }
+
+  FT.PDF = {
+    openChoice: openChoice, openPreview: openPreview, close: close,
+    buildPages: buildPages, drawAllMaps: drawAllMaps, dayPins: dayPins,
+    collectDayPhotos: collectDayPhotos, isOpen: function () { return !!(printEl && !printEl.hidden); },
+    currentType: function () { return currentType; }
+  };
+})(window.FT = window.FT || {});

@@ -171,6 +171,11 @@
           lat: 35.640762, lng: 139.757236, geoLabel: '도쿄도 미나토구 카이간 3-3-18' }
       ],
       itineraryOrder: {},
+      // v1.2.3 — 🎫 항공·교통 예시 (가는 편 · 오는 편 + 모바일 체크인 링크)
+      tickets: [
+        { id: 'tk-demo-1', kind: 'out', cat: '항공', code: 'KE703', depTime: '08:45', arrTime: '11:05', from: '인천공항 T2', to: '나리타공항 T2', booking: 'AB12CD', checkinUrl: 'https://www.koreanair.com/', memo: '7:30까지 공항 도착 · 창가 좌석 3A', updatedAt: Date.UTC(2027, 0, 1) },
+        { id: 'tk-demo-2', kind: 'back', cat: '항공', code: 'KE704', depTime: '13:00', arrTime: '15:35', from: '나리타공항 T2', to: '인천공항 T2', booking: 'AB12CD', checkinUrl: 'https://www.koreanair.com/', memo: '출발 2시간 전까지 공항', updatedAt: Date.UTC(2027, 0, 1) }
+      ],
       expenses: expenses, expenseCats: ['식비', '교통', '숙소', '입장료'], rates: [],
       packing: packing, packingCats: ['아이 옷', '어른', '세면/약'],
       shopping: shopping, stores: ['돈키호테', '포켓몬센터', '디즈니스토어'],

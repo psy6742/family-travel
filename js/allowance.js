@@ -59,6 +59,97 @@
   }
   function curCode(t) { return t && t.kind === 'domestic' ? 'KRW' : detectCurrency(t); }
 
+  /* v1.2.3 — 어른 모드(폰)에서는 용돈 모달도 보통 경비 입력 모달(.field/.input)처럼 컴팩트한 폰 폼을 쓴다.
+     아이 모드(패드)는 v1.2.1 의 큰 .alw-modal 폼 그대로다. */
+  function isAdultMode() {
+    return !!(typeof document !== 'undefined' && document.body && document.body.getAttribute('data-mode') === 'adult');
+  }
+
+  /* v1.2.3 — 💱 환율 계산기: 내가 적은 환전 기록 기준 가중(평균) 환율
+     여러 번 환전했다면 받은 외화로 가중평균 = 바꾼 원화 합계 ÷ 받은 외화 합계 */
+  function fxRateInfo(t) {
+    if (!t) return null;
+    if (t.kind === 'domestic') return { domestic: true, ok: false };
+    const cur = curCode(t);
+    const a = S.ensureAllowance(t);
+    const list = (a.exchanges || []).filter((e) => Number(e.foreign) > 0 && Number(e.krw) > 0 && (!e.cur || e.cur === cur));
+    const foreign = list.reduce((x, e) => x + (Number(e.foreign) || 0), 0);
+    const krw = list.reduce((x, e) => x + (Number(e.krw) || 0), 0);
+    if (!list.length || foreign <= 0 || krw <= 0) return { domestic: false, ok: false, cur: cur, sym: curSymOf(cur), unit: curShort(cur), count: 0 };
+    return {
+      domestic: false, ok: true, cur: cur, sym: curSymOf(cur), unit: curShort(cur),
+      count: list.length, foreign: foreign, krw: krw, rate: krw / foreign
+    };
+  }
+  function fxRateText(rate) {
+    const n = Number(rate) || 0;
+    return (Math.round(n * 1000) / 1000).toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
+  }
+  function fxKrwOf(info, amount) {
+    const v = Number(amount);
+    if (!info || !info.ok || !(v > 0)) return 0;
+    return Math.round(v * info.rate);
+  }
+  function openFxCalculator() {
+    const t = S.currentTrip();
+    if (!t) return;
+    const info = fxRateInfo(t);
+    let body;
+    if (!info || !info.ok) {
+      const msg = info && info.domestic
+        ? '<b>국내 여행은 원화(₩)로만 써요</b><span class="alw-mnote-sub">해외 여행에서 현지 금액을 우리 돈으로 계산할 수 있어요.</span>'
+        : '<b>환전 기록이 아직 없어요</b><span class="alw-mnote-sub">경비 → 💰 아이의 <b>환전 추가</b>에서 환전 기록을 먼저 넣어 두면, 그 환율로 바로 계산해 드려요.</span>';
+      body = '<div class="alw-mnote fx-empty"><span class="pig">💱</span><div>' + msg + '</div></div>' +
+        '<div class="sheet-foot split"><button class="btn soft" type="button" id="fxClose">닫기</button></div>';
+    } else {
+      body = '<div class="fx-info">' +
+          '<div class="fx-info-top"><span class="fx-lb">내 환전 기록 기준 ' + (info.count > 1 ? '가중평균 환율' : '평균 환율') + '</span>' +
+          '<div class="fx-rate"><b>' + esc(fxRateText(info.rate)) + '</b>원/' + esc(info.unit) + '</div></div>' +
+          '<div class="fx-sub">환전 ' + info.count + '건 · ₩' + fmt(info.krw) + ' → ' + esc(info.sym) + fmt(info.foreign) +
+            (info.count > 1 ? ' (받은 외화로 가중평균)' : '') + '</div>' +
+        '</div>' +
+        '<label class="field"><span>현지 금액 (' + esc(info.sym) + ' ' + esc(info.unit) + ')</span>' +
+          '<div class="fx-inputrow"><span class="fx-sym">' + esc(info.sym) + '</span>' +
+          '<input class="input fx-amount" id="fxAmount" inputmode="decimal" autocomplete="off" placeholder="예: 1,000" aria-label="현지 금액"></div></label>' +
+        '<div class="fx-result" id="fxResult" aria-live="polite">' +
+          '<div class="fx-res-lb">우리 돈(₩)</div>' +
+          '<div class="fx-res-val" id="fxResVal">₩0</div>' +
+          '<div class="fx-res-sub" id="fxResSub">현지 금액을 넣으면 바로 계산돼요</div>' +
+        '</div>' +
+        '<div class="sheet-foot split"><button class="btn soft" type="button" id="fxReset">지우기</button><button class="btn primary" type="button" id="fxClose">닫기</button></div>';
+    }
+    const sh = FT.UI.openSheet({
+      kicker: '💱 환율 계산기',
+      title: '현지 금액 → 우리 돈',
+      body: body
+    });
+    const $ = (q) => sh.sheet.querySelector(q);
+    if ($('#fxClose')) $('#fxClose').addEventListener('click', () => sh.close());
+    if (info && info.ok) {
+      const inp = $('#fxAmount');
+      const resVal = $('#fxResVal'), resSub = $('#fxResSub'), box = $('#fxResult');
+      function update() {
+        const raw = String(inp.value || '').replace(/[^0-9.]/g, '');
+        const amt = raw ? Number(raw) : 0;
+        if (amt > 0) {
+          const krw = fxKrwOf(info, amt);
+          resVal.textContent = '₩' + fmt(krw);
+          resSub.textContent = fmt(amt) + ' ' + info.sym + ' × ' + fxRateText(info.rate) + '원/' + info.unit + ' = ₩' + fmt(krw);
+          box.classList.add('has');
+        } else {
+          resVal.textContent = '₩0';
+          resSub.textContent = '현지 금액을 넣으면 바로 계산돼요';
+          box.classList.remove('has');
+        }
+      }
+      inp.addEventListener('input', update);
+      const rb = $('#fxReset');
+      if (rb) rb.addEventListener('click', () => { inp.value = ''; update(); try { inp.focus(); } catch (e) { /* ignore */ } });
+      update();
+    }
+    return sh;
+  }
+
   function totals(t) {
     const a = S.ensureAllowance(t);
     const spend = a.spends.reduce((x, s) => x + (Number(s.amount) || 0), 0);
@@ -408,9 +499,29 @@
     const editing = !!ex;
     const defDate = defaultDate(t);
     const base = ex || { date: defDate, place: '', krw: '', rate: '', foreign: '' };
+    const adult = isAdultMode();
+    const footHTML = adult
+      ? (editing
+          ? '<div class="sheet-foot split edit-foot"><button class="btn danger" type="button" id="alwDel">삭제</button><button class="btn primary" type="button" id="alwSave">저장</button></div>'
+          : '<div class="sheet-foot split"><button class="btn soft" type="button" id="alwMore">계속 추가</button><button class="btn primary" type="button" id="alwSave">추가하고 닫기</button></div>')
+      : (editing
+          ? '<div class="alw-mfoot"><button class="alw-mbtn danger" type="button" id="alwDel">삭제</button><button class="alw-mbtn primary" type="button" id="alwSave">저장</button></div>'
+          : '<div class="alw-mfoot"><button class="alw-mbtn soft" type="button" id="alwMore">계속 추가</button><button class="alw-mbtn primary" type="button" id="alwSave">추가하고 닫기</button></div>');
 
-    const body =
-      '<div class="alw-mnote">' +
+    const body = adult
+      ? /* v1.2.3 — 폰 어른 모드: 보통 경비 입력 모달(.field/.input)과 같은 컴팩트 폼 (큰 글씨·칸 넘침 없음) */
+        '<div class="row2">' +
+          '<label class="field"><span>📅 언제 환전했나요</span><input class="input" id="alwExDate" type="date" value="' + esc(base.date) + '" aria-label="환전한 날짜"></label>' +
+          '<label class="field"><span>🏦 어디서 환전했나요</span><input class="input" id="alwExPlace" maxlength="30" value="' + esc(base.place) + '" placeholder="예: 인천공항 환전소" aria-label="환전한 곳" autocomplete="off"></label>' +
+        '</div>' +
+        '<div class="row2">' +
+          '<label class="field"><span>원화 (₩)</span><input class="input" id="alwExKrw" inputmode="numeric" value="' + (editing ? fmt(ex.krw) : '') + '" placeholder="예: 50,000" aria-label="원화"></label>' +
+          '<label class="field"><span>환율 (' + esc(rateUnit) + ')</span><input class="input" id="alwExRate" inputmode="decimal" value="' + (editing ? esc(ex.rate) : '') + '" placeholder="예: 9.25" aria-label="환율 얼마"></label>' +
+        '</div>' +
+        '<label class="field"><span>최종 외화 (' + esc(sym) + ' ' + esc(unit) + ')</span><input class="input" id="alwExYen" inputmode="numeric" value="' + (editing ? fmt(ex.foreign) : '') + '" placeholder="예: 5,300" aria-label="최종 외화 얼마"></label>' +
+        '<div class="note-box">✍️ <b>세 칸을 모두 직접 적어요</b> · 수수료 때문에 앱이 대신 계산해서 채우지 않아요.</div>' +
+        footHTML
+      : '<div class="alw-mnote">' +
         '<span class="pig">' + PIGGY + '</span>' +
         '<div><b>수수료 때문에 자동으로 계산하지 않고 직접 적어요</b>' +
           '<span class="alw-mnote-sub">환전소에서 실제로 받은 금액을 그대로 세 칸에 적어 주세요.</span></div>' +
@@ -439,16 +550,15 @@
         '</label>' +
       '</div>' +
       '<div class="alw-mhint">✍️ <b>세 칸을 모두 직접 적어요</b> · 앱이 대신 계산해서 채우지 않아요</div>' +
-      (editing
-        ? '<div class="alw-mfoot"><button class="alw-mbtn danger" type="button" id="alwDel">삭제</button><button class="alw-mbtn primary" type="button" id="alwSave">저장</button></div>'
-        : '<div class="alw-mfoot"><button class="alw-mbtn soft" type="button" id="alwMore">계속 추가</button><button class="alw-mbtn primary" type="button" id="alwSave">추가하고 닫기</button></div>');
+      footHTML;
 
     const sh = FT.UI.openSheet({
-      kicker: '💰 용돈 · 환전 기록',
+      kicker: (adult ? '💰 아이 · ' : '💰 용돈 · ') + '환전 기록',
       title: editing ? '환전 기록 고치기' : '환전 기록 추가',
       body: body
     });
-    sh.sheet.classList.add('alw-modal');
+    if (!adult) sh.sheet.classList.add('alw-modal');
+    else sh.sheet.classList.add('alw-adult-form');
     const $ = (q) => sh.sheet.querySelector(q);
 
     function save(closeAfter) {
@@ -499,9 +609,23 @@
     const editing = !!rc;
     const defDate = defaultDate(t);
     const base = rc || { date: defDate, place: '', amount: '' };
-
-    const body =
-      '<div class="alw-mnote">' +
+    const adult = isAdultMode();
+    const footHTML = adult
+      ? (editing
+          ? '<div class="sheet-foot split edit-foot"><button class="btn danger" type="button" id="alwDel">삭제</button><button class="btn primary" type="button" id="alwSave">저장</button></div>'
+          : '<div class="sheet-foot split"><button class="btn soft" type="button" id="alwMore">계속 추가</button><button class="btn primary" type="button" id="alwSave">추가하고 닫기</button></div>')
+      : (editing
+          ? '<div class="alw-mfoot"><button class="alw-mbtn danger" type="button" id="alwDel">삭제</button><button class="alw-mbtn primary" type="button" id="alwSave">저장</button></div>'
+          : '<div class="alw-mfoot"><button class="alw-mbtn soft" type="button" id="alwMore">계속 추가</button><button class="alw-mbtn primary" type="button" id="alwSave">추가하고 닫기</button></div>');
+    const body = adult
+      ? '<div class="row2">' +
+          '<label class="field"><span>📅 언제 받았나요</span><input class="input" id="alwRcDate" type="date" value="' + esc(base.date) + '" aria-label="받은 날짜"></label>' +
+          '<label class="field"><span>🎁 누가 · 어디서 받았나요</span><input class="input" id="alwRcPlace" maxlength="30" value="' + esc(base.place) + '" placeholder="예: 할머니 · 엄마 지갑" aria-label="받은 곳" autocomplete="off"></label>' +
+        '</div>' +
+        '<label class="field"><span>원화 (₩)</span><input class="input" id="alwRcAmt" inputmode="numeric" value="' + (editing ? fmt(rc.amount) : '') + '" placeholder="예: 10,000" aria-label="받은 원화"></label>' +
+        '<div class="note-box">국내 여행은 원화(₩)로만 적어요 · 받은 금액을 그대로 적어 주세요.</div>' +
+        footHTML
+      : '<div class="alw-mnote">' +
         '<span class="pig">' + PIGGY + '</span>' +
         '<div><b>받은 용돈은 원화로 직접 적어요</b>' +
           '<span class="alw-mnote-sub">국내 여행은 원화(₩)로만 적어요 · 받은 금액을 그대로 적어 주세요.</span></div>' +
@@ -519,16 +643,15 @@
           '<span class="alw-mcard-sub">받은 용돈</span>' +
         '</label>' +
       '</div>' +
-      (editing
-        ? '<div class="alw-mfoot"><button class="alw-mbtn danger" type="button" id="alwDel">삭제</button><button class="alw-mbtn primary" type="button" id="alwSave">저장</button></div>'
-        : '<div class="alw-mfoot"><button class="alw-mbtn soft" type="button" id="alwMore">계속 추가</button><button class="alw-mbtn primary" type="button" id="alwSave">추가하고 닫기</button></div>');
+      footHTML;
 
     const sh = FT.UI.openSheet({
-      kicker: '💰 용돈 · 받은 돈',
+      kicker: (adult ? '💰 아이 · ' : '💰 용돈 · ') + '받은 돈',
       title: editing ? '받은 돈 고치기' : '받은 돈 추가',
       body: body
     });
-    sh.sheet.classList.add('alw-modal');
+    if (!adult) sh.sheet.classList.add('alw-modal');
+    else sh.sheet.classList.add('alw-adult-form');
     const $ = (q) => sh.sheet.querySelector(q);
 
     function save(closeAfter) {
@@ -576,9 +699,26 @@
     const editing = !!sp;
     const defDate = defaultDate(t);
     const base = sp || { date: defDate, place: '', item: '', amount: '' };
+    const adult = isAdultMode();
+    const footHTML = adult
+      ? (editing
+          ? '<div class="sheet-foot split edit-foot"><button class="btn danger" type="button" id="alwDel">삭제</button><button class="btn primary" type="button" id="alwSave">저장</button></div>'
+          : '<div class="sheet-foot split"><button class="btn soft" type="button" id="alwMore">계속 추가</button><button class="btn primary" type="button" id="alwSave">추가하고 닫기</button></div>')
+      : (editing
+          ? '<div class="alw-mfoot"><button class="alw-mbtn danger" type="button" id="alwDel">삭제</button><button class="alw-mbtn primary" type="button" id="alwSave">저장</button></div>'
+          : '<div class="alw-mfoot"><button class="alw-mbtn soft" type="button" id="alwMore">계속 추가</button><button class="alw-mbtn primary" type="button" id="alwSave">추가하고 닫기</button></div>');
 
-    const body =
-      '<div class="alw-mrow">' +
+    const body = adult
+      ? /* v1.2.3 — 폰 어른 모드: 보통 경비 추가 모달(.field/.input · row2 · [삭제][저장]/[계속 추가][추가하고 닫기])와 같은 형태 */
+        '<div class="row2">' +
+          '<label class="field"><span>날짜</span><input class="input" id="alwSpDate" type="date" value="' + esc(base.date) + '" aria-label="쓴 날짜"></label>' +
+          '<label class="field"><span>어디서 샀나요</span><input class="input" id="alwSpPlace" maxlength="30" value="' + esc(base.place) + '" placeholder="예: 포켓몬센터 도쿄역" aria-label="어디서 샀나요" autocomplete="off"></label>' +
+        '</div>' +
+        '<label class="field"><span>무엇을 샀나요?</span><input class="input" id="alwSpItem" maxlength="40" value="' + esc(base.item) + '" placeholder="예: 피카츄 키링" aria-label="무엇을 샀나요" autocomplete="off"></label>' +
+        '<label class="field"><span>얼마 (' + esc(sym) + ' ' + esc(unit) + ')</span><input class="input" id="alwSpAmt" inputmode="numeric" value="' + (editing ? fmt(sp.amount) : '') + '" placeholder="예: 1,320" aria-label="얼마"></label>' +
+        '<div class="note-box">' + (dom ? '원화(₩)로 직접 적어요.' : '실제로 낸 금액 그대로 적어요.') + '</div>' +
+        footHTML
+      : '<div class="alw-mrow">' +
         '<label class="alw-mf"><span class="alw-mf-lb">📅 언제 샀나요</span>' +
           '<input class="alw-min" id="alwSpDate" type="date" value="' + esc(base.date) + '" aria-label="쓴 날짜"></label>' +
         '<label class="alw-mf"><span class="alw-mf-lb">🏪 어디서 샀나요</span>' +
@@ -593,16 +733,15 @@
           '<span class="alw-mcard-sub">' + (dom ? '원화로 직접 적어요' : '실제로 낸 금액 그대로') + '</span>' +
         '</label>' +
       '</div>' +
-      (editing
-        ? '<div class="alw-mfoot"><button class="alw-mbtn danger" type="button" id="alwDel">삭제</button><button class="alw-mbtn primary" type="button" id="alwSave">저장</button></div>'
-        : '<div class="alw-mfoot"><button class="alw-mbtn soft" type="button" id="alwMore">계속 추가</button><button class="alw-mbtn primary" type="button" id="alwSave">추가하고 닫기</button></div>');
+      footHTML;
 
     const sh = FT.UI.openSheet({
-      kicker: '💰 용돈 · 쓴 돈 기록',
+      kicker: (adult ? '💰 아이 · ' : '💰 용돈 · ') + '쓴 돈 기록',
       title: editing ? '쓴 돈 고치기' : '쓴 돈 추가',
       body: body
     });
-    sh.sheet.classList.add('alw-modal');
+    if (!adult) sh.sheet.classList.add('alw-modal');
+    else sh.sheet.classList.add('alw-adult-form');
     const $ = (q) => sh.sheet.querySelector(q);
 
     function save(closeAfter) {
@@ -649,7 +788,9 @@
     'allow-spend-add': function () { openSpendForm(null); },
     'allow-spend-edit': function (el) { openSpendForm(el.getAttribute('data-id')); },
     // v1.2.2 — 어른 모드 환전 기록(국내: 받은 돈 기록) 접힌 줄 펼치기/접기
-    'allow-toggle-x': function () { adultXOpen = !adultXOpen; FT.App.render(); }
+    'allow-toggle-x': function () { adultXOpen = !adultXOpen; FT.App.render(); },
+    // v1.2.3 — 💱 환율 계산기 (내 환전 기록 기준 가중/평균 환율)
+    'open-fx-calc': function () { openFxCalculator(); }
   });
 
   // 통화 바꾸기 (해외 여행만 · 국내는 원화 고정)
@@ -667,6 +808,8 @@
     heroHTML: heroHTML, exchangeCardHTML: exchangeCardHTML, receiveCardHTML: receiveCardHTML, spendCardHTML: spendCardHTML,
     openExchangeForm: openExchangeForm, openReceiveForm: openReceiveForm, openSpendForm: openSpendForm,
     curCode: curCode, detectCurrency: detectCurrency, totals: totals, spendEmoji: spendEmoji,
+    // v1.2.3 — 💱 환율 계산기
+    openFxCalculator: openFxCalculator, fxRateInfo: fxRateInfo, fxKrwOf: fxKrwOf, fxRateText: fxRateText,
     FOREIGN_CURS: FOREIGN_CURS
   };
 })(window.FT = window.FT || {});

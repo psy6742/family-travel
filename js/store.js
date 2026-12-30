@@ -260,6 +260,21 @@
       geoLabel: String(s.geoLabel || '').trim(),
       updatedAt: Number(s.updatedAt) || 0
     })).filter((s) => s.name) : [];
+    // v1.2.3 — 🎫 항공·교통 (가는 편 · 오는 편 · 경유·이동) — id 별 자동 합치기·드라이브 백업에 그대로 포함
+    t.tickets = Array.isArray(t.tickets) ? t.tickets.filter((x) => x && typeof x === 'object').map((x) => ({
+      id: x.id || uid('tk'),
+      kind: (x.kind === 'back' || x.kind === 'via') ? x.kind : 'out',
+      cat: String(x.cat || '항공').trim() || '항공',
+      code: String(x.code || '').trim(),
+      depTime: String(x.depTime || '').trim(),
+      arrTime: String(x.arrTime || '').trim(),
+      from: String(x.from || '').trim(),
+      to: String(x.to || '').trim(),
+      booking: String(x.booking || '').trim(),
+      checkinUrl: String(x.checkinUrl || '').trim(),
+      memo: String(x.memo || '').trim(),
+      updatedAt: Number(x.updatedAt) || 0
+    })) : [];
     t.photos = t.photos || {}; 
     // v1.1.9 — 동시 수정 병합용: 삭제 표시(tombstone) + 메모·날짜이름·일차별 시각 (없던 예전 데이터는 빈 객체로)
     t.deleted = (t.deleted && typeof t.deleted === 'object' && !Array.isArray(t.deleted)) ? t.deleted : {};
@@ -280,7 +295,7 @@
     t.visits.countries = Array.isArray(t.visits.countries) ? t.visits.countries : [];
     t.visits.regions = Array.isArray(t.visits.regions) ? t.visits.regions : [];
     t.customRegions = Array.isArray(t.customRegions) ? t.customRegions : [];
-    ['itinerary', 'stays', 'expenses', 'rates', 'packing', 'shopping', 'customRegions'].forEach((k) => {
+    ['itinerary', 'stays', 'tickets', 'expenses', 'rates', 'packing', 'shopping', 'customRegions'].forEach((k) => {
       (t[k] || []).forEach((x) => { if (x && typeof x === 'object') x.updatedAt = Number(x.updatedAt) || 0; });
     });
     Object.values(t.photos || {}).forEach((p) => { if (p && typeof p === 'object') p.updatedAt = Number(p.updatedAt) || Number(p.createdAt) || 0; });
@@ -429,6 +444,8 @@
     out.deleted = tombA;
     out.itinerary = mergeById(a.itinerary, b.itinerary, a.deleted, b.deleted, au, bu);
     out.stays = mergeById(a.stays, b.stays, a.deleted, b.deleted, au, bu);
+    // v1.2.3 — 🎫 항공·교통도 항목 id 별로 합친다 (추가·수정 보존 · 삭제 tombstone · 같은 id 는 늦은 updatedAt)
+    out.tickets = mergeById(a.tickets, b.tickets, a.deleted, b.deleted, au, bu);
     out.expenses = mergeById(a.expenses, b.expenses, a.deleted, b.deleted, au, bu);
     out.rates = mergeById(a.rates, b.rates, a.deleted, b.deleted, au, bu);
     // v1.2.1 — 💰 아이 용돈 항목도 id 별로 합친다 (추가·수정 보존 · 삭제 tombstone · 같은 id 는 늦은 updatedAt)
@@ -842,6 +859,52 @@
     markTomb(trip, id);
     trip.updatedAt = Date.now();
     save('stay');
+    return removed;
+  }
+  /* ---------------------------------------------------------- v1.2.3 🎫 항공·교통 */
+  function addTicket(trip, d) {
+    if (!trip) return null;
+    const it = {
+      id: uid('tk'),
+      kind: (d && (d.kind === 'back' || d.kind === 'via')) ? d.kind : 'out',
+      cat: String((d && d.cat) || '항공').trim() || '항공',
+      code: String((d && d.code) || '').trim(),
+      depTime: String((d && d.depTime) || '').trim(),
+      arrTime: String((d && d.arrTime) || '').trim(),
+      from: String((d && d.from) || '').trim(),
+      to: String((d && d.to) || '').trim(),
+      booking: String((d && d.booking) || '').trim(),
+      checkinUrl: String((d && d.checkinUrl) || '').trim(),
+      memo: String((d && d.memo) || '').trim(),
+      updatedAt: Date.now()
+    };
+    trip.tickets = Array.isArray(trip.tickets) ? trip.tickets : [];
+    trip.tickets.push(it);
+    trip.updatedAt = Date.now();
+    save('ticket');
+    return it;
+  }
+  function updateTicket(trip, id, patch) {
+    const it = (trip && trip.tickets || []).find((x) => x.id === id);
+    if (!it) return null;
+    Object.assign(it, patch || {});
+    ['cat', 'code', 'depTime', 'arrTime', 'from', 'to', 'booking', 'checkinUrl', 'memo'].forEach((k) => {
+      if (patch && patch[k] != null) it[k] = String(patch[k]).trim();
+    });
+    if (patch && patch.kind != null) it.kind = (patch.kind === 'back' || patch.kind === 'via') ? patch.kind : 'out';
+    if (patch && patch.cat != null && !it.cat) it.cat = '항공';
+    it.updatedAt = Date.now();
+    trip.updatedAt = Date.now();
+    save('ticket');
+    return it;
+  }
+  function deleteTicket(trip, id) {
+    const i = (trip && trip.tickets || []).findIndex((x) => x.id === id);
+    if (i < 0) return null;
+    const [removed] = trip.tickets.splice(i, 1);
+    markTomb(trip, id);
+    trip.updatedAt = Date.now();
+    save('ticket');
     return removed;
   }
   /* v1.1.7 — 🗺️ 일정 지도 좌표 저장 (saveQuiet: 지도 화면을 유지한 채 기록만 보관) */
@@ -1468,6 +1531,8 @@
     reorderItinerary: reorderItinerary, swapDays: swapDays,
     staysOnDate: staysOnDate, stayForDate: stayForDate, stayMapLink: stayMapLink, stayPeriodLabel: stayPeriodLabel,
     addStay: addStay, updateStay: updateStay, deleteStay: deleteStay,
+    // v1.2.3 — 🎫 항공·교통
+    addTicket: addTicket, updateTicket: updateTicket, deleteTicket: deleteTicket,
     mapLinkFor: mapLinkFor, mapsSearchLink: mapsSearchLink, setItemGeo: setItemGeo, setStayGeo: setStayGeo,
     dayLabel: dayLabel, setDayLabel: setDayLabel,
     addExpense: addExpense, updateExpense: updateExpense, deleteExpense: deleteExpense,

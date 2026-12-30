@@ -1615,3 +1615,295 @@ button.ps-geohint{appearance:none;-webkit-appearance:none;font-family:inherit;cu
 .alw-xtoggle.open .xchev{transform:rotate(180deg)}
 .alw-xlist{margin-top:6px}
 .alw-xempty{padding:14px 12px;text-align:center;font-size:12px;color:var(--muted)}
+
+/* ============================================================
+   v1.2.3 — 폰(어른) 모드 상단 컴팩트 + 세로 리듬 6px 통일
+   · 헤더 42 · 여행 배너 · 4탭 · 날짜 줄 → 상단(0→날짜 줄 끝) 237.47 → ~196px
+   · 헤더 / 여행 배너 / 4탭 / 날짜 줄 / 빠른 바 / 날짜 머리 / 숙소 바 / 일정 카드 사이 모두 6px
+   ============================================================ */
+body[data-mode="adult"] .shell{padding-top:6px}
+body[data-mode="adult"] .ph-head{height:42px}
+body[data-mode="adult"] .ph-head .logo{width:32px;height:32px;border-radius:11px}
+body[data-mode="adult"] .ph-head .brand{gap:8px}
+body[data-mode="adult"] .ph-head .brand-t{font-size:16px;line-height:1.15}
+body[data-mode="adult"] .ph-head .brand-s{font-size:9.5px;line-height:1.25;margin-top:0}
+body[data-mode="adult"] .ph-head .mode-chip{height:26px;padding:0 9px;gap:4px;font-size:10.5px}
+body[data-mode="adult"] .ph-head .head-tools{gap:5px}
+body[data-mode="adult"] .ph-head .icon-btn{width:30px;height:30px;border-radius:10px;font-size:14px}
+body[data-mode="adult"] .demo-banner{margin-top:6px}
+body[data-mode="adult"] .trip{margin-top:6px;padding:7px 10px;gap:8px;border-radius:15px}
+body[data-mode="adult"] .trip-ico{width:28px;height:28px;border-radius:9px;font-size:15px}
+body[data-mode="adult"] .trip-txt b{font-size:15.5px;line-height:1.2}
+body[data-mode="adult"] .trip-txt small{font-size:10.5px;line-height:1.25;margin-top:0}
+body[data-mode="adult"] .trip-chev{width:21px;height:21px;font-size:10px}
+body[data-mode="adult"] .tabs{margin-top:6px;padding:3px;gap:3px;border-radius:14px}
+body[data-mode="adult"] .tab{height:32px;border-radius:11px;gap:3px;font-size:12.8px}
+body[data-mode="adult"] .tab .ti{font-size:12px}
+body[data-mode="adult"] .view{margin-top:0}
+body[data-mode="adult"] .view .dates-bar{margin-top:6px;gap:5px}
+body[data-mode="adult"] .view .dates-bar .chips-scroll{padding:0 0 2px;gap:5px}
+body[data-mode="adult"] .view .dchip{height:41px;border-radius:12px}
+body[data-mode="adult"] .view .dchip b{font-size:12.8px}
+body[data-mode="adult"] .view .dchip span{font-size:9.5px;margin-top:1px}
+body[data-mode="adult"] .view .dates-bar .dchip.pin-chip{flex-basis:58px}
+body[data-mode="adult"] .view .dates-bar .dchip.pin-chip b{font-size:12px}
+body[data-mode="adult"] .view .dates-bar .dchip.pin-chip span{font-size:9px;margin-top:2px}
+body[data-mode="adult"] .view .cats,
+body[data-mode="adult"] .view .stores{margin-top:6px}
+body[data-mode="adult"] .view .quickbar{top:42px;margin-top:6px}
+body[data-mode="adult"] .view .summary,
+body[data-mode="adult"] .view .pack-sum,
+body[data-mode="adult"] .view .shop-head{margin-top:6px}
+body[data-mode="adult"] .view .sec-head{margin-top:6px}
+body[data-mode="adult"] .view .day-head{margin-top:6px;min-height:34px;height:34px;padding:0 3px}
+body[data-mode="adult"] .view .day-head + .stay-bar,
+body[data-mode="adult"] .view .day-head + .icards,
+body[data-mode="adult"] .view .day-head + .empty-day{margin-top:6px}
+body[data-mode="adult"] .view .stay-bar{margin-top:6px}
+body[data-mode="adult"] .view .stay-bar + .icards,
+body[data-mode="adult"] .view .stay-bar + .empty-day{margin-top:6px}
+body[data-mode="adult"] .view .icards{gap:6px}
+
+/* v1.2.3 — 경비 탭 버튼 3등분: [ 경비 추가 ] [ 영수증 인식 ] [ 환율 계산기 ] */
+.quickbar.three.eq3{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.quickbar.three.eq3 .qbtn{padding:0 4px;gap:3px;font-size:13px}
+@media (max-width:360px){
+  .quickbar.three.eq3{gap:4px}
+  .quickbar.three.eq3 .qbtn{font-size:11.2px;padding:0 2px;gap:2px}
+}
+
+/* v1.2.3 — 설정 ‘아이 용돈 탭’ 한 줄 스위치 */
+.set-switch-row b.set-switch-lb{flex:1;min-width:0;font-size:13.5px;font-weight:700;color:var(--ink);line-height:1.3}
+
+/* v1.2.3 — 💱 환율 계산기 */
+.fx-info{border-radius:18px;padding:11px 13px;background:linear-gradient(135deg,#FDF3EE 0%,#FCECE6 100%);border:1.5px solid #F0CDBD}
+.fx-info-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.fx-lb{font-size:12px;font-weight:700;color:var(--deep);white-space:nowrap}
+.fx-rate{font-family:'MapoPeacefull',sans-serif;font-size:14px;color:var(--deep);white-space:nowrap}
+.fx-rate b{font-weight:400;font-size:24px;color:var(--ink);margin-right:2px}
+.fx-sub{font-size:11px;color:#8A5C4B;margin-top:3px;line-height:1.45}
+.fx-inputrow{display:flex;align-items:center;gap:6px}
+.fx-sym{flex:none;font-family:'MapoPeacefull',sans-serif;font-size:20px;color:var(--deep);width:22px;text-align:center}
+.input.fx-amount{flex:1;font-family:'MapoPeacefull',sans-serif;font-size:20px;height:46px}
+.fx-result{margin-top:10px;border-radius:18px;border:1.5px dashed var(--dash);background:#FFFBF8;padding:11px 13px;text-align:center}
+.fx-result.has{background:var(--card);border-style:solid;border-color:#E8B7A4;box-shadow:var(--shadow)}
+.fx-res-lb{font-size:11.5px;font-weight:700;color:var(--muted)}
+.fx-res-val{font-family:'MapoPeacefull',sans-serif;font-size:32px;line-height:1.15;color:var(--deep);margin-top:1px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.fx-res-sub{font-size:11px;color:var(--muted);margin-top:2px;line-height:1.4}
+.fx-empty .alw-mnote-sub{display:block}
+.alw-adult-form .note-box{margin-top:10px;font-size:11.5px}
+
+/* v1.2.3 — 🎫 항공·교통 관리 */
+.tk-sum{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:2px 2px 7px}
+.tk-sum b{font-family:'MapoPeacefull',sans-serif;font-weight:400;font-size:15px;color:var(--ink)}
+.tk-sum span{font-size:10.5px;color:var(--muted);white-space:nowrap}
+.tk-list{display:flex;flex-direction:column;gap:8px}
+.tk-card{border:1.5px solid var(--line);border-radius:18px;background:#FFFCFA;padding:10px 12px;box-shadow:0 1px 2px rgba(92,50,32,.04);min-width:0}
+.tk-card.k-out{border-color:#E8B7A4;background:linear-gradient(135deg,#FDF3EE 0%,#FFFBF8 70%)}
+.tk-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.tk-kind{display:inline-flex;align-items:center;gap:3px;height:24px;padding:0 8px;border-radius:999px;background:linear-gradient(160deg,#D5714F 0%,#9E4730 100%);color:#FFFFFF;font-size:11px;font-weight:700;white-space:nowrap}
+.tk-card.k-back .tk-kind{background:var(--soft);color:var(--deep);border:1px solid #F0CDBD}
+.tk-card.k-via .tk-kind{background:var(--sky-soft);color:var(--sky-deep);border:1px solid var(--sky-border)}
+.tk-cat{font-size:10.5px;font-weight:700;color:var(--deep);background:var(--card);border:1px solid var(--line);border-radius:7px;padding:1px 6px;white-space:nowrap}
+.tk-code{margin-left:auto;font-family:'MapoPeacefull',sans-serif;font-weight:400;font-size:17px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:55%}
+.tk-time{font-family:'MapoPeacefull',sans-serif;font-size:22px;line-height:1.15;color:var(--ink);margin-top:6px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tk-route{font-size:13px;font-weight:700;color:var(--deep);margin-top:1px;line-height:1.35;overflow-wrap:anywhere}
+.tk-meta{font-size:11px;color:var(--muted);margin-top:3px;line-height:1.4;overflow-wrap:anywhere}
+.tk-btns{display:flex;align-items:center;gap:6px;margin-top:8px;flex-wrap:wrap}
+.tk-checkin{display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 10px;border-radius:11px;background:var(--sky-soft);border:1.5px solid var(--sky-border);color:var(--sky-deep);font-size:11.5px;font-weight:700;white-space:nowrap}
+.tk-btn{height:32px;padding:0 10px;border-radius:11px;background:var(--card);border:1.5px solid var(--line);font-size:11.5px;font-weight:700;color:var(--deep);white-space:nowrap}
+.tk-btn.del{color:var(--danger);border-color:#E4BEB8;background:var(--danger-soft);margin-left:auto}
+.tk-empty{padding:22px 12px;border-radius:18px;border:1.5px dashed var(--line);background:var(--card);text-align:center}
+.tk-empty .ed-ico{font-size:26px;line-height:1}
+.tk-empty b{display:block;margin-top:6px;font-family:'MapoPeacefull',sans-serif;font-weight:400;font-size:15.5px;color:var(--ink)}
+.tk-empty span{display:block;margin-top:2px;font-size:11.5px;color:var(--muted);line-height:1.45}
+.seg.seg3 button{font-size:12px;gap:2px;padding:0 3px}
+@media (max-width:360px){.seg.seg3 button{font-size:10.8px}}
+.tk-route2{display:flex;align-items:center;gap:5px}
+.tk-route2 .input{flex:1;min-width:0}
+.tk-route2 .tk-arrow{flex:none;color:var(--deep);font-weight:700;font-size:14px}
+
+/* v1.2.3 — 🖨️ PDF 선택 시트 */
+.pdf-choice-lead{font-size:12px;color:var(--muted);margin:0 2px 8px;line-height:1.4}
+.pdf-choice{display:flex;flex-direction:column;gap:8px}
+.pdf-opt{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:11px 12px;border-radius:18px;border:1.5px solid var(--line);background:#FFFCFA;box-shadow:var(--shadow)}
+.pdf-opt:active{transform:scale(.995)}
+.pdf-opt-ico{flex:none;width:42px;height:42px;border-radius:14px;background:var(--soft);display:grid;place-items:center;font-size:22px;line-height:1;font-family:'Noto Color Emoji',sans-serif;box-shadow:inset 0 0 0 1px #F0CDBD}
+.pdf-opt-txt{flex:1;min-width:0}
+.pdf-opt-txt b{display:block;font-family:'MapoPeacefull',sans-serif;font-weight:400;font-size:17px;color:var(--ink);line-height:1.25}
+.pdf-opt-txt small{display:block;font-size:11px;color:var(--muted);line-height:1.4;margin-top:2px}
+.pdf-opt-go{flex:none;font-size:20px;color:var(--deep);line-height:1}
+
+/* ============================================================
+   v1.2.3 — 🖨️ PDF 인쇄 전용 뷰 (순백색 #FFFFFF · A4 세로)
+   ============================================================ */
+body.pdf-open{overflow:hidden}
+.pdf-root{position:fixed;inset:0;z-index:300;background:#EDE8E3;overflow:auto;display:flex;flex-direction:column}
+.pdf-root[hidden]{display:none!important}
+.pdf-toolbar{position:sticky;top:0;z-index:5;flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px;background:rgba(58,38,32,.95);color:#FFFFFF;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+.pdf-tb-txt{min-width:0}
+.pdf-tb-txt b{display:block;font-family:'MapoPeacefull',sans-serif;font-weight:400;font-size:16px;line-height:1.2;white-space:nowrap}
+.pdf-tb-txt span{display:block;font-size:11.5px;color:#E9D9D2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pdf-tb-btns{flex:none;display:flex;gap:7px}
+.pdf-print-btn{height:36px;padding:0 14px;border-radius:12px;background:linear-gradient(160deg,#D5714F 0%,#9E4730 100%);color:#FFFFFF;font-weight:700;font-size:13px;white-space:nowrap;box-shadow:0 6px 12px -6px rgba(0,0,0,.4)}
+.pdf-close-btn{height:36px;padding:0 12px;border-radius:12px;background:#FFFFFF;color:#5A4138;font-weight:700;font-size:12.5px}
+.pdf-pages{padding:14px 0 40px}
+.pdf-root .pdf-pages{zoom:var(--pdf-zoom,1)}
+.pdf-page{width:794px;min-height:1123px;box-sizing:border-box;margin:0 auto 16px;background:#FFFFFF;color:#2B2521;padding:38px 40px 26px;box-shadow:0 10px 28px -10px rgba(70,35,22,.35);display:flex;flex-direction:column;font-family:'MapoPeacefull',sans-serif;position:relative;overflow:hidden}
+.pdf-page b{font-weight:700}
+.pdf-page img{display:block}
+
+/* PDF — 어른용 첫 장 요약 */
+.pdf-cover{border-bottom:2px solid #C25A3D;padding-bottom:16px;margin-bottom:16px}
+.pdf-cover-tag{font-size:12px;font-weight:700;color:#C25A3D;letter-spacing:.04em}
+.pdf-cover h1{font-weight:400;font-size:34px;line-height:1.2;margin-top:6px;color:#2B2521;letter-spacing:-.01em}
+.pdf-cover-meta{font-size:13.5px;color:#7A6A62;margin-top:5px}
+.pdf-sum3{display:grid;grid-template-columns:1.08fr 1fr 1fr;gap:10px}
+.pdf-sumcard{border:1.5px solid #EADFD8;border-radius:14px;padding:11px 12px 12px;background:#FFFFFF;min-width:0}
+.pdf-sumcard h3{font-weight:400;font-size:14.5px;color:#9E4730;margin:0 0 6px;line-height:1.2}
+.pdf-cost-main{display:flex;flex-wrap:wrap;gap:4px 12px}
+.pdf-cost-main span b{font-weight:400;font-size:24px;color:#2B2521;line-height:1.15;white-space:nowrap}
+.pdf-cost-sub{font-size:11px;color:#7A6A62;margin-top:4px;line-height:1.4}
+.pdf-stay{display:flex;gap:6px;align-items:flex-start}
+.pdf-stay + .pdf-stay{margin-top:6px}
+.pdf-stay-ico{flex:none;font-size:13px;line-height:1.3}
+.pdf-stay b{display:block;font-weight:400;font-size:13px;color:#2B2521;line-height:1.3;overflow-wrap:anywhere}
+.pdf-stay small{display:block;font-size:10.5px;color:#7A6A62;line-height:1.35;margin-top:1px;overflow-wrap:anywhere}
+.pdf-tk + .pdf-tk{margin-top:7px;padding-top:7px;border-top:1px dashed #EADFD8}
+.pdf-tk-k{display:inline-block;font-size:10px;font-weight:700;color:#9E4730;background:#FDF1EB;border-radius:6px;padding:1px 5px;line-height:1.4;margin-right:4px}
+.pdf-tk b{font-weight:400;font-size:14px;color:#2B2521}
+.pdf-tk small{display:block;font-size:10.5px;color:#7A6A62;line-height:1.4;margin-top:2px;overflow-wrap:anywhere}
+.pdf-none-sm{font-size:11.5px;color:#8D7D74;line-height:1.45}
+.pdf-journey{flex:1;margin-top:18px}
+.pdf-sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px}
+.pdf-sec-head h2{font-weight:400;font-size:18px;color:#2B2521;line-height:1.2}
+.pdf-sec-head span{font-size:11px;color:#7A6A62;white-space:nowrap}
+.pdf-chips{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}
+.pdf-chip{border:1.5px solid #EADFD8;border-radius:10px;padding:5px 3px 6px;text-align:center;min-width:0;background:#FFFFFF}
+.pdf-chip b{display:block;font-weight:400;font-size:10px;color:#C25A3D;line-height:1.2}
+.pdf-chip span{display:block;font-size:11px;font-weight:700;color:#2B2521;line-height:1.3;white-space:nowrap}
+.pdf-chip em{display:block;font-style:normal;font-size:9.5px;color:#7A6A62;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pdf-ov-list{margin-top:12px;border-top:1px solid #F0E7E1}
+.pdf-ov{display:flex;align-items:baseline;gap:10px;padding:7px 2px;border-bottom:1px dashed #EDE3DD}
+.pdf-ov-l{flex:none;width:176px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pdf-ov-l b{font-weight:400;font-size:12.5px;color:#C25A3D;margin-right:5px}
+.pdf-ov-l span{font-size:11px;color:#7A6A62}
+.pdf-ov-r{flex:1;min-width:0;display:flex;align-items:baseline;gap:6px}
+.pdf-ov-r b{flex:none;font-size:10.5px;font-weight:700;color:#9E4730;background:#FDF1EB;border-radius:6px;padding:0 5px;line-height:1.5}
+.pdf-ov-r span{font-size:11px;color:#4A413C;line-height:1.4;overflow-wrap:anywhere}
+.pdf-foot{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding-top:10px;border-top:1px solid #F0E7E1;font-size:9.5px;color:#9A8B82;white-space:nowrap}
+
+/* PDF — 어른용 날짜별 1장 */
+.pdf-dayhead{display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:2px solid #C25A3D;margin-bottom:12px}
+.pdf-daybadge{flex:none;display:inline-flex;align-items:center;justify-content:center;height:30px;padding:0 12px;border-radius:9px;background:#C25A3D;color:#FFFFFF;font-size:13px;font-weight:700;letter-spacing:.02em;white-space:nowrap}
+.pdf-daytitle{flex:1;min-width:0}
+.pdf-daytitle h2{font-weight:400;font-size:22px;line-height:1.2;color:#2B2521;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pdf-daytitle h2 em{font-style:normal;font-size:13px;font-weight:700;color:#9E4730;background:#FDF1EB;border-radius:8px;padding:2px 8px;vertical-align:2px;margin-left:4px}
+.pdf-daytitle small{display:block;font-size:11px;color:#7A6A62;margin-top:2px}
+.pdf-daymain{display:grid;grid-template-columns:1.12fr 1fr;gap:14px;align-items:start}
+.pdf-adult-day .pdf-pola-img{aspect-ratio:1/1}
+.pdf-timeline{min-width:0}
+.pdf-tl-item{position:relative;display:flex;align-items:flex-start;gap:7px;min-width:0}
+.pdf-tl-item + .pdf-tl-item{margin-top:7px}
+.pdf-tl-time{flex:none;width:48px;height:22px;border-radius:7px;background:#FBF0EA;border:1px solid #F1D9CD;color:#9E4730;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;margin-top:1px}
+.pdf-tl-ico{flex:none;font-family:'Noto Color Emoji',sans-serif;font-size:14px;line-height:22px}
+.pdf-tl-txt{flex:1;min-width:0}
+.pdf-tl-txt b{display:block;font-weight:400;font-size:13.5px;line-height:1.3;color:#2B2521;overflow-wrap:anywhere}
+.pdf-tl-txt small{display:block;font-size:10.5px;line-height:1.4;color:#7A6A62;margin-top:1px;overflow-wrap:anywhere}
+.pdf-photos4{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.pdf-pola{margin:0;background:#FFFFFF;border:1px solid #EADFD8;border-radius:4px;padding:5px 5px 4px;box-shadow:0 1px 3px rgba(70,35,22,.08)}
+.pdf-pola-img{width:100%;aspect-ratio:4/3;border-radius:2px;overflow:hidden;background:#F6F1EC;display:grid;place-items:center}
+.pdf-pola-img img{width:100%;height:100%;object-fit:cover}
+.pdf-pola.empty .pdf-pola-img{border:1.5px dashed #E3D5CC;background:#FCFAF8;color:#B8A99F;font-size:18px}
+.pdf-pola figcaption{font-size:10px;color:#5C524A;text-align:center;line-height:1.3;padding:3px 1px 1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pdf-cols3{display:grid;grid-template-columns:1fr 1.16fr 1fr;gap:10px;margin-top:14px;flex:none}
+.pdf-cell{border:1.5px solid #EADFD8;border-radius:14px;padding:10px 11px 11px;background:#FFFFFF;min-width:0;display:flex;flex-direction:column}
+.pdf-cell h3{font-weight:400;font-size:13px;color:#9E4730;line-height:1.25;margin:0 0 7px;white-space:nowrap}
+.pdf-exp-list{flex:1;min-width:0}
+.pdf-exp-row{display:flex;align-items:center;gap:5px;padding:3px 0;min-width:0}
+.pdf-exp-row + .pdf-exp-row{border-top:1px dashed #F1E8E2}
+.pdf-exp-ico{flex:none;font-size:12px;line-height:1.2}
+.pdf-exp-txt{flex:1;min-width:0}
+.pdf-exp-txt b{display:block;font-size:11px;font-weight:700;line-height:1.3;color:#2B2521;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pdf-exp-txt small{display:block;font-size:9px;color:#8D7D74;line-height:1.2}
+.pdf-exp-row em{flex:none;font-style:normal;font-size:11px;font-weight:700;color:#2B2521;white-space:nowrap}
+.pdf-exp-total{display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-top:6px;padding-top:6px;border-top:1.5px solid #EADFD8}
+.pdf-exp-total span{font-size:10px;color:#7A6A62;font-weight:700}
+.pdf-exp-total b{font-weight:400;font-size:12px;color:#9E4730;white-space:nowrap}
+.pdf-cell-map .pdf-map{width:100%;height:380px;flex:none}
+.pdf-map{position:relative;overflow:hidden;border-radius:10px;border:1px solid #E1D4CB;background:#F1EDE8;min-height:120px}
+.pdf-tiles{position:absolute;inset:0}
+.pdf-tile{position:absolute;width:256px;height:256px;max-width:none!important;border:0;user-select:none}
+.pdf-map-svg{position:absolute;left:0;top:0;pointer-events:none}
+.pdf-pin{position:absolute;z-index:2;line-height:1}
+.pdf-pin-dot{position:absolute;left:0;top:0;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#C25A3D;border:2px solid #FFFFFF;color:#FFFFFF;font-size:11px;font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.pdf-pin.stay .pdf-pin-dot{background:#FFFFFF;border-color:#9E4730;color:#9E4730}
+.pdf-pin-lb{position:absolute;left:0;top:11px;transform:translateX(-50%);background:rgba(255,255,255,.94);border:1px solid #E1D4CB;border-radius:5px;padding:1px 4px;font-size:8.5px;font-weight:700;color:#3A2E28;white-space:nowrap;line-height:1.3}
+.pdf-map-credit{position:absolute;right:4px;bottom:3px;z-index:3;background:rgba(255,255,255,.85);border-radius:4px;padding:0 3px;font-size:7px;color:#6C6059;line-height:1.5}
+.pdf-map-empty{display:grid;place-items:center;background:#FCFAF8;border-style:dashed}
+.pdf-map-none{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:#8D7D74;text-align:center}
+.pdf-map-none span{font-size:20px}
+.pdf-diary{font-size:12px;line-height:1.6;color:#3A322D;white-space:pre-line;overflow-wrap:anywhere;flex:1}
+.pdf-shopping{flex:1;min-width:0}
+.pdf-shop-sub{font-size:9.5px;font-weight:700;color:#9E4730;margin:4px 0 2px}
+.pdf-shop-row{display:flex;align-items:baseline;gap:4px;padding:2px 0;min-width:0}
+.pdf-shop-row span{flex:none;font-size:9px}
+.pdf-shop-row b{flex:0 1 auto;min-width:0;font-size:10.5px;font-weight:700;color:#2B2521;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pdf-shop-row small{flex:1;min-width:0;font-size:9px;color:#8D7D74;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pdf-shop-row em{flex:none;font-style:normal;font-size:10px;color:#2B2521;white-space:nowrap}
+
+/* PDF — 아이용 일기장 */
+.pdf-kid-banner{display:flex;align-items:center;justify-content:space-between;gap:14px;border:2px solid #F0CDBD;border-radius:18px;padding:13px 17px;background:#FFFFFF}
+.pdf-kid-kicker{font-size:12px;font-weight:700;color:#C25A3D}
+.pdf-kid-banner h1{font-weight:400;font-size:32px;line-height:1.2;color:#2B2521;margin:4px 0 0}
+.pdf-kid-meta{font-size:13px;color:#7A6A62;margin-top:4px}
+.pdf-kid-datebadge{flex:none;min-width:132px;text-align:center;border:2px dashed #C25A3D;border-radius:16px;padding:9px 12px 10px;background:#FDF5F1}
+.pdf-kid-datebadge b{display:block;font-weight:400;font-size:12px;color:#C25A3D;line-height:1.3}
+.pdf-kid-datebadge span{display:block;font-weight:400;font-size:22px;color:#2B2521;line-height:1.2;white-space:nowrap}
+.pdf-kid-datebadge em{display:block;font-style:normal;font-size:12px;font-weight:700;color:#9E4730;margin-top:2px}
+.pdf-kid-sec{margin-top:14px}
+.pdf-kid-photos .pdf-photos4{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.pdf-kid-photos .pdf-pola{padding:6px 6px 5px;border-radius:5px}
+.pdf-kid-photos .pdf-pola figcaption{font-size:11px;padding-top:4px}
+.pdf-kid-photos .pdf-pola:nth-child(1){transform:rotate(-.8deg)}
+.pdf-kid-photos .pdf-pola:nth-child(2){transform:rotate(.6deg)}
+.pdf-kid-photos .pdf-pola:nth-child(3){transform:rotate(-.4deg)}
+.pdf-kid-photos .pdf-pola:nth-child(4){transform:rotate(.8deg)}
+.pdf-place-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.pdf-place{display:flex;align-items:center;gap:7px;border:1.5px solid #EADFD8;border-radius:12px;padding:7px 10px;min-width:0;background:#FFFFFF}
+.pdf-place-num{flex:none;font-size:17px;line-height:1;color:#C25A3D}
+.pdf-place-ico{flex:none;font-family:'Noto Color Emoji',sans-serif;font-size:14px;line-height:1}
+.pdf-place-txt{flex:1;min-width:0}
+.pdf-place-txt b{display:block;font-weight:400;font-size:13px;color:#2B2521;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pdf-place-txt small{display:block;font-size:10px;color:#7A6A62;line-height:1.3}
+.pdf-kid-bottom{display:grid;grid-template-columns:1.08fr 1fr;gap:12px;margin-top:14px;flex:none}
+.pdf-kid-diary h3,.pdf-kid-mapcell h3{font-size:14px}
+.pdf-kid-diary-text{font-size:15px;line-height:1.75;color:#3A322D;white-space:pre-line;overflow-wrap:anywhere}
+.pdf-kid-diary-empty{display:flex;flex-direction:column;gap:16px;padding-top:4px;position:relative;flex:1}
+.pdf-diary-line{height:1px;border-bottom:1.5px dotted #E3D5CC}
+.pdf-kid-diary-empty span{position:absolute;left:0;right:0;bottom:12px;text-align:center;font-size:11px;color:#A89A91}
+.pdf-kid-mapcell .pdf-map{width:100%;height:360px;flex:none}
+
+/* ---------- 인쇄 (A4 세로 · 순백색) ---------- */
+@media print{
+  @page{size:A4 portrait;margin:0}
+  html,body{background:#FFFFFF!important;width:auto!important;height:auto!important;overflow:visible!important}
+  body > *:not(#printRoot){display:none!important}
+  #printRoot.pdf-root{position:static!important;inset:auto!important;z-index:auto!important;display:block!important;overflow:visible!important;background:#FFFFFF!important;height:auto!important}
+  #printRoot .pdf-toolbar{display:none!important}
+  #printRoot .pdf-pages{zoom:1!important;padding:0!important}
+  #printRoot .pdf-page{width:210mm;min-height:297mm;margin:0!important;box-shadow:none!important;page-break-after:always;break-after:page}
+  #printRoot .pdf-page.pdf-adult-day,#printRoot .pdf-page.pdf-kid-day{height:297mm;overflow:hidden}
+  #printRoot .pdf-page:last-child{page-break-after:auto;break-after:auto}
+  #printRoot .pdf-page *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+  #printRoot .pdf-tile{max-width:none!important}
+  body.pdf-open{overflow:visible!important}
+}
+
+/* v1.2.3 — 좁은 폰(≤380px)에서 일정 카드 사진 줄이 잘리지 않게 (썸네일 살짝 줄이고 장수 글자 숨김) */
+@media (max-width:380px){
+  body[data-mode="adult"] .thumb{width:50px;height:38px}
+  body[data-mode="adult"] .more-th{width:30px;height:38px}
+  body[data-mode="adult"] .add-photo{height:38px;padding:0 7px;font-size:10.5px}
+  body[data-mode="adult"] .icard-thumbs .ph-count{display:none}
+}

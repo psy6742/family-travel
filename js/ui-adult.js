@@ -274,7 +274,8 @@
     // v1.2.2 — 용돈 ON 이면 고정은 왼쪽 [날짜 ▾] [전체] 까지만 · 내 분류 칩 끝에 [💰 아이 용돈], 그 뒤 [＋] 를 붙여
     //          셋 다 한 줄(.chips-scroll) 안에서 함께 가로 스크롤된다 (고정 탭이 줄을 잡아먹지 않게)
     //          용돈 OFF 면 v1.2.1 그대로: [날짜 ▾] [전체] [내 칩 스크롤] [＋ 고정]
-    const allowChip = allowOn ? '<button class="cat allow' + (catAllow ? ' on' : '') + '" type="button" data-act="pick-expcat" data-cat="__allowance" id="expAllowChip" aria-pressed="' + (catAllow ? 'true' : 'false') + '">💰 아이 용돈</button>' : '';
+    // v1.2.3 — 설정에서 켰을 때의 표시 이름은 ‘💰 아이’ (기능은 그대로 아이 용돈)
+    const allowChip = allowOn ? '<button class="cat allow' + (catAllow ? ' on' : '') + '" type="button" data-act="pick-expcat" data-cat="__allowance" id="expAllowChip" aria-pressed="' + (catAllow ? 'true' : 'false') + '" aria-label="아이 용돈 탭">💰 아이</button>' : '';
     const addChip = '<button class="cat add" type="button" data-act="manage-cats" data-kind="expense" aria-label="분류 편집"><span class="plus">＋</span></button>';
     const catsRow = '<div class="cats" role="tablist" aria-label="경비 분류">' + dateBtn + allChip +
         '<div class="chips-scroll" role="presentation">' + cats + allowChip + (allowOn ? addChip : '') + '</div>' +
@@ -282,9 +283,11 @@
     if (catAllow) return catsRow + (FT.Allowance ? FT.Allowance.adultTab(t) : '');
 
     return catsRow +
-      '<div class="quickbar">' +
+      // v1.2.3 — 폰 경비 탭 버튼 3등분: [ 경비 추가 ] [ 영수증 인식 ] [ 환율 계산기 ]
+      '<div class="quickbar three eq3">' +
         '<button class="qbtn main" type="button" data-act="add-expense">＋ 경비 추가</button>' +
         '<button class="qbtn alt" type="button" data-act="receipt-capture">📷 영수증 인식</button>' +
+        '<button class="qbtn alt fx" type="button" data-act="open-fx-calc">💱 환율 계산기</button>' +
       '</div>' +
       '<section class="summary" aria-label="경비 합계">' + sumHTML + '</section>' +
       '<div class="sec-head"><h2>' + esc(secTitle) + ' 세부 내역</h2><span>' + mine.length + '건 · <b>' + esc(mine.length ? S.totalsText(mineTotals) : '0') + '</b></span></div>' +
